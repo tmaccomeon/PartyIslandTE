@@ -1,0 +1,241 @@
+using LobbySync.Demo.PartyIsland.Rides;
+using LobbySync.Physics;
+using LobbySync.Unity;
+using UnityEngine;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>
+    /// 游乐园动态表现：秋千摆动、过山车车厢、蹦床下凹、开合门、浮标、喷泉、
+    /// 玩家手持道具与室内镜头/遮挡淡出。
+    /// </summary>
+    public sealed partial class PartyWorldView
+    {
+        float fountainTimer;
+        float glassStepTimer;
+
+        void CapturePark(bool snap)
+        {
+            if (parkSwings.Count == 0 && parkCoasterCars.Count == 0) return;
+
+            for (int i = 0; i < parkSwings.Count && i < sim.Swings.Count; i++)
+            {
+                SwingVisual sv = parkSwings[i];
+                float angle = sim.Swings[i].Angle.ToFloat();
+                if (snap) sv.PrevAngle = angle;
+                else sv.PrevAngle = sv.CurrAngle;
+                sv.CurrAngle = angle;
+            }
+
+            float headS = sim.Coaster.HeadS.ToFloat();
+            if (snap) prevCoasterS = headS;
+            else prevCoasterS = currCoasterS;
+            currCoasterS = headS;
+        }
+
+        void RenderPark(float alpha, float deltaTime)
+        {
+            if (parkRoot == null) return;
+
+            // 秋千摆动（Angle > 0 朝 +Z，绕 X 轴负角把 (0,-L,0) 摆向 +Z）
+            for (int i = 0; i < parkSwings.Count; i++)
+            {
+                SwingVisual sv = parkSwings[i];
+                float angleRad = Mathf.Lerp(sv.PrevAngle, sv.CurrAngle, alpha);
+                float yaw = i < PartyParkLevel.Swings.Length ? PartyParkLevel.Swings[i].YawDeg : 0f;
+                sv.Pivot.localRotation = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(-angleRad * Mathf.Rad2Deg, 0f, 0f);
+            }
+
+            // 过山车 4 节车厢沿轨道移动和俯仰
+            if (parkCoasterTrack != null && parkCoasterCars.Count > 0)
+            {
+                float headS = parkCoasterTrack.LerpS(prevCoasterS, currCoasterS, alpha);
+                float spacing = PartyParkLevel.CoasterCarSpacing.ToFloat();
+                for (int c = 0; c < parkCoasterCars.Count; c++)
+                {
+                    float s = headS - c * spacing;
+                    parkCoasterTrack.SampleChord(s, 0.45f, out float px, out float py, out float pz, out float tx, out float ty, out float tz);
+                    Transform car = parkCoasterCars[c];
+                    car.localPosition = new Vector3(px, py + 0.04f, pz);
+                    var dir = new Vector3(tx, ty, tz);
+                    if (dir.sqrMagnitude > 1e-6f) car.localRotation = Quaternion.LookRotation(dir, Vector3.up);
+                }
+            }
+
+            // 蹦床弹面下凹回弹
+            for (int i = 0; i < parkTrampolines.Count; i++)
+            {
+                TrampolineVisual tv = parkTrampolines[i];
+                if (tv.BounceTimer > 0f)
+                {
+                    tv.BounceTimer = Mathf.Max(0f, tv.BounceTimer - deltaTime);
+                    float t = 1f - tv.BounceTimer / 0.45f;
+                    float dent = Mathf.Sin(t * Mathf.PI * 2.5f) * Mathf.Exp(-t * 3.5f) * tv.BounceStrength;
+                    tv.Bed.SetDent(dent);
+                }
+                else tv.Bed.SetDent(0f);
+            }
+
+            // 室内门：附近有玩家时自动打开
+            for (int i = 0; i < parkDoors.Count; i++)
+            {
+                DoorVisual dv = parkDoors[i];
+                bool near = false;
+                foreach (Actor actor in actors.Values)
+                {
+                    if (!actor.IsPlayer) continue;
+                    Vector3 d = actor.LastShown - dv.Center;
+                    if (d.x * d.x + d.z * d.z < 6.25f && Mathf.Abs(d.y) < 2.2f) { near = true; break; }
+                }
+                if (near != dv.Open)
+                {
+                    dv.Open = near;
+                    Play(near ? "park_door_open" : "park_door_close", dv.Center, 0.7f, i);
+                }
+                dv.Angle = Mathf.MoveTowards(dv.Angle, near ? 86f : 0f, deltaTime * 280f);
+                dv.Hinge.localRotation = Quaternion.Euler(0f, dv.Angle, 0f);
+            }
+
+            // 泳池焦散、瀑布滚动、浮标晃动
+            if (parkPoolWaterMat != null)
+            {
+                Vector2 uv = parkPoolWaterMat.mainTextureOffset;
+                uv.x = (uv.x + deltaTime * 0.06f) % 1f;
+                uv.y = (uv.y + deltaTime * 0.04f) % 1f;
+                parkPoolWaterMat.mainTextureOffset = uv;
+            }
+            if (parkWaterfallMat != null)
+            {
+                Vector2 uv = parkWaterfallMat.mainTextureOffset;
+                uv.y = (uv.y + deltaTime * 0.75f) % 1f;
+                parkWaterfallMat.mainTextureOffset = uv;
+            }
+            for (int i = 0; i < parkBuoys.Count; i++)
+            {
+                Vector3 o = parkBuoyOrigins[i];
+                float bob = Mathf.Sin(Time.time * 2.1f + i * 1.4f) * 0.07f;
+                parkBuoys[i].localPosition = new Vector3(o.x, o.y + bob, o.z);
+                parkBuoys[i].localRotation = Quaternion.Euler(Mathf.Sin(Time.time * 1.7f + i) * 6f, i * 45f, Mathf.Cos(Time.time * 1.4f + i) * 6f);
+            }
+
+            // 喷泉和瀑布水花粒子
+            fountainTimer += deltaTime;
+            if (fountainTimer >= 0.08f)
+            {
+                fountainTimer = 0f;
+                for (int i = 0; i < parkFountains.Count; i++) fx.FountainJet(parkFountains[i], 2);
+                for (int i = 0; i < parkWaterfalls.Count; i++) fx.WaterSplash(parkWaterfalls[i], 2);
+            }
+        }
+
+        void UpdateParkAudioAndActorHeld(float deltaTime)
+        {
+            if (parkRoot == null) return;
+
+            // 玩家手持饮料/商品模型挂在手上
+            foreach (Actor actor in actors.Values)
+            {
+                if (!actor.IsPlayer) continue;
+                bool hasItem = sim.TryGetHeldItem(actor.Id, out CarryItem item);
+                int code = hasItem ? ((int)item.Kind * 100 + item.Variant) : -1;
+                actorHeldCodes.TryGetValue(actor.Id, out int prevCode);
+                if (!hasItem)
+                {
+                    if (actorHeldItems.TryGetValue(actor.Id, out GameObject old) && old != null) Object.Destroy(old);
+                    actorHeldItems.Remove(actor.Id);
+                    actorHeldCodes[actor.Id] = -1;
+                }
+                else if (code != prevCode || !actorHeldItems.ContainsKey(actor.Id))
+                {
+                    if (actorHeldItems.TryGetValue(actor.Id, out GameObject old) && old != null) Object.Destroy(old);
+                    string modelName = item.Kind == CarryKind.Drink
+                        ? ParkAssetList.DrinkPrefix + (item.Variant % ParkAssetList.DrinkVariants)
+                        : ParkAssetList.GoodsPrefix + (item.Variant % ParkAssetList.GoodsVariants);
+                    Transform held = SpawnParkModel(modelName, new Vector3(0.26f, 0.56f, 0.32f), 0f, null,
+                        FindModelMeta(modelName)?.Scale ?? 1.1f, actor.Model);
+                    actorHeldItems[actor.Id] = held.gameObject;
+                    actorHeldCodes[actor.Id] = code;
+                }
+                if (hasItem && actorHeldItems.TryGetValue(actor.Id, out GameObject heldObj) && heldObj != null)
+                {
+                    PartyPlayer p = sim.GetPlayer(actor.Id);
+                    bool drinking = p != null && item.Kind == CarryKind.Drink && p.State == PartyPlayerState.Emote;
+                    heldObj.transform.localPosition = drinking ? new Vector3(0.08f, 0.72f, 0.36f) : new Vector3(0.26f, 0.56f, 0.32f);
+                    heldObj.transform.localRotation = drinking ? Quaternion.Euler(-38f, 0f, 0f) : Quaternion.identity;
+                }
+            }
+
+            // 游乐园设施环境循环音 + 区域音乐
+            float fountain = 0f, waterslide = 0f, coasterRoll = 0f, coasterChain = 0f, swingCreak = 0f, swim = 0f;
+            if (TryGetActorPosition(client.PlayerId, out Vector3 me))
+            {
+                for (int i = 0; i < parkFountains.Count; i++)
+                    fountain = Mathf.Max(fountain, 1f - Vector3.Distance(me, parkFountains[i]) / 16f);
+                waterslide = Mathf.Max(0f, 1f - Vector3.Distance(me, new Vector3(62f, 1.5f, -11f)) / 18f);
+                if (sim.Coaster.Phase == CoasterPhase.Running && parkCoasterCars.Count > 0)
+                {
+                    float d = Vector3.Distance(me, parkCoasterCars[0].localPosition);
+                    float prox = Mathf.Clamp01(1f - d / 24f);
+                    if (sim.Coaster.Speed.ToFloat() < 2.1f) coasterChain = prox;
+                    else coasterRoll = prox;
+                }
+                for (int i = 0; i < sim.Swings.Count; i++)
+                {
+                    if (Mathf.Abs(sim.Swings[i].AngVel.ToFloat()) > 0.25f)
+                    {
+                        float d = Vector3.Distance(me, PartyParkLevel.Swings[i].Pivot.ToVector3());
+                        swingCreak = Mathf.Max(swingCreak, Mathf.Clamp01(1f - d / 14f));
+                    }
+                }
+                PartyPlayer localPlayer = sim.GetPlayer(client.PlayerId);
+                if (localPlayer != null && localPlayer.State == PartyPlayerState.Swimming)
+                {
+                    FixBody body = sim.Physics.GetBody(client.PlayerId);
+                    if (body != null && body.MoveVelocity.X.Raw * body.MoveVelocity.X.Raw + body.MoveVelocity.Z.Raw * body.MoveVelocity.Z.Raw > 0)
+                        swim = 1f;
+                }
+
+                // 玻璃栈道脚步声
+                if (localPlayer != null && localPlayer.State == PartyPlayerState.Normal && me.y >= 5.7f && me.x >= 55.5f && me.x <= 71.5f && me.z >= -12.5f && me.z <= -9.5f)
+                {
+                    FixBody body = sim.Physics.GetBody(client.PlayerId);
+                    float spd = body != null ? new Vector2(body.MoveVelocity.X.ToFloat(), body.MoveVelocity.Z.ToFloat()).magnitude : 0f;
+                    if (spd > 0.6f)
+                    {
+                        glassStepTimer -= deltaTime;
+                        if (glassStepTimer <= 0f)
+                        {
+                            glassStepTimer = 0.34f;
+                            Play("park_glass_step", me, 0.55f, Time.frameCount);
+                        }
+                    }
+                }
+            }
+            Audio.SetParkAmbient(fountain, waterslide, coasterRoll, coasterChain, swingCreak, swim);
+        }
+
+        void UpdateParkOcclusion(float deltaTime)
+        {
+            if (parkOccluders == null || parkFadeTargets.Count == 0 || !TryGetActorPosition(client.PlayerId, out Vector3 focus)) return;
+
+            int indoor = ParkOcclusionMath.IndoorGroup(parkOccluders, focus.x, focus.y + 0.8f, focus.z);
+            Rig.DistanceScale = Mathf.Lerp(Rig.DistanceScale, indoor >= 0 ? 0.58f : 1f, 1f - Mathf.Exp(-8f * deltaTime));
+
+            Vector3 eye = Camera.transform.position;
+            int mask = ParkOcclusionMath.FadeGroups(parkOccluders, eye.x, eye.y, eye.z, focus.x, focus.y + 0.8f, focus.z, occluderHits);
+
+            for (int i = 0; i < parkFadeTargets.Count; i++)
+            {
+                FadeTarget ft = parkFadeTargets[i];
+                bool hit = occluderHits.Contains(ft.BlockIndex);
+                bool groupFade = (mask & (1 << ft.Group)) != 0;
+                float targetAlpha = hit ? 0.14f : (groupFade ? 0.22f : 1f);
+                ft.Alpha = Mathf.MoveTowards(ft.Alpha, targetAlpha, deltaTime * 5f);
+                Color c = ft.BaseColor;
+                c.a = ft.Alpha;
+                ft.Material.color = c;
+                ft.Renderer.enabled = ft.Alpha > 0.05f;
+            }
+        }
+    }
+}

@@ -1,0 +1,787 @@
+using System;
+using System.Collections.Generic;
+using LobbySync.Demo.PartyIsland.Rides;
+using LobbySync.Physics;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>玩家每帧的输入：摇杆方向、几个按键、想做的表情。一共 4 个字节。</summary>
+    public struct PartyInput
+    {
+        public const byte Jump = 1, Dash = 2, Grab = 4, Sprint = 8;
+        public const byte AllButtons = Jump | Dash | Grab | Sprint;
+        public const byte MaxEmote = 4;
+
+        public sbyte X;
+        public sbyte Z;
+        public byte Buttons;
+        /// <summary>0 表示不做表情，1~4 是表情编号。</summary>
+        public byte Emote;
+
+        public bool Has(byte button) => (Buttons & button) != 0;
+    }
+
+    public sealed class PartyInputCodec : IInputCodec<PartyInput>
+    {
+        public void Write(ByteWriter writer, in PartyInput input)
+        {
+            writer.WriteSByte(input.X);
+            writer.WriteSByte(input.Z);
+            writer.WriteByte(input.Buttons);
+            writer.WriteByte(input.Emote);
+        }
+
+        /// <summary>服务端也用它解码，所以这里把所有值限制在合法范围内。</summary>
+        public PartyInput Read(ByteReader reader)
+        {
+            sbyte x = reader.ReadSByte(), z = reader.ReadSByte();
+            byte buttons = reader.ReadByte(), emote = reader.ReadByte();
+            return new PartyInput
+            {
+                X = x == sbyte.MinValue ? (sbyte)-127 : x,
+                Z = z == sbyte.MinValue ? (sbyte)-127 : z,
+                Buttons = (byte)(buttons & PartyInput.AllButtons),
+                Emote = emote > PartyInput.MaxEmote ? (byte)0 : emote
+            };
+        }
+    }
+
+    public enum PartyPlayerState : byte
+    {
+        Normal = 0,
+        /// <summary>翻滚冲撞中。</summary>
+        Dash = 1,
+        /// <summary>被撞飞或被扔出去，暂时不能操作。</summary>
+        Stunned = 2,
+        Emote = 3,
+        /// <summary>眩晕结束，正在爬起来。</summary>
+        GetUp = 4,
+        /// <summary>坐在游乐设施或椅子上（细节看 PartyPlayer.Ride）。身体位置由设施决定，不参与推挤。</summary>
+        Riding = 5,
+        /// <summary>在深水里游泳（浮在水面，按跳冲出水面）。</summary>
+        Swimming = 6
+    }
+
+    public sealed class PartyPlayer
+    {
+        public int Id;
+        public Fix64 FacingX, FacingZ = Fix64.One;
+        public PartyPlayerState State;
+        public int Timer;
+        public int DashCooldown;
+        public byte PrevButtons;
+        public byte Emote;
+        public int HeldTicks;
+        public bool WasGrounded;
+        /// <summary>离地多少帧了（站在地上为 0）。</summary>
+        public int AirTicks;
+        /// <summary>跳跃键还被记着多少帧。</summary>
+        public int JumpBuffer;
+        /// <summary>是否在本局小游戏里。</summary>
+        public bool InGame;
+        /// <summary>本局得分。</summary>
+        public int Score;
+        /// <summary>进主城以来一共捡了多少金币。</summary>
+        public int TotalCoins;
+        /// <summary>正在坐哪个设施（种类、第几个、座位）。Kind 为 None 表示没在坐。</summary>
+        public RideState Ride;
+        /// <summary>滑梯 / 水滑梯上的进度（只在 Ride.Kind 是 Slide / WaterSlide 时有用）。</summary>
+        public PathRide Slide;
+        /// <summary>水里的状态：Land / Shallow / Swimming，以及冲出水面的剩余帧。</summary>
+        public Water Water;
+        /// <summary>这一帧物理推进前的垂直速度（蹦床算反弹用）。临时量，不进快照。</summary>
+        public Fix64 ImpactVelY;
+    }
+
+    public enum PartyGamePhase : byte
+    {
+        Idle = 0,
+        Countdown = 1,
+        Playing = 2,
+        Results = 3
+    }
+
+    public struct PartyCoin
+    {
+        public int Id;
+        public Fix64 X, Z;
+    }
+
+    public struct PartyRank
+    {
+        public int PlayerId;
+        public int Score;
+    }
+
+    public enum PartyEventKind : byte
+    {
+        Jump, Land, Dash, Hit, Spring, Grab, Throw, Coin, Respawn, Emote, GameCountdown, GameStart, GameEnd, GameCancel,
+        // ---- 游乐园（字段含义见 docs/park_logic_notes.md）----
+        /// <summary>上车 / 坐下：A 玩家，B RideKind，C 设施号 × 100 + 座位号。</summary>
+        RideEnter,
+        /// <summary>下车 / 站起 / 滑到底 / 跳出秋千：A 玩家，B RideKind，C 设施号 × 100 + 座位号，Position 是放下的位置。</summary>
+        RideExit,
+        /// <summary>蹦床弹起：A 玩家，B 第几张蹦床，C 弹起速度（毫米/秒）。</summary>
+        Bounce,
+        /// <summary>进了喷泉：A 玩家，B 第几个喷泉。</summary>
+        Fountain,
+        /// <summary>入水：A 玩家，B 1 浅水 / 2 深水，C 入水时向下的速度（毫米/秒）。</summary>
+        WaterEnter,
+        /// <summary>出水（脚离开水面或走上岸）：A 玩家。</summary>
+        WaterExit,
+        /// <summary>游泳时按跳冲出水面：A 玩家。</summary>
+        WaterLeap,
+        /// <summary>拿到饮料 / 商品：A 玩家，B 物品 Id，C CarryKind × 100 + 外观。</summary>
+        ItemGet,
+        /// <summary>商品放到收银台：A 玩家，B 物品 Id，C CarryKind × 100 + 外观。</summary>
+        ItemCheckout,
+        /// <summary>把手上的东西扔掉：A 玩家，B 物品 Id，C CarryKind × 100 + 外观。</summary>
+        ItemDrop,
+        /// <summary>物品到期消失：A 拿着它的玩家，B 物品 Id，C CarryKind × 100 + 外观。</summary>
+        ItemExpire,
+        /// <summary>推了秋千一下：A 推的人，B 第几个秋千。</summary>
+        SwingPush,
+        /// <summary>过山车关门出站 / 回站开门：A 过山车号（现在只有 0）。</summary>
+        CoasterDepart, CoasterArrive
+    }
+
+    /// <summary>这一帧发生的事，只给表现层播特效和音效用，不影响逻辑，也不进快照。</summary>
+    public struct PartyEvent
+    {
+        public PartyEventKind Kind;
+        public int A, B;
+        /// <summary>第三个参数（只有游乐园的事件用）。</summary>
+        public int C;
+        public FixVec3 Position;
+    }
+
+    /// <summary>可调的玩法数值。客户端和服务端必须用同一份。</summary>
+    [Serializable]
+    /// <summary>
+    /// 一局小游戏的流程参数（默认值来自 PartyConfig；--fast-rounds 和测试可以覆盖单个字段）。
+    /// </summary>
+    public sealed class PartyRules
+    {
+        public int TickRate = 30;
+        public int CountdownTicks;
+        public int PlayTicks;
+        public int ResultTicks;
+        public int IdleCooldownTicks;
+        public int MinPlayersToStart;
+        public int MaxCoins;
+        public int CoinSpawnInterval;
+
+        public PartyRules() : this(PartyConfig.Default) { }
+
+        public PartyRules(PartyConfig config)
+        {
+            CountdownTicks = config.CountdownFrames;
+            PlayTicks = config.PlayFrames;
+            ResultTicks = config.ResultFrames;
+            IdleCooldownTicks = config.IdleCooldownFrames;
+            MinPlayersToStart = config.MinPlayers;
+            MaxCoins = config.MaxCoins;
+            CoinSpawnInterval = config.CoinSpawnIntervalFrames;
+        }
+    }
+
+    /// <summary>
+    /// 派对小岛的世界规则：角色的走、跑、跳、翻滚冲撞、抓举投掷、表情；
+    /// 弹跳垫、传送带、移动平台、可推的箱子和球、掉出去重生；以及“抢金币”小游戏的整个流程。
+    /// 客户端和服务端跑同一份代码，只用定点数和整数。
+    /// </summary>
+    public sealed partial class PartySim : ISimulation<PartyInput>
+    {
+        static Fix64 F(int n, int d = 1) => Fix64.FromRatio(n, d);
+        static Fix64 Mmps(int mmps) => Fix64.FromRatio(mmps, 1000);
+
+        static readonly Fix64 Axis = F(127);
+        static readonly Fix64 GrabRange = F(17, 10);
+        static readonly Fix64 ThrowForward = F(9);
+        static readonly Fix64 ThrowUp = F(6);
+        static readonly Fix64 CoinReach = F(9, 10);
+        static readonly Fix64 KnockFriction = F(1, 5);
+        const int EmoteTicks = 75, MaxHeldTicks = 75;
+
+        readonly PartyConfig config;
+        readonly PartyRules rules;
+        // 可调玩法与节奏数值来自 PartyConfig（配置表）；基础交互常量见上方字段：
+        readonly Fix64 WalkSpeed, SprintSpeed, CarrySpeed, DashSpeed, JumpSpeed, SpringSpeed;
+        readonly Fix64 KnockForward, KnockUp;
+        readonly int dashTicks, stunTicks, thrownStunTicks, getUpTicks, coyoteTicks, jumpBufferTicks;
+        /// <summary>翻滚冷却（帧）。界面用它画冷却指示。</summary>
+        public int DashCooldownTicks => config.DashCooldownFrames;
+        /// <summary>眩晕结束后的起身时间（帧），这段时间还不能动。</summary>
+        public int GetUpTicks => getUpTicks;
+
+        readonly Fix64 dt;
+        readonly FixPhysicsWorld physics;
+        readonly List<PartyPlayer> players = new List<PartyPlayer>();
+        readonly List<PartyCoin> coins = new List<PartyCoin>();
+        readonly List<PartyRank> ranking = new List<PartyRank>();
+        readonly List<PartyEvent> events = new List<PartyEvent>();
+        uint rng = 0x9E3779B9;
+        int nextCoinId = 1;
+
+        public PartySim(PartyRules rules = null, PartyConfig config = null)
+        {
+            this.config = config ?? PartyConfig.Default;
+            this.rules = rules ?? new PartyRules(this.config);
+            dt = Fix64.FromRatio(1, this.rules.TickRate);
+            PartyConfig c = this.config;
+            WalkSpeed = Mmps(c.WalkSpeedMmps);
+            SprintSpeed = Mmps(c.RunSpeedMmps);
+            CarrySpeed = Mmps(c.CarrySpeedMmps);
+            DashSpeed = Mmps(c.DashSpeedMmps);
+            JumpSpeed = Mmps(c.JumpSpeedMmps);
+            SpringSpeed = Mmps(c.SpringSpeedMmps);
+            KnockForward = Mmps(c.KnockForwardMmps);
+            KnockUp = Mmps(c.KnockUpMmps);
+            dashTicks = c.DashFrames;
+            stunTicks = c.StunFrames;
+            thrownStunTicks = c.ThrownStunFrames;
+            getUpTicks = c.GetupFrames;
+            coyoteTicks = c.CoyoteFrames;
+            jumpBufferTicks = c.JumpBufferFrames;
+            physics = PartyLevel.CreateWorld(c);
+            gravityStep = Mmps(c.GravityMmps2) * dt;
+            InitPark(c);
+        }
+
+        public PartyRules Rules => rules;
+        /// <summary>这份世界用的数值配置（加入房间时校验它的哈希）。</summary>
+        public PartyConfig Config => config;
+        public FixPhysicsWorld Physics => physics;
+        public IReadOnlyList<PartyPlayer> Players => players;
+        public IReadOnlyList<PartyCoin> Coins => coins;
+        /// <summary>上一局的排名（结算阶段有效）。</summary>
+        public IReadOnlyList<PartyRank> Ranking => ranking;
+        /// <summary>最近一帧发生的事。</summary>
+        public IReadOnlyList<PartyEvent> Events => events;
+        public int Frame { get; private set; }
+        public PartyGamePhase Phase { get; private set; }
+        public int PhaseTimer { get; private set; }
+        public int RoundsCompleted { get; private set; }
+
+        int IndexOf(int playerId)
+        {
+            for (int i = 0; i < players.Count; i++)
+                if (players[i].Id == playerId) return i;
+            return -1;
+        }
+
+        public PartyPlayer GetPlayer(int playerId)
+        {
+            int index = IndexOf(playerId);
+            return index >= 0 ? players[index] : null;
+        }
+
+        public int CountInArena()
+        {
+            int count = 0;
+            for (int i = 0; i < players.Count; i++)
+                if (physics.IsInside(PartyLevel.ArenaTrigger, players[i].Id)) count++;
+            return count;
+        }
+
+        void Emit(PartyEventKind kind, int a, int b, FixVec3 position, int c = 0) =>
+            events.Add(new PartyEvent { Kind = kind, A = a, B = b, C = c, Position = position });
+
+        // ---- 进出 --------------------------------------------------------
+
+        public void OnPlayerJoined(int playerId)
+        {
+            if (playerId <= 0 || playerId >= PartyLevel.FirstPropId || IndexOf(playerId) >= 0) return;
+            FixBody body = physics.AddBody(playerId, SpawnPoint(playerId), PartyLevel.CharacterRadius, PartyLevel.CharacterHeight);
+            body.GroundFriction = KnockFriction;
+            int index = 0;
+            while (index < players.Count && players[index].Id < playerId) index++;
+            players.Insert(index, new PartyPlayer { Id = playerId });
+        }
+
+        public void OnPlayerLeft(int playerId)
+        {
+            int index = IndexOf(playerId);
+            if (index < 0) return;
+            ParkOnPlayerLeft(players[index]);
+            physics.RemoveBody(playerId);
+            players.RemoveAt(index);
+        }
+
+        static FixVec3 SpawnPoint(int playerId)
+        {
+            FixVec3 p = PartyLevel.Spawns[playerId % PartyLevel.Spawns.Length];
+            return new FixVec3(p.X, p.Y + F(1, 2), p.Z);
+        }
+
+        // ---- 每帧 --------------------------------------------------------
+
+        public void Step(int frame, IReadOnlyList<PlayerInput<PartyInput>> inputs)
+        {
+            events.Clear();
+            Frame = frame;
+
+            StepFacilities();
+
+            for (int i = 0; i < inputs.Count; i++)
+            {
+                PartyPlayer player = GetPlayer(inputs[i].PlayerId);
+                FixBody body = physics.GetBody(inputs[i].PlayerId);
+                if (player == null || body == null) continue;
+                if (player.Ride.Riding) ControlRide(player, body, inputs[i].Input);
+                else
+                {
+                    Control(player, body, inputs[i].Input);
+                    TryAutoBoard(player, body);
+                }
+            }
+
+            StepSwings();
+            PlaceRiders();
+            for (int i = 0; i < players.Count; i++) players[i].ImpactVelY = physics.GetBody(players[i].Id).Velocity.Y;
+
+            physics.Step(dt);
+
+            ResolveDashHits();
+            ResolveSprings();
+            ResolveTrampolinesAndFountains();
+            ResolveFalls();
+
+            for (int i = 0; i < players.Count; i++)
+            {
+                FixBody body = physics.GetBody(players[i].Id);
+                if (players[i].Ride.Riding)
+                {
+                    players[i].WasGrounded = false;
+                    players[i].AirTicks = Math.Min(players[i].AirTicks + 1, 10000);
+                    continue;
+                }
+                if (body.Grounded && !players[i].WasGrounded && body.HeldBy == 0) Emit(PartyEventKind.Land, players[i].Id, 0, body.Position);
+                players[i].WasGrounded = body.Grounded;
+                players[i].AirTicks = body.Grounded ? 0 : Math.Min(players[i].AirTicks + 1, 10000);
+            }
+
+            UpdateGame();
+        }
+
+        void Control(PartyPlayer player, FixBody body, PartyInput input)
+        {
+            byte pressed = (byte)(input.Buttons & ~player.PrevButtons);
+            player.PrevButtons = input.Buttons;
+            if (player.DashCooldown > 0) player.DashCooldown--;
+            if ((pressed & PartyInput.Jump) != 0) player.JumpBuffer = jumpBufferTicks;
+            else if (player.JumpBuffer > 0) player.JumpBuffer--;
+
+            if (body.HeldBy != 0)
+            {
+                body.MoveVelocity = FixVec3.Zero;
+                if (++player.HeldTicks > MaxHeldTicks)
+                {
+                    physics.Release(body.HeldBy);
+                    body.Velocity = new FixVec3(Fix64.Zero, F(5), Fix64.Zero);
+                }
+                return;
+            }
+            player.HeldTicks = 0;
+
+            // 水：浅水减速，深水浮起来（眩晕着掉进去也会浮）。
+            bool canAct = player.State == PartyPlayerState.Normal || player.State == PartyPlayerState.Swimming || player.State == PartyPlayerState.Emote;
+            WaterState water = StepWater(player, body, canAct && (pressed & PartyInput.Jump) != 0);
+            bool swimming = water == WaterState.Swimming;
+
+            switch (player.State)
+            {
+                case PartyPlayerState.Stunned:
+                    body.MoveVelocity = FixVec3.Zero;
+                    if (--player.Timer <= 0 && (body.Grounded || swimming))
+                    {
+                        player.State = PartyPlayerState.GetUp;
+                        player.Timer = getUpTicks;
+                    }
+                    return;
+                case PartyPlayerState.GetUp:
+                    body.MoveVelocity = FixVec3.Zero;
+                    if (--player.Timer <= 0) player.State = PartyPlayerState.Normal;
+                    return;
+                case PartyPlayerState.Dash:
+                    body.MoveVelocity = new FixVec3(player.FacingX * DashSpeed, Fix64.Zero, player.FacingZ * DashSpeed);
+                    if (--player.Timer <= 0) player.State = PartyPlayerState.Normal;
+                    return;
+                case PartyPlayerState.Emote:
+                    body.MoveVelocity = FixVec3.Zero;
+                    bool wantsOut = input.X != 0 || input.Z != 0 || (pressed & (PartyInput.Jump | PartyInput.Dash | PartyInput.Grab)) != 0;
+                    if (--player.Timer > 0 && !wantsOut) return;
+                    player.State = PartyPlayerState.Normal;
+                    player.Emote = 0;
+                    break;
+            }
+
+            if (swimming)
+            {
+                player.State = PartyPlayerState.Swimming;
+                player.Emote = 0;
+                player.JumpBuffer = 0;
+                if (body.Carrying != 0) physics.Release(player.Id);
+            }
+            else if (player.State == PartyPlayerState.Swimming) player.State = PartyPlayerState.Normal;
+
+            var direction = new FixVec3(Fix64.FromInt(input.X) / Axis, Fix64.Zero, Fix64.FromInt(input.Z) / Axis);
+            bool moving = input.X != 0 || input.Z != 0;
+            if (direction.SqrMagnitude > Fix64.One) direction = direction.Normalized;
+            if (moving)
+            {
+                FixVec3 facing = direction.Normalized;
+                if (facing.X.Raw != 0 || facing.Z.Raw != 0)
+                {
+                    player.FacingX = facing.X;
+                    player.FacingZ = facing.Z;
+                }
+            }
+            bool carrying = body.Carrying != 0;
+            Fix64 speed = carrying ? CarrySpeed : (input.Has(PartyInput.Sprint) ? SprintSpeed : WalkSpeed);
+            speed = Water.MoveSpeed(park.Water, water, speed);
+            body.MoveVelocity = direction * speed;
+
+            // 山洞里顶太低（物理没有天花板），不让起跳。
+            if (physics.IsInside(PartyParkLevel.CaveLowCeilingTrigger, player.Id)) player.JumpBuffer = 0;
+            bool canJump = !swimming && (body.Grounded || (player.AirTicks <= coyoteTicks && body.Velocity.Y.Raw <= 0));
+            if (player.JumpBuffer > 0 && canJump)
+            {
+                player.JumpBuffer = 0;
+                player.AirTicks = coyoteTicks + 1;
+                body.Velocity.Y = JumpSpeed;
+                body.Grounded = false;
+                Emit(PartyEventKind.Jump, player.Id, 0, body.Position);
+            }
+
+            var forward = new FixVec3(player.FacingX, Fix64.Zero, player.FacingZ);
+            if ((pressed & PartyInput.Grab) != 0)
+            {
+                if (swimming) return;
+                if (carrying)
+                {
+                    int thrown = physics.Throw(player.Id, new FixVec3(forward.X * ThrowForward, ThrowUp, forward.Z * ThrowForward));
+                    PartyPlayer victim = GetPlayer(thrown);
+                    if (victim != null)
+                    {
+                        victim.State = PartyPlayerState.Stunned;
+                        victim.Timer = thrownStunTicks;
+                        victim.Emote = 0;
+                    }
+                    if (thrown != 0) Emit(PartyEventKind.Throw, player.Id, thrown, body.Position);
+                }
+                else
+                {
+                    // 手上拿着饮料或商品时不能再抓别的；身边没有可抓的东西时，抓举键就是互动键。
+                    int item = carryables.HeldBy(player.Id);
+                    int target = item != 0 ? 0 : physics.FindGrabTarget(player.Id, forward, GrabRange);
+                    if (target == 0) Interact(player, body, item);
+                    else if (physics.Grab(player.Id, target))
+                    {
+                        PartyPlayer grabbed = GetPlayer(target);
+                        if (grabbed != null)
+                        {
+                            grabbed.State = PartyPlayerState.Normal;
+                            grabbed.Emote = 0;
+                            grabbed.HeldTicks = 0;
+                        }
+                        Emit(PartyEventKind.Grab, player.Id, target, body.Position);
+                    }
+                }
+                return;
+            }
+
+            if ((pressed & PartyInput.Dash) != 0 && player.DashCooldown == 0 && !carrying && !swimming)
+            {
+                player.State = PartyPlayerState.Dash;
+                player.Timer = dashTicks;
+                player.DashCooldown = DashCooldownTicks;
+                Emit(PartyEventKind.Dash, player.Id, 0, body.Position);
+                return;
+            }
+
+            if (input.Emote != 0 && !moving && body.Grounded && !carrying && player.State == PartyPlayerState.Normal)
+            {
+                player.State = PartyPlayerState.Emote;
+                player.Emote = input.Emote;
+                player.Timer = EmoteTicks;
+                Emit(PartyEventKind.Emote, player.Id, input.Emote, body.Position);
+            }
+        }
+
+        void ResolveDashHits()
+        {
+            IReadOnlyList<FixContact> contacts = physics.Contacts;
+            for (int i = 0; i < contacts.Count; i++)
+            {
+                PartyPlayer a = GetPlayer(contacts[i].BodyA), b = GetPlayer(contacts[i].BodyB);
+                if (a == null || b == null) continue;
+                if (a.State == PartyPlayerState.Dash && b.State != PartyPlayerState.Dash) Knock(a, b);
+                else if (b.State == PartyPlayerState.Dash && a.State != PartyPlayerState.Dash) Knock(b, a);
+            }
+        }
+
+        void Knock(PartyPlayer attacker, PartyPlayer victim)
+        {
+            FixBody body = physics.GetBody(victim.Id);
+            if (body == null || body.HeldBy != 0) return;
+            if (body.Carrying != 0) physics.Release(victim.Id);
+            body.Velocity = new FixVec3(attacker.FacingX * KnockForward, KnockUp, attacker.FacingZ * KnockForward);
+            body.Grounded = false;
+            victim.State = PartyPlayerState.Stunned;
+            victim.Timer = stunTicks;
+            victim.Emote = 0;
+            attacker.State = PartyPlayerState.Normal;
+            attacker.Timer = 0;
+            Emit(PartyEventKind.Hit, attacker.Id, victim.Id, body.Position);
+        }
+
+        void ResolveSprings()
+        {
+            IReadOnlyList<FixTriggerEvent> triggerEvents = physics.TriggerEvents;
+            for (int i = 0; i < triggerEvents.Count; i++)
+            {
+                FixTriggerEvent e = triggerEvents[i];
+                if (e.Kind == FixTriggerEventKind.Exit || e.TriggerId < PartyLevel.FirstSpringTrigger ||
+                    e.TriggerId >= PartyLevel.FirstSpringTrigger + PartyLevel.Springs.Length) continue;
+                FixBody body = physics.GetBody(e.BodyId);
+                if (body == null || body.HeldBy != 0 || body.NoCollide || body.Velocity.Y.Raw > 0) continue;
+                body.Velocity.Y = SpringSpeed;
+                body.Grounded = false;
+                Emit(PartyEventKind.Spring, e.BodyId, e.TriggerId - PartyLevel.FirstSpringTrigger, body.Position);
+            }
+        }
+
+        void ResolveFalls()
+        {
+            IReadOnlyList<FixBody> bodies = physics.Bodies;
+            for (int i = 0; i < bodies.Count; i++)
+            {
+                FixBody body = bodies[i];
+                if (body.Position.Y > PartyLevel.KillY || body.HeldBy != 0 || body.NoCollide) continue;
+                if (body.Carrying != 0) physics.Release(body.Id);
+                PartyPlayer player = GetPlayer(body.Id);
+                if (player != null)
+                {
+                    // 掉进海里：落点离哪个岛近就回哪个岛（掉进水池到不了 KillY，不会走到这里）。
+                    body.Position = PartyParkLevel.RespawnInPark(body.Position) ? ParkSpawnPoint(body.Id) : SpawnPoint(body.Id);
+                    player.Water = default(Water);
+                    player.State = PartyPlayerState.Normal;
+                    player.Timer = 0;
+                    player.Emote = 0;
+                }
+                else if (PartyLevel.TryGetProp(body.Id, out PartyPropSpawn prop))
+                {
+                    body.Position = new FixVec3(prop.Position.X, prop.Position.Y + F(2), prop.Position.Z);
+                }
+                body.Velocity = FixVec3.Zero;
+                body.MoveVelocity = FixVec3.Zero;
+                Emit(PartyEventKind.Respawn, body.Id, 0, body.Position);
+            }
+        }
+
+        // ---- 小游戏：抢金币 ----------------------------------------------
+
+        uint NextRandom()
+        {
+            rng ^= rng << 13;
+            rng ^= rng >> 17;
+            rng ^= rng << 5;
+            return rng;
+        }
+
+        void UpdateGame()
+        {
+            FixVec3 center = (PartyLevel.ArenaArea.Min + PartyLevel.ArenaArea.Max) * Fix64.Half;
+            switch (Phase)
+            {
+                case PartyGamePhase.Idle:
+                    if (PhaseTimer > 0) { PhaseTimer--; break; }
+                    if (CountInArena() >= rules.MinPlayersToStart)
+                    {
+                        Phase = PartyGamePhase.Countdown;
+                        PhaseTimer = rules.CountdownTicks;
+                        Emit(PartyEventKind.GameCountdown, 0, 0, center);
+                    }
+                    break;
+
+                case PartyGamePhase.Countdown:
+                    if (CountInArena() < rules.MinPlayersToStart)
+                    {
+                        Phase = PartyGamePhase.Idle;
+                        PhaseTimer = 0;
+                        Emit(PartyEventKind.GameCancel, 0, 0, center);
+                        break;
+                    }
+                    if (--PhaseTimer > 0) break;
+                    Phase = PartyGamePhase.Playing;
+                    PhaseTimer = rules.PlayTicks;
+                    coins.Clear();
+                    ranking.Clear();
+                    for (int i = 0; i < players.Count; i++)
+                    {
+                        players[i].InGame = physics.IsInside(PartyLevel.ArenaTrigger, players[i].Id);
+                        players[i].Score = 0;
+                    }
+                    Emit(PartyEventKind.GameStart, 0, 0, center);
+                    break;
+
+                case PartyGamePhase.Playing:
+                    if (coins.Count < rules.MaxCoins && PhaseTimer % rules.CoinSpawnInterval == 0) SpawnCoin();
+                    CollectCoins();
+                    if (--PhaseTimer > 0) break;
+                    Phase = PartyGamePhase.Results;
+                    PhaseTimer = rules.ResultTicks;
+                    coins.Clear();
+                    BuildRanking();
+                    RoundsCompleted++;
+                    Emit(PartyEventKind.GameEnd, ranking.Count > 0 ? ranking[0].PlayerId : 0, 0, center);
+                    break;
+
+                case PartyGamePhase.Results:
+                    if (--PhaseTimer > 0) break;
+                    Phase = PartyGamePhase.Idle;
+                    PhaseTimer = rules.IdleCooldownTicks;
+                    for (int i = 0; i < players.Count; i++) players[i].InGame = false;
+                    break;
+            }
+        }
+
+        void SpawnCoin()
+        {
+            FixBox area = PartyLevel.ArenaArea;
+            int width = (area.Max.X - area.Min.X).ToIntFloor() - 2, depth = (area.Max.Z - area.Min.Z).ToIntFloor() - 2;
+            Fix64 x = area.Min.X + Fix64.One + Fix64.FromRatio(NextRandom() % (uint)(width * 4 + 1), 4);
+            Fix64 z = area.Min.Z + Fix64.One + Fix64.FromRatio(NextRandom() % (uint)(depth * 4 + 1), 4);
+            coins.Add(new PartyCoin { Id = nextCoinId++, X = x, Z = z });
+        }
+
+        void CollectCoins()
+        {
+            Fix64 reach = CoinReach * CoinReach;
+            for (int c = coins.Count - 1; c >= 0; c--)
+            {
+                for (int i = 0; i < players.Count; i++)
+                {
+                    PartyPlayer player = players[i];
+                    if (!player.InGame) continue;
+                    FixBody body = physics.GetBody(player.Id);
+                    if (body.HeldBy != 0 || body.Position.Y > F(2) || body.Position.Y < -Fix64.One) continue;
+                    Fix64 dx = body.Position.X - coins[c].X, dz = body.Position.Z - coins[c].Z;
+                    if (dx * dx + dz * dz > reach) continue;
+                    player.Score++;
+                    player.TotalCoins++;
+                    Emit(PartyEventKind.Coin, player.Id, coins[c].Id, new FixVec3(coins[c].X, Fix64.Half, coins[c].Z));
+                    coins.RemoveAt(c);
+                    break;
+                }
+            }
+        }
+
+        void BuildRanking()
+        {
+            ranking.Clear();
+            for (int i = 0; i < players.Count; i++)
+            {
+                if (!players[i].InGame) continue;
+                var entry = new PartyRank { PlayerId = players[i].Id, Score = players[i].Score };
+                int index = 0;
+                while (index < ranking.Count && ranking[index].Score >= entry.Score) index++;
+                ranking.Insert(index, entry);
+            }
+        }
+
+        // ---- 存读 --------------------------------------------------------
+
+        public void Save(ByteWriter writer)
+        {
+            writer.WriteInt(Frame);
+            physics.Save(writer);
+            writer.WriteInt(players.Count);
+            for (int i = 0; i < players.Count; i++)
+            {
+                PartyPlayer p = players[i];
+                writer.WriteInt(p.Id);
+                writer.WriteFix(p.FacingX);
+                writer.WriteFix(p.FacingZ);
+                writer.WriteByte((byte)p.State);
+                writer.WriteInt(p.Timer);
+                writer.WriteInt(p.DashCooldown);
+                writer.WriteByte(p.PrevButtons);
+                writer.WriteByte(p.Emote);
+                writer.WriteInt(p.HeldTicks);
+                writer.WriteBool(p.WasGrounded);
+                writer.WriteInt(p.AirTicks);
+                writer.WriteInt(p.JumpBuffer);
+                writer.WriteBool(p.InGame);
+                writer.WriteInt(p.Score);
+                writer.WriteInt(p.TotalCoins);
+                p.Ride.WriteTo(writer);
+                p.Slide.WriteTo(writer);
+                p.Water.WriteTo(writer);
+            }
+            SavePark(writer);
+            writer.WriteByte((byte)Phase);
+            writer.WriteInt(PhaseTimer);
+            writer.WriteInt(RoundsCompleted);
+            writer.WriteUInt(rng);
+            writer.WriteInt(nextCoinId);
+            writer.WriteInt(coins.Count);
+            for (int i = 0; i < coins.Count; i++)
+            {
+                writer.WriteInt(coins[i].Id);
+                writer.WriteFix(coins[i].X);
+                writer.WriteFix(coins[i].Z);
+            }
+            writer.WriteInt(ranking.Count);
+            for (int i = 0; i < ranking.Count; i++)
+            {
+                writer.WriteInt(ranking[i].PlayerId);
+                writer.WriteInt(ranking[i].Score);
+            }
+        }
+
+        public void Load(ByteReader reader)
+        {
+            Frame = reader.ReadInt();
+            physics.Load(reader);
+            players.Clear();
+            int count = reader.ReadInt();
+            for (int i = 0; i < count; i++)
+            {
+                var p = new PartyPlayer { Id = reader.ReadInt() };
+                p.FacingX = reader.ReadFix();
+                p.FacingZ = reader.ReadFix();
+                p.State = (PartyPlayerState)reader.ReadByte();
+                p.Timer = reader.ReadInt();
+                p.DashCooldown = reader.ReadInt();
+                p.PrevButtons = reader.ReadByte();
+                p.Emote = reader.ReadByte();
+                p.HeldTicks = reader.ReadInt();
+                p.WasGrounded = reader.ReadBool();
+                p.AirTicks = reader.ReadInt();
+                p.JumpBuffer = reader.ReadInt();
+                p.InGame = reader.ReadBool();
+                p.Score = reader.ReadInt();
+                p.TotalCoins = reader.ReadInt();
+                p.Ride.ReadFrom(reader);
+                p.Slide.ReadFrom(reader);
+                p.Water.ReadFrom(reader);
+                players.Add(p);
+            }
+            LoadPark(reader);
+            Phase = (PartyGamePhase)reader.ReadByte();
+            PhaseTimer = reader.ReadInt();
+            RoundsCompleted = reader.ReadInt();
+            rng = reader.ReadUInt();
+            nextCoinId = reader.ReadInt();
+            coins.Clear();
+            int coinCount = reader.ReadInt();
+            for (int i = 0; i < coinCount; i++) coins.Add(new PartyCoin { Id = reader.ReadInt(), X = reader.ReadFix(), Z = reader.ReadFix() });
+            ranking.Clear();
+            int rankCount = reader.ReadInt();
+            for (int i = 0; i < rankCount; i++) ranking.Add(new PartyRank { PlayerId = reader.ReadInt(), Score = reader.ReadInt() });
+            events.Clear();
+        }
+    }
+}

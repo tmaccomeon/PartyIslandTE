@@ -1,0 +1,326 @@
+using System.Collections.Generic;
+using LobbySync.Physics;
+using LobbySync.Unity;
+using UnityEngine;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>
+    /// 静态场景搭建：小岛、道路、远景、装饰散布、机关底座。
+    /// 场景按 PartyLevel 的同一份数据搭建，所以看到的地形和逻辑里的碰撞一定对得上。
+    /// </summary>
+    public sealed partial class PartyWorldView
+    {
+        // ---- 场景 --------------------------------------------------------
+
+        GameObject Cube(string name, Vector3 center, Vector3 size, string material)
+        {
+            return MeshObject(name, PartyMeshes.Box(size), center, material);
+        }
+
+        GameObject MeshObject(string name, Mesh mesh, Vector3 center, string material, bool shadows = true)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(root, false);
+            go.transform.localPosition = center;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = assets.GetMaterial(material);
+            if (!shadows)
+            {
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+            }
+            return go;
+        }
+
+        /// <summary>一座岛：顶上是带外沿的草皮，下面是往里收的分层土崖，底部再收一截深色岩石。</summary>
+        void Island(Vector3 min, Vector3 max)
+        {
+            Vector3 size = max - min;
+            var center = new Vector3((min.x + max.x) * 0.5f, 0f, (min.z + max.z) * 0.5f);
+            MeshObject("island-turf", PartyMeshes.Box(new Vector3(size.x + 0.7f, 0.4f, size.z + 0.7f)), center + Vector3.up * (max.y - 0.2f), "grass");
+            MeshObject("island-cliff", PartyMeshes.Frustum(new Vector3(size.x + 0.1f, 2.6f, size.z + 0.1f), new Vector2(0.9f, 0.86f)), center + Vector3.up * (max.y - 1.7f), "dirt");
+            MeshObject("island-root", PartyMeshes.Frustum(new Vector3(size.x * 0.9f, 2.4f, size.z * 0.86f), new Vector2(0.55f, 0.5f)), center + Vector3.up * (max.y - 4.2f), "stone");
+        }
+
+        Transform Spawn(string model, Vector3 position, float yaw, Vector3 scale)
+        {
+            GameObject prefab = assets.GetModel(model);
+            var holder = new GameObject(model).transform;
+            holder.SetParent(root, false);
+            holder.localPosition = position;
+            holder.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            holder.localScale = scale;
+            if (prefab != null)
+            {
+                GameObject instance = Object.Instantiate(prefab, holder, false);
+                foreach (Collider collider in instance.GetComponentsInChildren<Collider>()) Object.Destroy(collider);
+            }
+            return holder;
+        }
+
+        Transform Spawn(string model, Vector3 position, float yaw = 0f, float scale = 1f) => Spawn(model, position, yaw, Vector3.one * scale);
+
+        void Slab(FixBox box, string body, string top, float lip)
+        {
+            Vector3 min = box.Min.ToVector3(), max = box.Max.ToVector3();
+            Vector3 center = (min + max) * 0.5f, size = max - min;
+            float cap = Mathf.Min(0.25f, size.y * 0.5f);
+            Cube("block", center - Vector3.up * cap * 0.5f, new Vector3(size.x, size.y - cap, size.z), body);
+            Cube("block-top", new Vector3(center.x, max.y - cap * 0.5f, center.z), new Vector3(size.x + lip, cap, size.z + lip), top);
+        }
+
+        /// <summary>贴地的薄片（路、标线、广场），只是画面，不影响碰撞。</summary>
+        void Decal(string name, float x0, float z0, float x1, float z1, string material, float y = 0.015f)
+        {
+            var size = new Vector3(Mathf.Abs(x1 - x0), 0.03f, Mathf.Abs(z1 - z0));
+            MeshObject(name, PartyMeshes.Box(size, 2f), new Vector3((x0 + x1) * 0.5f, y, (z0 + z1) * 0.5f), material, false);
+        }
+
+        /// <summary>区域之间的石板路、出生广场、小游戏场的入口拱门和边线、高台护栏。</summary>
+        void BuildPathsAndLandmarks()
+        {
+            // 出生广场和通向各区的路
+            Decal("plaza", -3.5f, -3.5f, 3.5f, 3.5f, "path");
+            Decal("path-north", -1f, 3.5f, 1f, 4.9f, "path");
+            Decal("path-north2", -1f, 7.1f, 1f, 9f, "path");
+            Decal("path-east", 3.5f, -1f, 15.6f, 1f, "path");
+            Decal("path-west", -9.8f, -1f, -3.5f, 1f, "path");
+            Decal("path-west2", -9.8f, -7f, -8.2f, -1f, "path");
+            Decal("path-arena", 2.2f, -3.4f, 3.9f, -1f, "path");
+            Decal("pier", 24.2f, -1f, 26f, 1f, "path");
+
+            // 小游戏场：红白边线和入口拱门
+            FixBox arena = PartyLevel.ArenaArea;
+            float x0 = arena.Min.X.ToFloat(), x1 = arena.Max.X.ToFloat(), z0 = arena.Min.Z.ToFloat(), z1 = arena.Max.Z.ToFloat();
+            Decal("arena-line-n", x0, z1 - 0.35f, x1, z1, "arena_line", 0.05f);
+            Decal("arena-line-w", x0, z0, x0 + 0.35f, z1, "arena_line", 0.05f);
+            float gate = (x0 + x1) * 0.5f;
+            Cube("gate-post-l", new Vector3(gate - 2.2f, 1.6f, z1 + 0.2f), new Vector3(0.45f, 3.2f, 0.45f), "coral");
+            Cube("gate-post-r", new Vector3(gate + 2.2f, 1.6f, z1 + 0.2f), new Vector3(0.45f, 3.2f, 0.45f), "coral");
+            Cube("gate-beam", new Vector3(gate, 3.35f, z1 + 0.2f), new Vector3(5.3f, 0.7f, 0.55f), "gold");
+            Cube("gate-stripe", new Vector3(gate, 3.35f, z1 + 0.2f), new Vector3(4.6f, 0.3f, 0.62f), "white");
+            Spawn("coin-gold", new Vector3(gate, 4.0f, z1 + 0.2f), 0f, 3.2f);
+            Spawn("star", new Vector3(gate - 2.2f, 3.3f, z1 + 0.2f), 0f, 2f);
+            Spawn("star", new Vector3(gate + 2.2f, 3.3f, z1 + 0.2f), 0f, 2f);
+
+            // 高台顶上的护栏和观景点
+            for (float x = -14.5f; x <= -10.5f; x += 1f) Spawn("fence-straight", new Vector3(x, 3f, -10.6f), 180f);
+            for (float z = -10.5f; z <= -5.5f; z += 1f) Spawn("fence-straight", new Vector3(-14.6f, 3f, z), 90f);
+            Spawn("flag", new Vector3(-14.3f, 3f, -5.4f), 0f, 2.4f);
+            Spawn("chest", new Vector3(-13.6f, 3f, -9.6f), 45f, 1.8f);
+            Spawn("flowers-tall", new Vector3(-11f, 3f, -10f), 0f, 1.6f);
+
+            // 渡船码头的立柱
+            Cube("pier-post", new Vector3(15.7f, 0.6f, 1.6f), new Vector3(0.3f, 1.2f, 0.3f), "wood");
+            Cube("pier-post", new Vector3(15.7f, 0.6f, -1.6f), new Vector3(0.3f, 1.2f, 0.3f), "wood");
+            Cube("pier-post", new Vector3(24.3f, 0.6f, 1.6f), new Vector3(0.3f, 1.2f, 0.3f), "wood");
+            Cube("pier-post", new Vector3(24.3f, 0.6f, -1.6f), new Vector3(0.3f, 1.2f, 0.3f), "wood");
+        }
+
+        /// <summary>远景：几座雾里的小岛和漂浮的气球，只为了让画面有纵深，不参与任何逻辑。</summary>
+        void BuildFarScenery()
+        {
+            float[,] isles = { { -70f, 85f, 16f }, { 55f, 110f, 22f }, { 120f, 40f, 14f }, { -110f, -20f, 18f }, { 95f, -70f, 12f }, { -40f, -95f, 15f } };
+            for (int i = 0; i < isles.GetLength(0); i++)
+            {
+                float s = isles[i, 2];
+                var at = new Vector3(isles[i, 0], -3f, isles[i, 1]);
+                MeshObject("far-isle", PartyMeshes.Frustum(new Vector3(s, s * 0.35f, s * 0.8f), new Vector2(0.6f, 0.6f)), at + Vector3.up * s * 0.17f, "far_island", false).transform.localRotation = Quaternion.Euler(0f, i * 37f, 0f);
+                MeshObject("far-isle-top", PartyMeshes.Frustum(new Vector3(s * 0.55f, s * 0.3f, s * 0.45f), new Vector2(1.5f, 1.5f)), at + Vector3.up * s * 0.5f, "far_island", false).transform.localRotation = Quaternion.Euler(0f, i * 37f + 20f, 0f);
+            }
+            string[] colors = { "coral", "gold", "mint" };
+            for (int i = 0; i < 7; i++)
+            {
+                GameObject balloon = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                Object.Destroy(balloon.GetComponent<Collider>());
+                balloon.name = "balloon";
+                balloon.transform.SetParent(root, false);
+                float angle = i * 51f * Mathf.Deg2Rad;
+                balloon.transform.localPosition = new Vector3(Mathf.Cos(angle) * (38f + i * 5f), 9f + i % 3 * 4f, Mathf.Sin(angle) * (34f + i * 4f));
+                balloon.transform.localScale = new Vector3(2.2f, 2.7f, 2.2f);
+                var renderer = balloon.GetComponent<Renderer>();
+                renderer.sharedMaterial = assets.GetMaterial(colors[i % colors.Length]);
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                balloons.Add(balloon.transform);
+            }
+        }
+
+        bool IsFree(float x, float z)
+        {
+            for (int i = 1; i < PartyLevel.Blocks.Length; i++)
+            {
+                FixBox b = PartyLevel.Blocks[i].Box;
+                if (PartyLevel.Blocks[i].Kind == PartyBlockKind.Grass) continue;
+                if (x > b.Min.X.ToFloat() - 0.8f && x < b.Max.X.ToFloat() + 0.8f && z > b.Min.Z.ToFloat() - 0.8f && z < b.Max.Z.ToFloat() + 0.8f) return false;
+            }
+            for (int i = 0; i < PartyLevel.Springs.Length; i++)
+            {
+                FixBox b = PartyLevel.Springs[i];
+                if (x > b.Min.X.ToFloat() - 0.8f && x < b.Max.X.ToFloat() + 0.8f && z > b.Min.Z.ToFloat() - 0.8f && z < b.Max.Z.ToFloat() + 0.8f) return false;
+            }
+            return true;
+        }
+
+        void Scatter(string model, int count, float minX, float maxX, float minZ, float maxZ, float scale)
+        {
+            for (int i = 0, tries = 0; i < count && tries < count * 20; tries++)
+            {
+                float x = Mathf.Lerp(minX, maxX, (float)decorRandom.NextDouble());
+                float z = Mathf.Lerp(minZ, maxZ, (float)decorRandom.NextDouble());
+                if (!IsFree(x, z)) continue;
+                Transform item = Spawn(model, new Vector3(x, 0f, z), (float)decorRandom.NextDouble() * 360f, scale * (0.8f + (float)decorRandom.NextDouble() * 0.5f));
+                if (model != "rocks" && model != "mushrooms")
+                {
+                    swayers.Add(item);          // 花草会被走过的角色碰得晃起来（纯画面效果）
+                    swayState.Add(Vector2.zero);
+                }
+                i++;
+            }
+        }
+
+        void BuildEnvironment()
+        {
+            RenderSettings.skybox = assets.GetMaterial("sky");      // 兜底；有 weather_sky 材质时 WeatherView 会换成带太阳和云的天空
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.75f, 0.85f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.7f, 0.72f, 0.7f);
+            RenderSettings.ambientGroundColor = new Color(0.45f, 0.5f, 0.42f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = new Color(0.81f, 0.93f, 1f);
+            RenderSettings.fogStartDistance = 45f;
+            RenderSettings.fogEndDistance = 190f;
+
+            // 太阳光存成字段：天气会改它的颜色和强度；天空里的太阳圆盘也按它的方向画。
+            sun = new GameObject("Sun").AddComponent<Light>();
+            sun.transform.SetParent(root, false);
+            sun.type = LightType.Directional;
+            sun.color = new Color(1f, 0.96f, 0.86f);
+            sun.intensity = 1.15f;
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = 0.55f;
+            sun.transform.rotation = Quaternion.Euler(46f, 38f, 0f);
+            QualitySettings.shadowDistance = 60f;
+
+            MeshObject("water", PartyMeshes.Grid(520f, 130), new Vector3(0f, -3.1f, 0f), "water", false);
+            BuildFarScenery();
+            BuildPathsAndLandmarks();
+
+            for (int i = 0; i < PartyLevel.Blocks.Length; i++)
+            {
+                PartyBlock block = PartyLevel.Blocks[i];
+                Vector3 min = block.Box.Min.ToVector3(), max = block.Box.Max.ToVector3();
+                switch (block.Kind)
+                {
+                    case PartyBlockKind.Grass:
+                        Island(min, max);
+                        break;
+                    case PartyBlockKind.Arena:
+                        Cube("arena", new Vector3((min.x + max.x) * 0.5f, 0.01f, (min.z + max.z) * 0.5f), new Vector3(max.x - min.x, 0.04f, max.z - min.z), "sand");
+                        break;
+                    case PartyBlockKind.Stone:
+                        Slab(block.Box, "stone", "stone_top", 0.1f);
+                        break;
+                    case PartyBlockKind.Conveyor:
+                        {
+                            float cz = (min.z + max.z) * 0.5f, length = max.x - min.x, width = max.z - min.z;
+                            Cube("conveyor-bed", new Vector3((min.x + max.x) * 0.5f, -0.02f, cz), new Vector3(length + 0.5f, 0.06f, width + 0.5f), "dark");
+                            // 带面：贴图的 V 方向沿传送方向，每帧滚动
+                            GameObject belt = MeshObject("conveyor-belt", PartyMeshes.Quad(), new Vector3((min.x + max.x) * 0.5f, 0.02f, cz), "conveyor", false);
+                            belt.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+                            belt.transform.localScale = new Vector3(width, 1f, length);
+                            conveyorMaterial = belt.GetComponent<Renderer>().material;
+                            conveyorMaterial.mainTextureScale = new Vector2(1f, length / 2f);
+                            conveyorSpeed = block.Box.SurfaceVelocity.X.ToFloat() / 2f;
+                            Cube("conveyor-rail", new Vector3((min.x + max.x) * 0.5f, 0.12f, min.z - 0.12f), new Vector3(length + 0.5f, 0.24f, 0.2f), "hazard");
+                            Cube("conveyor-rail", new Vector3((min.x + max.x) * 0.5f, 0.12f, max.z + 0.12f), new Vector3(length + 0.5f, 0.24f, 0.2f), "hazard");
+                            foreach (float x in new[] { min.x - 0.1f, max.x + 0.1f })
+                            {
+                                GameObject roller = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                                Object.Destroy(roller.GetComponent<Collider>());
+                                roller.name = "conveyor-roller";
+                                roller.transform.SetParent(root, false);
+                                roller.transform.localPosition = new Vector3(x, 0f, cz);
+                                roller.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                                roller.transform.localScale = new Vector3(0.36f, width * 0.5f + 0.1f, 0.36f);
+                                roller.GetComponent<Renderer>().sharedMaterial = assets.GetMaterial("gold");
+                                rollers.Add(roller.transform);
+                            }
+                        }
+                        break;
+                    case PartyBlockKind.Tree:
+                        treeModels.Add(Spawn(i % 2 == 0 ? "tree-pine" : "tree", new Vector3((min.x + max.x) * 0.5f, 0f, (min.z + max.z) * 0.5f), i * 47f, 1.7f));
+                        break;
+                    case PartyBlockKind.Fence:
+                        bool alongX = max.x - min.x > max.z - min.z;
+                        Spawn("fence-straight", new Vector3(Mathf.Floor(min.x) + 0.5f, 0f, Mathf.Floor(min.z) + 0.5f), alongX ? 180f : 90f);
+                        break;
+                }
+            }
+
+            for (int i = 0; i < PartyLevel.Springs.Length; i++)
+            {
+                Vector3 min = PartyLevel.Springs[i].Min.ToVector3(), max = PartyLevel.Springs[i].Max.ToVector3();
+                Cube("spring-pad", new Vector3((min.x + max.x) * 0.5f, 0.03f, (min.z + max.z) * 0.5f), new Vector3(max.x - min.x + 0.5f, 0.08f, max.z - min.z + 0.5f), "pad_stripes");
+                GameObject halo = MeshObject("spring-halo", PartyMeshes.Quad(), new Vector3((min.x + max.x) * 0.5f, 0.09f, (min.z + max.z) * 0.5f), "ring", false);
+                halo.transform.localScale = Vector3.one * 2.4f;
+                springHalos.Add(halo.transform);
+                springs.Add(Spawn("spring", new Vector3((min.x + max.x) * 0.5f, 0f, (min.z + max.z) * 0.5f), 0f, 1.7f));
+            }
+
+            IReadOnlyList<FixPlatform> logicPlatforms = sim.Physics.Platforms;
+            for (int i = 0; i < logicPlatforms.Count; i++)
+            {
+                Vector3 size = logicPlatforms[i].Size.ToVector3();
+                Transform platform = Spawn(i == 0 ? "block-moving-large" : "block-moving-blue", Vector3.zero, 0f, new Vector3(size.x, size.y / 0.5f, size.z));
+                foreach (Vector2 corner in new[] { new Vector2(0.06f, 0.06f), new Vector2(0.94f, 0.06f), new Vector2(0.06f, 0.94f), new Vector2(0.94f, 0.94f) })
+                {
+                    GameObject post = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    Object.Destroy(post.GetComponent<Collider>());
+                    post.transform.SetParent(platform, false);
+                    post.transform.localScale = new Vector3(0.14f / size.x, 0.9f / (size.y / 0.5f), 0.14f / size.z);
+                    post.transform.localPosition = new Vector3(corner.x - 0.5f, 0.5f + 0.45f / (size.y / 0.5f), corner.y - 0.5f);
+                    post.GetComponent<Renderer>().sharedMaterial = assets.GetMaterial(i == 0 ? "coral" : "mint");
+                }
+                platforms.Add(platform);
+                var position = new InterpolatedVector3();
+                position.Reset(logicPlatforms[i].Current.ToVector3());
+                platformPositions.Add(position);
+            }
+
+            FixBox arena = PartyLevel.ArenaArea;
+            float ax0 = arena.Min.X.ToFloat(), ax1 = arena.Max.X.ToFloat(), az0 = arena.Min.Z.ToFloat(), az1 = arena.Max.Z.ToFloat();
+            Spawn("flag", new Vector3(ax0 + 0.3f, 0f, az1 - 0.3f), 0f, 2.2f);
+            Spawn("flag", new Vector3(ax0 + 0.3f, 0f, az0 + 0.5f), 0f, 2.2f);
+            Spawn("flag", new Vector3(ax1 - 0.5f, 0f, az1 - 0.3f), 0f, 2.2f);
+            Spawn("sign", new Vector3(ax0 - 0.8f, 0f, az1 + 0.8f), 200f, 2f);
+            Spawn("chest", new Vector3(ax0 - 0.9f, 0f, az1 - 3f), 90f, 1.6f);
+            Spawn("coin-gold", new Vector3(ax0 - 0.9f, 1.1f, az1 - 3f), 30f, 1.5f);
+
+            Spawn("ladder", new Vector3(-12f, 0f, 5.95f), 0f, new Vector3(1.6f, 1f, 1f));
+            Spawn("barrel", new Vector3(-14f, 1f, 7f), 0f, 1.6f);
+            Spawn("barrel", new Vector3(-13.9f, 1f, 8.1f), 30f, 1.6f);
+            Spawn("star", new Vector3(-12f, 2.5f, 9f), 0f, 2.2f);
+            Spawn("jewel", new Vector3(-12.5f, 3.4f, -8f), 0f, 2f);
+            Spawn("hedge", new Vector3(-2f, 0f, 11f), 0f, 2f);
+            Spawn("hedge", new Vector3(2f, 0f, 11f), 0f, 2f);
+            Spawn("poles", new Vector3(16f, -0.4f, 0f), 90f, 1.4f);
+            Spawn("tree-pine-small", new Vector3(29f, 0f, -3f), 0f, 1.8f);
+            Spawn("chest", new Vector3(28.5f, 0f, 2.5f), -120f, 1.8f);
+            Spawn("rocks", new Vector3(24.8f, 0f, 3.2f), 0f, 1.6f);
+
+            Scatter("flowers", 22, -15f, 15f, -11f, 11f, 1.4f);
+            Scatter("flowers-tall", 12, -15f, 15f, -11f, 11f, 1.3f);
+            Scatter("grass", 30, -15.5f, 15.5f, -11.5f, 11.5f, 1.3f);
+            Scatter("mushrooms", 6, -15f, 15f, -11f, 11f, 1.3f);
+            Scatter("rocks", 6, -15f, 15f, -11f, 11f, 1.2f);
+            Scatter("plant", 10, -15f, 15f, -11f, 11f, 1.5f);
+            Scatter("flowers", 5, 24.5f, 29.5f, -3.5f, 3.5f, 1.4f);
+
+            marker = Cube("local-marker", Vector3.zero, new Vector3(1.3f, 0.02f, 1.3f), "marker").transform;
+            marker.gameObject.SetActive(false);
+        }
+    }
+}

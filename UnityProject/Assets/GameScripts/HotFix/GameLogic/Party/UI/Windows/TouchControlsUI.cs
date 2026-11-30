@@ -1,0 +1,191 @@
+using GameLogic;
+using UnityEngine;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>
+    /// 触屏控件窗口：左下虚拟摇杆，右下跳、翻滚、抓举、表情，右上聊天和地图。
+    /// 手指归属与按钮按下判定全部由 TouchControlsModel 负责（支持真机触摸、鼠标模拟与 ScriptedTouchSource）。
+    /// </summary>
+    [Window(UILayer.UI, "TouchControlsUI")]
+    public class TouchControlsUI : UIWindow
+    {
+        /// <summary>按钮的最小物理边长（毫米）。</summary>
+        public const float MinButtonMillimeters = 9f;
+        /// <summary>1600×900 画布上的设计尺寸（画布单位）。</summary>
+        public const float DesignButton = 104f, DesignStick = 240f, Margin = 36f, Gap = 14f;
+        /// <summary>跳按钮比其他按钮大多少倍。</summary>
+        public const float JumpScale = 1.3f;
+        /// <summary>柄的直径占底座直径的比例。</summary>
+        public const float KnobScale = 0.42f;
+        /// <summary>柄最多能离开中心多远，占底座半径的比例。</summary>
+        public const float StickTravel = 0.75f;
+        /// <summary>手指落在底座半径的这个倍数以内算抓住摇杆。</summary>
+        public const float StickGrabScale = 1.25f;
+        /// <summary>摇杆底座的最小直径是最小按钮边长的多少倍。</summary>
+        public const float StickMinButtons = 2.2f;
+        const float GearMargin = 24f, GearWidth = 72f;
+        const float HeldScale = 0.92f;
+
+        static readonly string[] ButtonPaths =
+        {
+            "m_rect_SafeArea/m_go_Actions/m_btn_Jump",
+            "m_rect_SafeArea/m_go_Actions/m_btn_Dash",
+            "m_rect_SafeArea/m_go_Actions/m_btn_Grab",
+            "m_rect_SafeArea/m_go_Actions/m_btn_Emote",
+            "m_rect_SafeArea/m_go_TopRight/m_btn_Chat",
+            "m_rect_SafeArea/m_go_TopRight/m_btn_Map",
+            "m_rect_SafeArea/m_go_Actions/m_go_EmoteTray/m_btn_Emote1",
+            "m_rect_SafeArea/m_go_Actions/m_go_EmoteTray/m_btn_Emote2",
+            "m_rect_SafeArea/m_go_Actions/m_go_EmoteTray/m_btn_Emote3",
+            "m_rect_SafeArea/m_go_Actions/m_go_EmoteTray/m_btn_Emote4"
+        };
+
+        RectTransform _safeArea, _stick, _stickKnob;
+        GameObject _emoteTray;
+        readonly RectTransform[] _buttons = new RectTransform[TouchControlsModel.ButtonCount];
+        readonly Vector3[] _corners = new Vector3[4];
+        SafeAreaFitter _fitter;
+        TouchInput _input;
+        Camera _uiCamera;
+        bool _layoutDirty = true;
+        int _lastWidth, _lastHeight;
+        float _lastDpi, _pixelsPerUnit, _stickTravelUnits, _stickDiameter;
+
+        public float ButtonSize { get; private set; }
+        public float PixelsPerUnit => _pixelsPerUnit;
+        public RectTransform ButtonRect(TouchButtonId id) => _buttons[(int)id];
+        public RectTransform StickRect => _stick;
+
+        protected override void ScriptGenerator()
+        {
+            PartyUIBuilder.ApplyRuntimeFont(rectTransform);
+            _safeArea = (RectTransform)FindChild("m_rect_SafeArea");
+            _stick = (RectTransform)FindChild("m_rect_SafeArea/m_rect_Stick");
+            _stickKnob = (RectTransform)FindChild("m_rect_SafeArea/m_rect_Stick/m_img_StickKnob");
+            _emoteTray = FindChild("m_rect_SafeArea/m_go_Actions/m_go_EmoteTray").gameObject;
+            for (int i = 0; i < ButtonPaths.Length; i++)
+                _buttons[i] = (RectTransform)FindChild(ButtonPaths[i]);
+        }
+
+        protected override void OnCreate()
+        {
+            _fitter = _safeArea.gameObject.AddComponent<SafeAreaFitter>();
+            _fitter.Changed += MarkLayoutDirty;
+            Canvas root = Canvas != null ? Canvas.rootCanvas : null;
+            _uiCamera = root != null && root.renderMode != RenderMode.ScreenSpaceOverlay ? root.worldCamera : null;
+        }
+
+        protected override void OnDestroy()
+        {
+            if (_fitter != null) _fitter.Changed -= MarkLayoutDirty;
+            if (_input != null) _input.Model.Reset();
+        }
+
+        /// <summary>接上输入。之后窗口每帧和 input.Model 交换数据。</summary>
+        public void Bind(TouchInput input)
+        {
+            _input = input;
+            _layoutDirty = true;
+        }
+
+        void MarkLayoutDirty() => _layoutDirty = true;
+
+        protected override void OnUpdate()
+        {
+            if (_input == null) return;
+
+            float dpi = _input.Source.Dpi;
+            if (Screen.width != _lastWidth || Screen.height != _lastHeight || dpi != _lastDpi) _layoutDirty = true;
+            if (_layoutDirty) ApplyLayout(dpi);
+            if (_pixelsPerUnit <= 0f) return;
+
+            PushRectsToModel();
+            RefreshVisuals();
+        }
+
+        void ApplyLayout(float dpi)
+        {
+            _pixelsPerUnit = MeasurePixelsPerUnit();
+            if (_pixelsPerUnit <= 0f) return;
+
+            _layoutDirty = false;
+            _lastWidth = Screen.width;
+            _lastHeight = Screen.height;
+            _lastDpi = dpi;
+
+            float minUnits = TouchMetrics.MinCanvasUnits(MinButtonMillimeters, dpi, _pixelsPerUnit);
+            float s = Mathf.Max(DesignButton, minUnits);
+            float big = s * JumpScale;
+            ButtonSize = s;
+
+            Place(TouchButtonId.Jump, -(Margin + big * 0.5f), Margin + big * 0.5f, big);
+            Place(TouchButtonId.Dash, -(Margin + big + Gap + s * 0.5f), Margin + s * 0.5f, s);
+            Place(TouchButtonId.Grab, -(Margin + s * 0.5f), Margin + big + Gap + s * 0.5f, s);
+            Place(TouchButtonId.Emote, -(Margin + big + Gap + s * 0.5f), Margin + s + Gap + s * 0.5f, s);
+
+            float trayY = Margin + big + Gap + s + Gap + s * 0.5f;
+            for (int i = 0; i < PartyInput.MaxEmote; i++)
+            {
+                int fromRight = PartyInput.MaxEmote - 1 - i;
+                Place(TouchButtonId.Emote1 + i, -(Margin + s * 0.5f) - fromRight * (s + Gap), trayY, s);
+            }
+
+            float topY = -(GearMargin + s * 0.5f);
+            float mapX = -(GearMargin + GearWidth + Gap + s * 0.5f);
+            Place(TouchButtonId.Map, mapX, topY, s);
+            Place(TouchButtonId.Chat, mapX - (s + Gap), topY, s);
+
+            _stickDiameter = Mathf.Max(DesignStick, minUnits * StickMinButtons);
+            _stick.anchoredPosition = new Vector2(Margin + _stickDiameter * 0.5f, Margin + _stickDiameter * 0.5f);
+            _stick.sizeDelta = new Vector2(_stickDiameter, _stickDiameter);
+            float knob = _stickDiameter * KnobScale;
+            _stickKnob.sizeDelta = new Vector2(knob, knob);
+            _stickTravelUnits = _stickDiameter * 0.5f * StickTravel;
+        }
+
+        void Place(TouchButtonId id, float x, float y, float size)
+        {
+            RectTransform rect = _buttons[(int)id];
+            rect.anchoredPosition = new Vector2(x, y);
+            rect.sizeDelta = new Vector2(size, size);
+        }
+
+        float MeasurePixelsPerUnit()
+        {
+            float units = _safeArea.rect.width;
+            if (units <= 0f) return 0f;
+            return ScreenRect(_safeArea).width / units;
+        }
+
+        Rect ScreenRect(RectTransform rect)
+        {
+            rect.GetWorldCorners(_corners);
+            Vector2 a = RectTransformUtility.WorldToScreenPoint(_uiCamera, _corners[0]);
+            Vector2 b = RectTransformUtility.WorldToScreenPoint(_uiCamera, _corners[2]);
+            return Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+        }
+
+        void PushRectsToModel()
+        {
+            TouchControlsModel model = _input.Model;
+            for (int i = 0; i < _buttons.Length; i++)
+            {
+                _buttons[i].localScale = Vector3.one;
+                model.SetButtonRect((TouchButtonId)i, ScreenRect(_buttons[i]));
+            }
+            model.StickCenter = ScreenRect(_stick).center;
+            model.StickRadius = _stickTravelUnits * _pixelsPerUnit;
+            model.StickGrabRadius = _stickDiameter * 0.5f * StickGrabScale * _pixelsPerUnit;
+        }
+
+        void RefreshVisuals()
+        {
+            TouchControlsModel model = _input.Model;
+            _stickKnob.anchoredPosition = model.StickKnobOffset / _pixelsPerUnit;
+            if (_emoteTray.activeSelf != _input.EmoteTrayOpen) _emoteTray.SetActive(_input.EmoteTrayOpen);
+            for (int i = 0; i < _buttons.Length; i++)
+                _buttons[i].localScale = model.IsHeld((TouchButtonId)i) ? new Vector3(HeldScale, HeldScale, 1f) : Vector3.one;
+        }
+    }
+}

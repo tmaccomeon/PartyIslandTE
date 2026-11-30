@@ -1,0 +1,183 @@
+using System.Collections.Generic;
+using LobbySync.Physics;
+using LobbySync.Unity;
+using TEngine;
+using UnityEngine;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    public sealed partial class PartyWorldView
+    {
+        Vector3 UpdateLocalLead(Vector3 shownMove, float deltaTime)
+        {
+            PartyPlayer player = sim.GetPlayer(client.PlayerId);
+            FixBody body = sim.Physics.GetBody(client.PlayerId);
+            bool can = player != null && body != null && player.State == PartyPlayerState.Normal && body.HeldBy == 0 && client.Sync.State == SyncClientState.Running;
+            bool hasInput = can && LocalMoveHint.sqrMagnitude > 0.04f;
+            if (hasInput && !hadInput) leadBoost = 0.22f;
+            hadInput = hasInput;
+            leadBoost -= deltaTime;
+
+            Vector3 target = Vector3.zero;
+            if (hasInput)
+            {
+                float speed = body.Carrying != 0 ? 3.2f : (LocalSprintHint ? 6.4f : 4.2f);
+                float leadSeconds = Mathf.Clamp((client.Sync.Stats.RttMs > 0 ? client.Sync.Stats.RttMs : 30) / 2000f + 0.05f, 0.05f, 0.13f);
+                // 逻辑位置确实在动（或者刚按下键）才领先，顶着墙走时不会把角色画进墙里
+                float actual = new Vector2(body.MoveVelocity.X.ToFloat(), body.MoveVelocity.Z.ToFloat()).magnitude;
+                float moving = Mathf.Max(leadBoost > 0f ? 1f : 0f, Mathf.Clamp01(actual / (speed * 0.6f)));
+                target = new Vector3(LocalMoveHint.x, 0f, LocalMoveHint.y) * Mathf.Min(0.6f, speed * leadSeconds) * moving;
+            }
+            localLead = Vector3.Lerp(localLead, target, 1f - Mathf.Exp(-(hasInput ? 12f : 7f) * deltaTime));
+            return localLead;
+        }
+
+        /// <summary>自己角色当前的“表现先行”量（米）。测试用。</summary>
+        public float LocalLeadDistance => localLead.magnitude;
+
+        /// <summary>从 pivot 沿 direction 方向，镜头最远能放多远而不钻进石台、树冠或地面。</summary>
+        float ClearDistance(Vector3 pivot, Vector3 direction, float wanted)
+        {
+            float gateX = (PartyLevel.ArenaArea.Min.X.ToFloat() + PartyLevel.ArenaArea.Max.X.ToFloat()) * 0.5f, gateZ = PartyLevel.ArenaArea.Max.Z.ToFloat() + 0.2f;
+            // 角色自己正站在拱门下面时，拱门不算遮挡（否则镜头会贴到脸上）
+            bool insideGate = Mathf.Abs(pivot.x - gateX) < 3.4f && Mathf.Abs(pivot.z - gateZ) < 1.6f;
+            float best = wanted;
+            for (float d = 1.5f; d <= wanted; d += 0.5f)
+            {
+                Vector3 p = pivot + direction * d;
+                // 小游戏场的拱门也算遮挡物（否则结算看冠军时门楣上的大金币会糊在镜头前）
+                if (!insideGate && Mathf.Abs(p.x - gateX) < 3.2f && Mathf.Abs(p.z - gateZ) < 0.9f && p.y < 5.2f)
+                {
+                    best = Mathf.Max(3.5f, d - 0.5f);
+                    break;
+                }
+                bool hit = false;
+                for (int i = 0; i < PartyLevel.Blocks.Length; i++)
+                {
+                    PartyBlock block = PartyLevel.Blocks[i];
+                    float pad, top;
+                    if (block.Kind == PartyBlockKind.Stone) { pad = 0.35f; top = block.Box.Max.Y.ToFloat() + 0.5f; }
+                    else continue;
+                    if (p.x > block.Box.Min.X.ToFloat() - pad && p.x < block.Box.Max.X.ToFloat() + pad && p.z > block.Box.Min.Z.ToFloat() - pad &&
+                        p.z < block.Box.Max.Z.ToFloat() + pad && p.y < top && p.y > block.Box.Min.Y.ToFloat() - 0.5f)
+                    {
+                        best = Mathf.Max(3.5f, d - 0.5f);
+                        hit = true;
+                        break;
+                    }
+                }
+                if (hit) break;
+            }
+            if (parkOccluders != null)
+            {
+                Vector3 focus = new Vector3(pivot.x, pivot.y + 0.8f, pivot.z);
+                best = Mathf.Min(best, ParkOcclusionMath.ClearDistance(
+                    parkOccluders, focus.x, focus.y, focus.z,
+                    direction.x, direction.y, direction.z, wanted));
+            }
+            return best;
+        }
+
+        void UpdateAmbientAudio(float deltaTime)
+        {
+            UpdateParkAudioAndActorHeld(deltaTime);
+
+            // 音乐跟着小游戏阶段走；最后 10 秒加快；游乐园和咖啡屋切各自区域曲
+            int rate = sim.Rules.TickRate;
+            if (sim.Phase == PartyGamePhase.Playing)
+            {
+                Audio.SetMusic("game");
+                Audio.SetMusicPitch(sim.PhaseTimer < rate * 10 ? 1.12f : 1f);
+            }
+            else if (sim.Phase == PartyGamePhase.Results)
+            {
+                Audio.SetMusic("results");
+                Audio.SetMusicPitch(1f);
+            }
+            else
+            {
+                string track = "lobby";
+                if (TryGetActorPosition(client.PlayerId, out Vector3 p))
+                {
+                    if (parkOccluders != null && ParkOcclusionMath.IndoorGroup(parkOccluders, p.x, p.y + 0.8f, p.z) == ParkGroup.Cafe)
+                        track = "cafe";
+                    else if (p.x > 25f)
+                        track = "carousel";
+                }
+                Audio.SetMusic(track);
+                Audio.SetMusicPitch(1f);
+            }
+
+            // 倒计时每秒一声；最后 10 秒每秒一声轻的
+            int second = sim.Phase == PartyGamePhase.Countdown || (sim.Phase == PartyGamePhase.Playing && sim.PhaseTimer < rate * 10) ? sim.PhaseTimer / rate : -1;
+            if (second != lastCountdownSecond)
+            {
+                if (second >= 0 && lastCountdownSecond >= 0 && client.Sync.State == SyncClientState.Running)
+                    Audio.Play("beep", sim.Phase == PartyGamePhase.Countdown ? 1f : 0.45f);
+                lastCountdownSecond = second;
+            }
+
+            // 传送带的嗡嗡声：离得越近越响
+            if (TryGetActorPosition(client.PlayerId, out Vector3 me))
+            {
+                float dx = Mathf.Max(0f, Mathf.Abs(me.x + 1f) - 5f), dz = Mathf.Max(0f, Mathf.Abs(me.z - 6f) - 1f);
+                Audio.SetBeltProximity(1f - Mathf.Sqrt(dx * dx + dz * dz) / 7f);
+            }
+
+            // 渡船和电梯到站的提示音
+            IReadOnlyList<FixPlatform> logicPlatforms = sim.Physics.Platforms;
+            for (int i = 0; i < logicPlatforms.Count && i < platformDirection.Length; i++)
+            {
+                FixVec3 delta = logicPlatforms[i].Current - logicPlatforms[i].Previous;
+                int direction = delta.X.Raw + delta.Y.Raw + delta.Z.Raw > 0 ? 1 : (delta.X.Raw + delta.Y.Raw + delta.Z.Raw < 0 ? -1 : platformDirection[i]);
+                if (direction != platformDirection[i] && platformDirection[i] != 0) Play("chime", platformPositions[i].Current, 0.7f, i);
+                platformDirection[i] = direction;
+            }
+            Audio.Update(deltaTime);
+        }
+
+        void UpdateCamera(float deltaTime)
+        {
+            UpdateAmbientAudio(deltaTime);
+            if (OverviewPosition.HasValue)
+            {
+                Camera.transform.position = Vector3.Lerp(Camera.transform.position, OverviewPosition.Value, 1f - Mathf.Exp(-4f * deltaTime));
+                Camera.transform.rotation = Quaternion.Slerp(Camera.transform.rotation, Quaternion.LookRotation(OverviewTarget - Camera.transform.position), 1f - Mathf.Exp(-4f * deltaTime));
+                marker.gameObject.SetActive(false);
+                return;
+            }
+            if (!actors.TryGetValue(client.PlayerId, out Actor mine)) return;
+            Vector3 focus = mine.Root.position;
+            FixBody body = sim.Physics.GetBody(client.PlayerId);
+            bool grounded = body == null || body.Grounded;
+            marker.gameObject.SetActive(true);
+            marker.localPosition = new Vector3(focus.x, grounded ? focus.y + 0.05f : -50f, focus.z);
+            marker.Rotate(0f, 60f * deltaTime, 0f);
+
+            if (InputDevice != null)
+            {
+                if (!CameraInputBlocked) PartyInputAdapter.ApplyCamera(InputDevice, Rig);
+            }
+            else
+            {
+                Rig.HandleInput(CameraInputBlocked);
+            }
+            Rig.Update(Camera, focus, grounded, deltaTime, ClearDistance);
+
+            // 挡在镜头和角色之间的树会“蹲下去”，走开后再长回来
+            Vector3 eye = Camera.transform.position;
+            var a = new Vector2(eye.x, eye.z);
+            var b = new Vector2(focus.x, focus.z);
+            Vector2 ab = b - a;
+            float length = Mathf.Max(0.01f, ab.magnitude);
+            for (int i = 0; i < treeModels.Count; i++)
+            {
+                var t = new Vector2(treeModels[i].localPosition.x, treeModels[i].localPosition.z);
+                float along = Vector2.Dot(t - a, ab) / length;
+                float side = Mathf.Abs((t.x - a.x) * ab.y - (t.y - a.y) * ab.x) / length;
+                bool blocking = along > 0.5f && along < length - 0.8f && side < 1.5f;
+                float y = Mathf.Lerp(treeModels[i].localScale.y, blocking ? 0.45f : 1.7f, 1f - Mathf.Exp(-9f * deltaTime));
+                treeModels[i].localScale = new Vector3(1.7f, y, 1.7f);
+            }
+        }    }
+}

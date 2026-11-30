@@ -1,0 +1,83 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>代码拼的网格：贴图按“米”平铺的方块、可以做顶点波动的大平面、上宽下窄的岛体。</summary>
+    public static class PartyMeshes
+    {
+        /// <summary>方块网格，贴图坐标按世界尺寸计算（每 tile 米重复一次），这样大小不同的方块纹理密度一致。</summary>
+        public static Mesh Box(Vector3 size, float tile = 4f) => Frustum(size, Vector2.one, tile);
+
+        /// <summary>上宽下窄的方台：bottomScale 是底面相对顶面在 X、Z 方向的比例。用来做往里收的岛体。</summary>
+        public static Mesh Frustum(Vector3 size, Vector2 bottomScale, float tile = 4f)
+        {
+            float hx = size.x * 0.5f, hy = size.y * 0.5f, hz = size.z * 0.5f;
+            float bx = hx * bottomScale.x, bz = hz * bottomScale.y;
+            Vector3[] top = { new Vector3(-hx, hy, -hz), new Vector3(hx, hy, -hz), new Vector3(hx, hy, hz), new Vector3(-hx, hy, hz) };
+            Vector3[] bottom = { new Vector3(-bx, -hy, -bz), new Vector3(bx, -hy, -bz), new Vector3(bx, -hy, bz), new Vector3(-bx, -hy, bz) };
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+
+            void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
+            {
+                int start = vertices.Count;
+                vertices.AddRange(new[] { a, b, c, d });
+                uvs.AddRange(new[] { ua / tile, ub / tile, uc / tile, ud / tile });
+                triangles.AddRange(new[] { start, start + 1, start + 2, start, start + 2, start + 3 });
+            }
+
+            Quad(top[0], top[3], top[2], top[1], new Vector2(-hx, -hz), new Vector2(-hx, hz), new Vector2(hx, hz), new Vector2(hx, -hz));
+            Quad(bottom[0], bottom[1], bottom[2], bottom[3], new Vector2(-bx, -bz), new Vector2(bx, -bz), new Vector2(bx, bz), new Vector2(-bx, bz));
+            for (int i = 0; i < 4; i++)
+            {
+                int j = (i + 1) % 4;
+                float width = (top[j] - top[i]).magnitude;
+                Quad(top[i], top[j], bottom[j], bottom[i], new Vector2(0f, size.y), new Vector2(width, size.y), new Vector2(width, 0f), new Vector2(0f, 0f));
+            }
+
+            var mesh = new Mesh { name = "PartyBox" };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>细分的水平面（给水面做顶点波动用）。</summary>
+        public static Mesh Grid(float size, int cells)
+        {
+            var vertices = new Vector3[(cells + 1) * (cells + 1)];
+            var triangles = new int[cells * cells * 6];
+            for (int z = 0, v = 0; z <= cells; z++)
+                for (int x = 0; x <= cells; x++, v++)
+                    vertices[v] = new Vector3((x / (float)cells - 0.5f) * size, 0f, (z / (float)cells - 0.5f) * size);
+            for (int z = 0, t = 0; z < cells; z++)
+                for (int x = 0; x < cells; x++, t += 6)
+                {
+                    int a = z * (cells + 1) + x, b = a + cells + 1;
+                    triangles[t] = a; triangles[t + 1] = b; triangles[t + 2] = a + 1;
+                    triangles[t + 3] = a + 1; triangles[t + 4] = b; triangles[t + 5] = b + 1;
+                }
+            var mesh = new Mesh { name = "PartyGrid", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.vertices = vertices;
+            mesh.triangles = triangles;
+            mesh.RecalculateNormals();
+            mesh.bounds = new Bounds(Vector3.zero, new Vector3(size, 2f, size));
+            return mesh;
+        }
+
+        /// <summary>水平的四边形（贴地阴影、光圈用），朝上。</summary>
+        public static Mesh Quad()
+        {
+            var mesh = new Mesh { name = "PartyQuad" };
+            mesh.vertices = new[] { new Vector3(-0.5f, 0f, -0.5f), new Vector3(-0.5f, 0f, 0.5f), new Vector3(0.5f, 0f, 0.5f), new Vector3(0.5f, 0f, -0.5f) };
+            mesh.uv = new[] { new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f) };
+            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            mesh.RecalculateNormals();
+            return mesh;
+        }
+    }
+}

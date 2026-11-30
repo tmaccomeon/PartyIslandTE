@@ -1,0 +1,255 @@
+using System;
+using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
+using GameLogic;
+using TEngine;
+using UnityEngine;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>
+    /// 界面外观（facade）：对外还是存档版 PartyHud 的那套 API（OnLogin/OnChatSubmit/HandleKeys/Refresh…），
+    /// 对内把每个页面转给各自的 UIWindow：LoginUI、IslandHudUI、MiniGameUI、ResultUI、SettingsUI、MenuUI、
+    /// ToastUI、OverlayUI、NameplateLayer。窗口通过 GameEvent 或这里的转发方法互相沟通。
+    /// </summary>
+    public sealed class PartyHud
+    {
+        public static PartyHud Current { get; private set; }
+        /// <summary>界面字体（平台提供，动态创建的名字牌/飘字用）。PartyHud 未建时（加载界面）也按平台创建一份共享字体。</summary>
+        public static Font UIFont => Current?._font ?? (_earlyFont != null ? _earlyFont : (_earlyFont = PlatformProfiles.Current.CreateUIFont()));
+        /// <summary>美术资源目录（窗口运行时换图用）。</summary>
+        public static PartyCatalog Catalog => PartyGame.Catalog;
+
+        public static void PlaySound(string name) => Current?.OnSound?.Invoke(name);
+
+        static Font _earlyFont;
+        readonly Font _font;
+        readonly PartySession session;
+
+        LoginUI loginUI;
+        IslandHudUI hudUI;
+        MiniGameUI miniGameUI;
+        ResultUI resultUI;
+        ToastUI toastUI;
+        OverlayUI overlayUI;
+        NameplateLayer nameplates;
+        MinimapUI minimapUI;
+        TouchControlsUI touchUI;
+
+        bool chatSubmitGuard, escGuard, wasRunning, lostConnection, gameStarted;
+
+        /// <summary>点了“进入小岛”：名字、颜色编号（-1 表示随便）、造型编号。</summary>
+        public Action<string, int, int> OnLogin;
+        public Action<string> OnChatSubmit;
+        public Action<byte> OnEmote;
+        /// <summary>界面想播一个声音（click、hover、open、close、toast）。</summary>
+        public Action<string> OnSound;
+        public Action OnQuit;
+
+        public PartyHud(Font font, PartySession session)
+        {
+            Current = this;
+            this.session = session;
+            _font = font;
+            PartyButtonFx.Sound = name => OnSound?.Invoke(name);
+        }
+
+        public bool IsTyping => (hudUI != null && hudUI.IsTyping) || (loginUI != null && loginUI.IsTyping && LoginVisible);
+        public bool LoginVisible => loginUI != null && loginUI.gameObject != null && IsLoginCardVisible();
+        public bool MenuOpen => SettingsVisible || PauseVisible;
+        public bool SettingsVisible { get; private set; }
+        public bool PauseVisible { get; private set; }
+        public bool BigMapOpen => minimapUI != null && minimapUI.BigMapOpen;
+        public void SetBigMap(bool open) => minimapUI?.SetBigMap(open);
+        public void ToggleBigMap() { if (minimapUI != null) { minimapUI.ToggleBigMap(); OnSound?.Invoke(minimapUI.BigMapOpen ? "open" : "close"); } }
+        public void ToggleTouchChat() => hudUI?.ToggleTouchChat();
+        public TouchControlsUI TouchControls => touchUI;
+        public bool OverlayVisible => overlayUI != null && overlayUI.OverlayVisible;
+        public string TypedName { get => loginUI != null ? loginUI.TypedName : ""; set { if (loginUI != null) loginUI.TypedName = value; } }
+        public RectTransform ScoreRect => miniGameUI != null ? miniGameUI.ScoreRect : null;
+        public float ScorePunch { set { if (miniGameUI != null) miniGameUI.ScorePunch = value; } }
+
+        bool IsLoginCardVisible() => loginUI != null && loginUI.transform.Find("m_rect_Card").gameObject.activeSelf;
+
+        /// <summary>主界面里互相不能重叠的几块区域（测试用）：HUD 五块 + MiniGameUI 的横幅，和 ComputeLayout 量的是同一套。</summary>
+        public IReadOnlyList<RectTransform> LayoutPanels
+        {
+            get
+            {
+                if (hudUI == null) return Array.Empty<RectTransform>();
+                var list = new List<RectTransform>(hudUI.LayoutPanels);
+                if (miniGameUI?.LayoutBanner != null) list.Add(miniGameUI.LayoutBanner);
+                if (minimapUI?.LayoutPanel != null) list.Add(minimapUI.LayoutPanel);
+                return list;
+            }
+        }
+
+        /// <summary>登录阶段：打开登录窗口（内含启动画面）。</summary>
+        public async UniTask ShowLogin()
+        {
+            loginUI = await GameModule.UI.ShowUIAsyncAwait<LoginUI>();
+            loginUI?.ShowLogin();
+        }
+
+        /// <summary>登岛后：收起登录卡片，开主城界面、小游戏界面、结算、名字牌、小地图、提示条、遮罩，以及触屏控件。</summary>
+        public async UniTask ShowGame(TouchInput touchInput = null)
+        {
+            if (loginUI != null) loginUI.HideLogin();
+            hudUI = await GameModule.UI.ShowUIAsyncAwait<IslandHudUI>();
+            miniGameUI = await GameModule.UI.ShowUIAsyncAwait<MiniGameUI>();
+            resultUI = await GameModule.UI.ShowUIAsyncAwait<ResultUI>();
+            nameplates = await GameModule.UI.ShowUIAsyncAwait<NameplateLayer>();
+            minimapUI = await GameModule.UI.ShowUIAsyncAwait<MinimapUI>();
+            if (touchInput != null)
+            {
+                hudUI?.SetTouchMode(true);
+                touchUI = await GameModule.UI.ShowUIAsyncAwait<TouchControlsUI>();
+                touchUI?.Bind(touchInput);
+            }
+            toastUI = await GameModule.UI.ShowUIAsyncAwait<ToastUI>();
+            overlayUI = await GameModule.UI.ShowUIAsyncAwait<OverlayUI>();
+            gameStarted = true;
+        }
+
+        // ---- 窗口回调转发 -------------------------------------------------
+
+        public void SubmitLogin(string name, int color, int look) => OnLogin?.Invoke(name, color, look);
+        public void SubmitChat(string text) => OnChatSubmit?.Invoke(text);
+        public void SubmitEmote(byte emote) => OnEmote?.Invoke(emote);
+        public void RequestQuit() => OnQuit?.Invoke();
+        /// <summary>一局开始（世界事件 GameStart）：MiniGameUI 显示“开始！”。</summary>
+        public void NotifyGameStart() { if (miniGameUI != null) miniGameUI.GoTimer = 1.1f; }
+
+        // ---- 开关窗口 -----------------------------------------------------
+
+        public async void ShowSettings(bool show)
+        {
+            SettingsVisible = show;
+            if (show) await GameModule.UI.ShowUIAsyncAwait<SettingsUI>();
+            else GameModule.UI.CloseUI<SettingsUI>();
+        }
+
+        public async void ShowPause(bool show)
+        {
+            if (show && SettingsVisible) return;
+            PauseVisible = show;
+            if (show) await GameModule.UI.ShowUIAsyncAwait<MenuUI>();
+            else GameModule.UI.CloseUI<MenuUI>();
+        }
+
+        /// <summary>显示一条需要玩家知道的提示（断线、进不去）。传空字符串收起。</summary>
+        public void ShowOverlay(string message)
+        {
+            GameEvent.Get<INetEvent>()?.OnConnectionOverlay(message);
+            overlayUI?.ShowOverlay(message);
+        }
+
+        /// <summary>顶部滑出一条提示（有人加入、离开）。</summary>
+        public void Toast(string message) => toastUI?.Toast(message);
+
+        // ---- 聊天、名字牌、飘字 ------------------------------------------
+
+        public void AddChat(int playerId, string name, string text, Color color)
+        {
+            hudUI?.AddChat(name, text, color);
+            nameplates?.AddChatBubble(playerId, text);
+        }
+
+        public void AddSystemLine(string text) => hudUI?.AddSystemLine(text);
+
+        /// <summary>逻辑里发生的事：捡到金币冒“+1”，做表情时头顶冒一个符号。</summary>
+        public void HandleWorldEvent(PartyEvent e, Vector3 at, PartyClient client, PartyWorldView view)
+        {
+            if (!gameStarted) return;
+            nameplates?.HandleWorldEvent(e, at, client, view);
+        }
+
+        // ---- 每帧刷新 ----------------------------------------------------
+
+        /// <summary>每帧调用一次（包括登录前）：处理回车、Esc。</summary>
+        public void HandleKeys()
+        {
+#if ENABLE_LEGACY_INPUT_MANAGER
+            bool esc = Input.GetKeyDown(KeyCode.Escape);
+            if (esc && !escGuard && gameStarted)
+            {
+                if (SettingsVisible) { ShowSettings(false); OnSound?.Invoke("close"); }
+                else if (BigMapOpen) { minimapUI.SetBigMap(false); OnSound?.Invoke("close"); }
+                else { ShowPause(!PauseVisible); OnSound?.Invoke(PauseVisible ? "open" : "close"); }
+            }
+            escGuard = esc;
+
+            bool enter = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
+            if (!enter) { chatSubmitGuard = false; return; }
+            if (LoginVisible) { loginUI.SubmitLogin(); return; }
+            if (chatSubmitGuard || MenuOpen || hudUI == null) return;
+            chatSubmitGuard = true;
+            if (hudUI.IsTyping || hudUI.ChatHasText) hudUI.SubmitChat();
+            else hudUI.ActivateChat();
+#endif
+        }
+
+        /// <summary>每帧刷新全部界面。loginOnly 时只刷断线检测。</summary>
+        public void Refresh(PartyClient client, PartyWorldView view, int serverPlayers)
+        {
+            float dt = Time.unscaledDeltaTime;
+            bool running = client.Sync.State == SyncClientState.Running;
+
+            // 断线遮罩：曾经连上过、现在不在运行状态
+            if (running) wasRunning = true;
+            if (wasRunning && !running && !lostConnection) { lostConnection = true; ShowOverlay("连接中断了，正在重新连接…"); }
+            else if (running && lostConnection) { lostConnection = false; ShowOverlay(""); }
+
+            hudUI?.Refresh(client, view);
+            miniGameUI?.RefreshGame(client, view, dt);
+            PartySim sim = client.Sim;
+            // 结算面板出不出来由配置表控制（TbMiniGame.show_results）；不弹时冒字/音效/聊天播报照常
+            bool results = sim.Phase == PartyGamePhase.Results && sim.Config.ShowResults != 0;
+            resultUI?.RefreshResult(client, view, results, results ? sim.PhaseTimer / sim.Rules.TickRate + 1 : 0);
+            nameplates?.RefreshPlates(client, view);
+            nameplates?.RefreshPopups(view, dt);
+            minimapUI?.Refresh(client, view);
+        }
+
+        /// <summary>
+        /// 算出主界面几块区域在某个窗口大小下的位置（画布坐标），用来自动检查会不会重叠或出界。
+        /// </summary>
+        public Rect[] ComputeLayout(float screenWidth, float screenHeight, out Vector2 canvasSize, out float scale)
+        {
+            scale = Mathf.Min(screenWidth / PartyUIBuilder.ReferenceWidth, screenHeight / PartyUIBuilder.ReferenceHeight);
+            canvasSize = new Vector2(screenWidth / scale, screenHeight / scale);
+            var panels = new List<RectTransform>();
+            if (hudUI != null) panels.AddRange(hudUI.LayoutPanels);
+            if (miniGameUI != null && miniGameUI.LayoutBanner != null) panels.Add(miniGameUI.LayoutBanner);
+            if (minimapUI != null && minimapUI.LayoutPanel != null) panels.Add(minimapUI.LayoutPanel);
+            var rects = new Rect[panels.Count];
+            for (int i = 0; i < panels.Count; i++)
+            {
+                RectTransform r = panels[i];
+                Vector2 anchor = new Vector2(r.anchorMin.x * canvasSize.x, r.anchorMin.y * canvasSize.y);
+                Vector2 min = anchor + r.anchoredPosition - new Vector2(r.pivot.x * r.sizeDelta.x, r.pivot.y * r.sizeDelta.y);
+                rects[i] = new Rect(min, r.sizeDelta);
+            }
+            return rects;
+        }
+
+        /// <summary>关闭自己开过的所有窗口——UIModule 里窗口是复用的，不关的话下一次开局会拿到隐藏的残留窗口。</summary>
+        public void Dispose()
+        {
+            GameModule.UI.CloseUI<LoginUI>();
+            GameModule.UI.CloseUI<IslandHudUI>();
+            GameModule.UI.CloseUI<MiniGameUI>();
+            GameModule.UI.CloseUI<ResultUI>();
+            GameModule.UI.CloseUI<NameplateLayer>();
+            GameModule.UI.CloseUI<MinimapUI>();
+            GameModule.UI.CloseUI<TouchControlsUI>();
+            GameModule.UI.CloseUI<ToastUI>();
+            GameModule.UI.CloseUI<OverlayUI>();
+            GameModule.UI.CloseUI<SettingsUI>();
+            GameModule.UI.CloseUI<MenuUI>();
+            loginUI = null; hudUI = null; miniGameUI = null; resultUI = null;
+            nameplates = null; minimapUI = null; touchUI = null; toastUI = null; overlayUI = null;
+            if (Current == this) Current = null;
+        }
+    }
+}

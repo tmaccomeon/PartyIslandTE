@@ -1,0 +1,98 @@
+using GameLogic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>
+    /// 顶部提示条（Tips 层）：有人加入、离开时滑出一条提示，自己消隐。
+    /// </summary>
+    [Window(UILayer.Tips, "ToastUI")]
+    public class ToastUI : UIWindow
+    {
+        GameObject _toast;
+        CanvasGroup _toastGroup;
+        Text _toastText;
+        RectTransform _toastRect;
+        float _toastTime;
+
+        protected override void ScriptGenerator()
+        {
+            PartyUIBuilder.ApplyRuntimeFont(rectTransform);
+            _toast = FindChild("m_go_Toast").gameObject;
+            _toastRect = (RectTransform)_toast.transform;
+            _toastGroup = _toast.GetComponent<CanvasGroup>();
+            _toastText = FindChildComponent<Text>("m_go_Toast/m_text_Toast");
+        }
+
+        protected override void OnCreate()
+        {
+            _toast.SetActive(false);
+        }
+
+        /// <summary>顶部滑出一条提示。</summary>
+        public void Toast(string message)
+        {
+            _toastText.text = message;
+            _toastTime = 3.4f;
+            _toast.SetActive(true);
+            PartyHud.PlaySound("toast");
+        }
+
+        protected override void OnUpdate()
+        {
+            if (!_toast.activeSelf) return;
+            float dt = Time.unscaledDeltaTime;
+            _toastTime -= dt;
+            float show = Mathf.Clamp01((3.4f - _toastTime) / 0.2f) * Mathf.Clamp01(_toastTime / 0.3f);
+            _toastGroup.alpha = show;
+            _toastRect.anchoredPosition = new Vector2(0f, -176f + (1f - show) * 30f);
+            if (_toastTime <= 0f) _toast.SetActive(false);
+        }
+    }
+
+    /// <summary>
+    /// 断线/错误遮罩（System 层）：连接中断、入场被拒这类必须让玩家看到的信息。
+    /// </summary>
+    [Window(UILayer.System, "OverlayUI")]
+    public class OverlayUI : UIWindow
+    {
+        GameObject _dim, _card;
+        Text _overlayText;
+
+        protected override void ScriptGenerator()
+        {
+            PartyUIBuilder.ApplyRuntimeFont(rectTransform);
+            _dim = FindChild("m_img_Dim").gameObject;
+            _card = FindChild("m_rect_Card").gameObject;
+            _overlayText = FindChildComponent<Text>("m_rect_Card/m_text_Overlay");
+            PartyUIBuilder.AttachPop(rectTransform, "m_rect_Card");
+        }
+
+        protected override void OnCreate()
+        {
+            _dim.SetActive(false);
+            _card.SetActive(false);
+        }
+
+        protected override void RegisterEvent()
+        {
+            AddUIEvent<string>(INetEvent_Event.OnJoinRejected, ShowOverlay);
+            AddUIEvent<string>(INetEvent_Event.OnConnectionOverlay, ShowOverlay);
+        }
+
+        /// <summary>传空字符串收起。</summary>
+        public void ShowOverlay(string message)
+        {
+            bool show = !string.IsNullOrEmpty(message);
+            if (show) _overlayText.text = message;
+            if (_card.activeSelf != show)
+            {
+                _card.SetActive(show);
+                _dim.SetActive(show);
+            }
+        }
+
+        public bool OverlayVisible => _card.activeSelf;
+    }
+}

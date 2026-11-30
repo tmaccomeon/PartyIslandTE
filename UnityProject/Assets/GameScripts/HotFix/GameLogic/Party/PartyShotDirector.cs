@@ -1,0 +1,736 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Cysharp.Threading.Tasks;
+using LobbySync.Physics;
+using LobbySync.Unity;
+using UnityEngine;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>
+    /// 自动演示脚本：带上 "--shots 目录" 启动打包程序时，它会自己登录、自己操作角色去和每种道具互动、
+    /// 打开每个界面页面、摆镜头看每个区域，并在每个环节截一张图，最后自动退出。
+    /// 用来在没人操作的情况下检查画面。原版用协程，这里改成 UniTask，行为不变。
+    ///   --shots 目录            完整流程（页面、区域、道具近景、互动、小游戏、结算）
+    ///   --shots-layout 目录     只截界面布局相关的几张，文件名带窗口尺寸；配合 -screen-width/-screen-height 检查比例
+    ///   --shots-weather 目录    天气一组：5 种天气 × 平视/仰视、过渡 3 张、闪电 1 张（约 80 秒）
+    ///   --shots-weather-sync 目录  双开对照：主机和加入者在同样的世界帧号上截图并记录天气（约 6 分半）
+    /// </summary>
+    public class PartyShotDirector : MonoBehaviour
+    {
+        string folder, prefix = "";
+        bool layoutOnly, enabledRun;
+        int specialMode;    // 0=正常/布局流程，1=仰视三张，2=抢金币局末和局后
+        PartyGame game;
+        PartyClient client;
+        PartySim sim;
+        PartyBot brain;
+        float deadline;
+
+        // 演示脚本对自己角色的操控
+        bool useBrain;
+        Vector2? walkTarget;
+        bool sprint;
+        byte tapButtons, holdButtons, emote;
+        int tapFrames;
+        readonly List<PartyEvent> recent = new List<PartyEvent>();
+
+        // --perf：周期性输出平均帧率
+        bool logPerformance;
+        float perfTimer, perfWorst;
+        int perfFrames;
+
+        public static PartyShotDirector Create(PartyGame game)
+        {
+            var director = game.gameObject.AddComponent<PartyShotDirector>();
+            director.game = game;
+            return director;
+        }
+
+        public void Enable(string outputFolder)
+        {
+            folder = outputFolder;
+            enabledRun = true;
+            Run().Forget();
+        }
+
+        public void EnableLayout(string outputFolder)
+        {
+            folder = outputFolder;
+            layoutOnly = true;
+            enabledRun = true;
+            Run().Forget();
+        }
+
+        /// <summary>--shots-uplook 目录：登录后把镜头俯角压到 -25°，在广场/高台旁/海边各截一张仰视图。</summary>
+        public void EnableUpLook(string outputFolder) { folder = outputFolder; specialMode = 1; enabledRun = true; Run().Forget(); }
+
+        /// <summary>--shots-gameend 目录：打一局抢金币，在结算开始瞬间和回到主城后各截一张（验证不弹结算面板）。</summary>
+        public void EnableGameEnd(string outputFolder) { folder = outputFolder; specialMode = 2; enabledRun = true; Run().Forget(); }
+
+        /// <summary>--shots-weather 目录：5 种天气 × 平视/仰视、多云→小雨过渡 3 张、闪电瞬间 1 张。</summary>
+        public void EnableWeather(string outputFolder) { folder = outputFolder; specialMode = 3; enabledRun = true; Run().Forget(); }
+
+        /// <summary>--shots-weather-sync 目录：双开对照用，在固定的世界帧号上截图并记录天气（要跑 6 分钟多）。</summary>
+        public void EnableWeatherSync(string outputFolder) { folder = outputFolder; specialMode = 4; enabledRun = true; Run().Forget(); }
+
+        /// <summary>--shots-park 目录：游乐园大门、三大室内建筑遮挡淡出、全部游乐设施与大小地图。</summary>
+        public void EnablePark(string outputFolder) { folder = outputFolder; specialMode = 5; enabledRun = true; Run().Forget(); }
+
+        /// <summary>--shots-touch 目录：触屏布局、摇杆/按钮响应、表情盘、收起聊天、大地图与刘海安全区截图。</summary>
+        public void EnableTouch(string outputFolder) { folder = outputFolder; specialMode = 6; enabledRun = true; Run().Forget(); }
+
+        public void EnablePerf() => logPerformance = true;
+
+        FixBody Me => sim.Physics.GetBody(client.PlayerId);
+        Vector2 MyPosition => new Vector2(Me.Position.X.ToFloat(), Me.Position.Z.ToFloat());
+
+        PartyInput Drive()
+        {
+            if (useBrain) return brain.Think(sim, client.PlayerId);
+            var input = new PartyInput { Buttons = holdButtons, Emote = emote };
+            if (tapFrames > 0)
+            {
+                tapFrames--;
+                input.Buttons |= tapButtons;
+            }
+            if (walkTarget.HasValue && Me != null)
+            {
+                Vector2 delta = walkTarget.Value - MyPosition;
+                if (delta.magnitude > 0.25f)
+                {
+                    delta.Normalize();
+                    input.X = (sbyte)Mathf.RoundToInt(delta.x * 127f);
+                    input.Z = (sbyte)Mathf.RoundToInt(delta.y * 127f);
+                    if (sprint) input.Buttons |= PartyInput.Sprint;
+                }
+            }
+            return input;
+        }
+
+        void Tap(byte buttons)
+        {
+            tapButtons = buttons;
+            tapFrames = 4;
+        }
+
+        static UniTask WaitRealtime(float seconds) => UniTask.Delay(TimeSpan.FromSeconds(seconds), ignoreTimeScale: true);
+
+        async UniTask WalkTo(float x, float z, float seconds = 9f, float near = 0.5f, bool run = true)
+        {
+            walkTarget = new Vector2(x, z);
+            sprint = run;
+            float until = Time.realtimeSinceStartup + seconds;
+            Vector2 last = MyPosition;
+            float stuck = 0f;
+            while (Time.realtimeSinceStartup < until && (MyPosition - walkTarget.Value).magnitude > near)
+            {
+                await UniTask.Yield();
+                stuck = (MyPosition - last).magnitude < 0.01f ? stuck + Time.unscaledDeltaTime : 0f;
+                last = MyPosition;
+                if (stuck > 0.7f)
+                {
+                    Tap(PartyInput.Jump);      // 被矮东西挡住就跳一下
+                    stuck = 0f;
+                }
+            }
+            walkTarget = null;
+        }
+
+        async UniTask WaitEvent(PartyEventKind kind, bool mine, float seconds)
+        {
+            recent.Clear();
+            float until = Time.realtimeSinceStartup + seconds;
+            while (Time.realtimeSinceStartup < until)
+            {
+                for (int i = 0; i < recent.Count; i++)
+                    if (recent[i].Kind == kind && (!mine || recent[i].A == client.PlayerId)) return;
+                await UniTask.Yield();
+            }
+            Debug.Log("[截图] 没等到事件 " + kind);
+        }
+
+        async UniTask ActShot(string name, float settle = 0f)
+        {
+            // 互动截图：等结算面板和冠军镜头过去再截
+            while (sim.Phase == PartyGamePhase.Results && Time.realtimeSinceStartup < deadline) await UniTask.Yield();
+            game.View.Rig.StopCinematic();
+            await Shot(name, settle);
+        }
+
+        async UniTask Shot(string name, float settle = 0f)
+        {
+            if (settle > 0f) await WaitRealtime(settle);
+            await UniTask.WaitForEndOfFrame();
+            ScreenCapture.CaptureScreenshot(Path.Combine(folder, prefix + name + ".png"));
+            Debug.Log("[截图] " + prefix + name);
+            await WaitRealtime(0.45f);
+        }
+
+        async UniTask Look(string name, Vector3 from, Vector3 at, float settle = 1.6f)
+        {
+            game.View.OverviewPosition = from;
+            game.View.OverviewTarget = at;
+            game.View.Camera.transform.position = from;
+            game.View.Camera.transform.LookAt(at);
+            await Shot(name, settle);
+            game.View.OverviewPosition = null;
+        }
+
+        FixBody Nearest(Func<FixBody, bool> filter)
+        {
+            FixBody best = null;
+            float bestDistance = float.MaxValue;
+            foreach (FixBody body in sim.Physics.Bodies)
+            {
+                if (body.Id == client.PlayerId || body.HeldBy != 0 || !filter(body)) continue;
+                float d = (new Vector2(body.Position.X.ToFloat(), body.Position.Z.ToFloat()) - MyPosition).magnitude;
+                if (d >= bestDistance || body.Position.Y.ToFloat() > 0.6f || body.Position.Y.ToFloat() < -0.5f) continue;
+                bestDistance = d;
+                best = body;
+            }
+            return best;
+        }
+
+        async UniTaskVoid Run()
+        {
+            await UniTask.Yield();      // 等首帧画出来
+            Directory.CreateDirectory(folder);
+            if (layoutOnly) prefix = Screen.width + "x" + Screen.height + "_";
+            deadline = Time.realtimeSinceStartup + (layoutOnly ? 150f : (specialMode == 4 ? 460f : 330f));
+
+            if (!layoutOnly)
+            {
+                await WaitRealtime(0.35f);
+                await Shot("00_splash");
+            }
+            await WaitRealtime(layoutOnly ? 4f : 3.5f);
+            game.Hud.TypedName = "小明";
+            await Shot("01_login");
+
+            brain = new PartyBot(97);
+            game.InputOverride = Drive;
+            if (specialMode == 4 && game.Session.JoinedExisting) game.Login("小红", 0, 1);      // 双开对照：加入者换个名字和颜色
+            else game.Login("小明", 5, 2);
+            client = game.LocalClient;
+            sim = client.Sim;
+            client.Sync.OnFrameApplied += _ => { foreach (PartyEvent e in sim.Events) recent.Add(e); if (recent.Count > 400) recent.RemoveRange(0, 200); };
+            while (client.Sync.State != SyncClientState.Running && Time.realtimeSinceStartup < deadline) await UniTask.Yield();
+            if (specialMode != 0) { await SpecialShots(); return; }
+            if (!layoutOnly) await Shot("01b_intro_camera", 0.9f);
+            await WaitRealtime(3f);
+
+            // ---- 聊天和表情 ----
+            emote = 4;
+            await WaitRealtime(0.4f);
+            client.SendChat("大家好，一起来抢金币吧！");
+            if (game.Session.BotCount > 0) game.Session.GetBotClient(0).SendChat("来了来了～");
+            await Shot("04_chat_emote", 0.9f);
+            emote = 0;
+
+            // ---- 界面页面 ----
+            game.Hud.ShowSettings(true);
+            await Shot("40_settings", 0.6f);
+            game.Hud.ShowSettings(false);
+            game.Hud.ShowPause(true);
+            await Shot("41_pause", 0.6f);
+            game.Hud.ShowPause(false);
+            if (!layoutOnly)
+            {
+                game.Hud.Toast("糯米 来到了小岛");
+                await Shot("42_toast", 0.5f);
+                game.Hud.ShowOverlay("连接中断了，正在重新连接…");
+                await Shot("43_reconnect_overlay", 0.5f);
+                game.Hud.ShowOverlay("小岛已经满员了，过一会儿再来吧");
+                await Shot("43b_full_overlay", 0.4f);
+                game.Hud.ShowOverlay("");
+
+                await Regions();
+                await Props();
+            }
+
+            // ---- 小游戏：交给机器人脑子去参加 ----
+            useBrain = true;
+            game.View.Rig.Distance = 14.5f;
+            while (sim.Phase != PartyGamePhase.Countdown && Time.realtimeSinceStartup < deadline) await UniTask.Yield();
+            while (sim.Phase == PartyGamePhase.Countdown && sim.PhaseTimer > sim.Rules.TickRate * 2 + 10 && Time.realtimeSinceStartup < deadline) await UniTask.Yield();
+            await Shot("44_countdown");
+            while (sim.Phase != PartyGamePhase.Playing && Time.realtimeSinceStartup < deadline) await UniTask.Yield();
+            if (!layoutOnly) await Shot("44b_go", 0.25f);
+            if (!layoutOnly)
+            {
+                await WaitEvent(PartyEventKind.Coin, true, 25f);
+                await Shot("46_coin_popup", 0.08f);
+            }
+            await Shot("05_coin_game", 2f);
+            if (!layoutOnly)
+            {
+                await Look("05b_coin_game_arena", new Vector3(9f, 13f, -20f), new Vector3(9f, 0f, -7f));
+                while (sim.Phase == PartyGamePhase.Playing && sim.PhaseTimer > sim.Rules.TickRate * 7 && Time.realtimeSinceStartup < deadline) await UniTask.Yield();
+                await Shot("45_last_seconds");
+            }
+            while (sim.Phase != PartyGamePhase.Results && Time.realtimeSinceStartup < deadline) await UniTask.Yield();
+            await Shot("06_results", 1.6f);
+
+            Debug.Log("[截图] 完成：第 " + client.Sync.World.Frame + " 帧，打完 " + sim.RoundsCompleted + " 局，卡顿 " + client.Sync.Stats.StallCount + " 次，服务端不一致 " +
+                      (game.Session.Server != null ? game.Session.Server.Sync.DesyncCount : -1) + " 次");
+            Application.Quit();
+        }
+
+        /// <summary>特殊截图流程：1=仰视三张（天空、云、太阳要能看到），2=抢金币局末和局后（不弹结算面板的证据）。</summary>
+        async UniTask SpecialShots()
+        {
+            if (specialMode == 1)
+            {
+                game.View.Rig.Pitch = PartyCameraRig.MinPitch;
+                game.View.Rig.Distance = 11f;
+                await WalkTo(0f, 2f, 8f);
+                // 朝开阔天空方向（天空贴图本身没有画太阳，全景 u=(yaw+rot)/360+0.5 取云少的方位）
+                float skyRot = RenderSettings.skybox != null ? RenderSettings.skybox.GetFloat("_Rotation") : 0f;
+                game.View.Rig.Yaw = Mathf.Repeat(83f - skyRot, 360f);
+                await Shot("uplook_plaza", 1.8f);
+                await WalkTo(-7f, -5f, 10f);
+                game.View.Rig.Yaw = -125f;      // 朝高台和太阳方向看
+                await Shot("uplook_tower", 1.8f);
+                await WalkTo(23f, 0f, 12f);
+                game.View.Rig.Yaw = 95f;        // 朝海边看
+                await Shot("uplook_seaside", 1.8f);
+            }
+            else if (specialMode == 2)
+            {
+                useBrain = true;
+                while (sim.Phase != PartyGamePhase.Results && Time.realtimeSinceStartup < deadline) await UniTask.Yield();
+                await Shot("gameend_moment", 0.8f);
+                while (sim.Phase == PartyGamePhase.Results && Time.realtimeSinceStartup < deadline) await UniTask.Yield();
+                await Shot("gameend_after", 2.5f);
+            }
+            else if (specialMode == 3) await WeatherShots();
+            else if (specialMode == 4) await WeatherSyncShots();
+            else if (specialMode == 5) await ParkShots();
+            else if (specialMode == 6) await TouchShots();
+            Debug.Log("[截图] 完成：第 " + client.Sync.World.Frame + " 帧，打完 " + sim.RoundsCompleted + " 局");
+            Application.Quit();
+        }
+
+        // ------------------------------------------------------------ 天气截图
+
+        static readonly string[] WeatherNames = { "sunny", "cloudy", "lightrain", "thunderstorm", "rainbow" };
+
+        /// <summary>
+        /// 天气截图：在渲染之前（PreLateUpdate，这一帧的天气已经算完）下截图指令，并把这一帧画的是什么记到日志里——
+        /// 世界帧号、算天气用的帧号、WeatherAt 的结果、闪光、粒子数。
+        /// </summary>
+        async UniTask WeatherShot(string name)
+        {
+            await UniTask.Yield(PlayerLoopTiming.PreLateUpdate);
+            ScreenCapture.CaptureScreenshot(Path.Combine(folder, prefix + name + ".png"));
+            LogWeather(name);
+            await WaitRealtime(0.45f);
+        }
+
+        void LogWeather(string name)
+        {
+            WeatherView w = game.View.Weather;
+            PartyWeatherSegment[] schedule = sim.Config.WeatherSchedule;
+            int lockKind = PartyWeatherSource.LockFor(sim);
+            WeatherSample direct = PartyWeather.WeatherAt(w.Frame, schedule, lockKind);      // 现算一遍，和画面层用的应当相同
+            Debug.Log("[天气截图] " + prefix + name + "：世界第 " + client.Sync.World.Frame + " 帧，天气帧 " + w.Frame + "，锁定 " + lockKind +
+                      "，WeatherAt = " + direct.Current + "→" + direct.Next + " " + direct.BlendPermil + "‰" +
+                      (direct.Current == w.Sample.Current && direct.Next == w.Sample.Next && direct.BlendPermil == w.Sample.BlendPermil ? "" : "（和画面层不一致！）") +
+                      "，闪光 " + w.Flash.ToString("0.00") + "，雨量 " + w.Look.RainAmount.ToString("0.00") + "，雨丝 " + w.RainParticleCount + " 条，水花 " + w.SplashParticleCount +
+                      " 个，云量 " + w.Look.CloudAmount.ToString("0.00") + "，太阳光 " + w.Look.SunIntensity.ToString("0.00") + "，画质 " + PartySettings.Quality +
+                      "，已响雷 " + game.View.Audio.ThunderCount + " 次");
+        }
+
+        async UniTask WaitNoFlash()
+        {
+            float until = Time.realtimeSinceStartup + 4f;
+            while (game.View.Weather.Flash > 0.02f && Time.realtimeSinceStartup < until) await UniTask.Yield();
+        }
+
+        /// <summary>
+        /// --shots-weather 目录：5 种天气各截平视、仰视两张（本机临时锁定天气），晴天再加一张正对太阳的；
+        /// 然后把天气帧拨到“多云→小雨”的过渡段截 3 张；最后锁定雷阵雨，等到闪电最亮的那一帧截 1 张，并记下雷声比闪光晚多久。
+        /// </summary>
+        async UniTask WeatherShots()
+        {
+            PartyCameraRig rig = game.View.Rig;
+            await WalkTo(0f, 2f, 8f);
+            rig.StopCinematic();
+            const float sunYaw = -142f;       // 朝太阳（主光来的方向：主光水平角 38°，反方向 218° 即 -142°）
+            const float rainbowYaw = 38f;     // 背对太阳，彩虹在这边
+
+            for (int kind = 0; kind < WeatherNames.Length; kind++)
+            {
+                PartyWeatherSource.PreviewFrameOffset = 0;
+                PartyWeatherSource.ShotLockOverride = kind;
+                rig.Yaw = kind == (int)WeatherKind.Rainbow ? rainbowYaw : sunYaw;
+                rig.Pitch = 5f;
+                rig.Distance = 11f;
+                await WaitRealtime(3.2f);      // 等镜头转过去、雨落满
+                await WaitNoFlash();
+                rig.StopCinematic();
+                await WeatherShot("w" + kind + "_" + WeatherNames[kind] + "_level");
+                rig.Pitch = PartyCameraRig.MinPitch;
+                rig.Distance = 7f;
+                await WaitRealtime(2.2f);
+                await WaitNoFlash();
+                rig.StopCinematic();
+                await WeatherShot("w" + kind + "_" + WeatherNames[kind] + "_uplook");
+
+                if (kind == (int)WeatherKind.Sunny)
+                {
+                    // 跟随镜头在平地上最多只能仰 20° 左右（镜头不钻地），太阳在 46° 高，所以另用固定镜头正对太阳方向截一张
+                    Vector3 from = new Vector3(2f, 1.2f, 4f);
+                    Vector3 toward = Quaternion.Euler(-36f, sunYaw + 6f, 0f) * Vector3.forward;      // 太阳落在画面中间偏左上，不被顶上的界面挡住
+                    game.View.OverviewPosition = from;
+                    game.View.OverviewTarget = from + toward * 20f;
+                    await WaitRealtime(2f);
+                    await WeatherShot("w0_sunny_sun");
+                    game.View.OverviewPosition = null;
+                }
+            }
+
+            // ---- 多云 → 小雨 的过渡：不锁定，把天气帧拨到过渡段（第 7800~8100 帧）里的 25% / 50% / 75% ----
+            PartyWeatherSource.ShotLockOverride = -1;
+            rig.Yaw = sunYaw;
+            rig.Pitch = 5f;
+            rig.Distance = 11f;
+            int[] transitionFrames = { 7875, 7950, 8025 };
+            for (int i = 0; i < transitionFrames.Length; i++)
+            {
+                PartyWeatherSource.PreviewFrameOffset = transitionFrames[i] - 60 - client.Sync.World.Frame;      // 留 2 秒让雨量跟上
+                float until = Time.realtimeSinceStartup + 6f;
+                while (game.View.Weather.Frame < transitionFrames[i] && Time.realtimeSinceStartup < until) await UniTask.Yield();
+                await WeatherShot("t" + (i + 1) + "_cloudy_to_rain_" + (25 * (i + 1)));
+            }
+            PartyWeatherSource.PreviewFrameOffset = 0;
+
+            // ---- 闪电：锁定雷阵雨，等闪光够亮的那一帧 ----
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Thunderstorm;
+            await WaitRealtime(2.5f);
+            await WaitNoFlash();
+            await WeatherShot("l0_before_lightning");
+            float give = Time.realtimeSinceStartup + 60f;
+            float threshold = 0.6f;
+            bool caught = false;
+            while (Time.realtimeSinceStartup < give)
+            {
+                await UniTask.Yield(PlayerLoopTiming.PreLateUpdate);
+                if (Time.realtimeSinceStartup > give - 25f) threshold = 0.3f;      // 一直没等到强的，弱一点的也收
+                if (game.View.Weather.Flash < threshold) continue;
+                ScreenCapture.CaptureScreenshot(Path.Combine(folder, prefix + "l1_lightning_flash.png"));
+                LogWeather("l1_lightning_flash");
+                caught = true;
+                break;
+            }
+            if (!caught) Debug.Log("[天气截图] 60 秒内没等到闪电");
+            else
+            {
+                // 雷声在闪光之后才响：记下实际晚了多久
+                float flashAt = Time.realtimeSinceStartup;
+                int before = game.View.Audio.ThunderCount;
+                int strikeFrame = PartyWeather.LastThunderFrame(game.View.Weather.Frame);
+                ThunderStrike strike = PartyWeather.ThunderAt(strikeFrame);
+                while (game.View.Audio.ThunderCount == before && Time.realtimeSinceStartup < flashAt + 4f) await UniTask.Yield();
+                Debug.Log("[天气截图] 闪电在天气帧 " + strikeFrame + "（强度 " + strike.IntensityPermil + "‰，远近 " + strike.DistancePermil + "‰，规则给的雷声延迟 " +
+                          PartyWeather.ThunderDelayFrames(strike.DistancePermil) + " 帧）；雷声" +
+                          (game.View.Audio.ThunderCount > before ? "在闪光后 " + (Time.realtimeSinceStartup - flashAt).ToString("0.00") + " 秒响起" : "4 秒内没响（音量为 0 时不播）"));
+            }
+            PartyWeatherSource.ShotLockOverride = -2;
+        }
+
+        /// <summary>
+        /// --shots-weather-sync 目录：两个实例（主机和加入者）各带这个参数启动，都不锁定天气、不拨帧，
+        /// 用同一个固定镜头，在同样的世界帧号上各截一张，并把帧号和 WeatherAt 的结果记到日志里，用来对照两边天气一致。
+        /// 帧号选在：晴、多云、多云→小雨过渡一半、小雨、雷阵雨里时刻表上打雷的那一帧、彩虹。要跑到第 10800 帧（6 分钟）。
+        /// </summary>
+        async UniTask WeatherSyncShots()
+        {
+            PartyWeatherSegment[] schedule = sim.Config.WeatherSchedule;
+            int strike = -1;
+            for (int f = 9900; f < 10350 && strike < 0; f++)
+                if (PartyWeather.ThunderAt(f, schedule, -1).Strike) strike = f;
+            var frames = new List<int> { 1500, 6000, 7950, 9000 };
+            var names = new List<string> { "s1_sunny", "s2_cloudy", "s3_cloudy_to_rain_50", "s4_lightrain" };
+            if (strike >= 0) { frames.Add(strike); names.Add("s5_thunder_flash"); }
+            frames.Add(10200); names.Add("s6_thunderstorm");
+            frames.Add(10800); names.Add("s7_rainbow");
+            // 时刻表上打雷的帧可能排在 10200 之后，按帧号排个序
+            for (int i = 1; i < frames.Count; i++)
+                for (int j = i; j > 0 && frames[j] < frames[j - 1]; j--)
+                {
+                    (frames[j], frames[j - 1]) = (frames[j - 1], frames[j]);
+                    (names[j], names[j - 1]) = (names[j - 1], names[j]);
+                }
+            Debug.Log("[天气同步] " + (game.Session.JoinedExisting ? "加入者" : "主机") + "，玩家号 " + client.PlayerId + "，登录时世界第 " + client.Sync.World.Frame +
+                      " 帧；计划在这些帧截图：" + string.Join(", ", frames) + "；配置哈希 " + sim.Config.ComputeHash().ToString("x16"));
+
+            // 固定镜头：背对太阳看岛和天（彩虹在这个方向），两边画面可以直接对比
+            game.View.OverviewPosition = new Vector3(-6f, 3.2f, -24f);
+            game.View.OverviewTarget = new Vector3(6f, 4.5f, 6f);
+            for (int i = 0; i < frames.Count; i++)
+            {
+                if (client.Sync.World.Frame > frames[i]) { Debug.Log("[天气同步] 第 " + frames[i] + " 帧已经过了，跳过 " + names[i]); continue; }
+                while (Time.realtimeSinceStartup < deadline)
+                {
+                    await UniTask.Yield(PlayerLoopTiming.PreLateUpdate);
+                    if (game.View.Weather.Frame >= frames[i]) break;
+                }
+                ScreenCapture.CaptureScreenshot(Path.Combine(folder, prefix + names[i] + ".png"));
+                LogWeather(names[i]);
+                await WaitRealtime(0.3f);
+            }
+            game.View.OverviewPosition = null;
+        }
+
+        async UniTask ParkShots()
+        {
+            game.View.Rig.Pitch = 28f;
+            game.View.Rig.Yaw = 18f;
+            await Look("01_park_overview", new Vector3(46f, 34f, -35f), new Vector3(54f, 1.5f, 0f), 0.7f);
+            await Look("02_park_gate_bridge", new Vector3(23f, 5.5f, 1.5f), new Vector3(36f, 2.5f, 8f), 0.7f);
+            await Look("03_park_shop_exterior", new Vector3(38.5f, 4.5f, 5.5f), new Vector3(38.5f, 1.5f, 15.5f), 0.8f);
+
+            // 过桥去游乐园（若出生在主城就跑过桥），依次走近三座建筑室内验证遮挡淡出
+            if (MyPosition.x < 34f)
+            {
+                await WalkTo(16f, 8f, 14f, 0.8f);
+                await WalkTo(35.5f, 8f, 14f, 0.8f);
+            }
+            await WalkTo(38.5f, 10.8f, 10f, 0.6f);
+            await WalkTo(38.5f, 14.5f, 8f, 0.6f, false);
+            await Shot("04_park_shop_interior", 1.1f);
+            await WalkTo(38.5f, 10.8f, 6f, 0.6f);
+
+            await WalkTo(40f, -11.5f, 14f, 0.7f);
+            await WalkTo(40f, -15.5f, 8f, 0.6f, false);
+            await Shot("05_park_house_interior", 1.1f);
+            await WalkTo(40f, -11.5f, 6f, 0.6f);
+
+            await WalkTo(50f, -11.5f, 10f, 0.7f);
+            await WalkTo(50f, -15.5f, 8f, 0.6f, false);
+            await Shot("06_park_cafe_interior", 1.1f);
+            await WalkTo(50f, -11.5f, 6f, 0.6f);
+
+            // 蹦床互动 + 各设施中景
+            await WalkTo(43f, -8f, 8f, 0.5f);
+            await WaitEvent(PartyEventKind.Bounce, true, 2.5f);
+            await Shot("07_park_trampoline", 0.25f);
+
+            await Look("08_park_slide_swing", new Vector3(45f, 7f, -14f), new Vector3(45f, 2f, -6f), 1.2f);
+            await Look("09_park_coaster", new Vector3(52f, 11f, -3f), new Vector3(52f, 3.5f, 11f), 1.3f);
+            await Look("10_park_rockery_waterpark", new Vector3(61f, 14f, -24f), new Vector3(64f, 2.5f, -3f), 1.3f);
+            await Look("11_park_glasswalk", new Vector3(62f, 9f, -19f), new Vector3(64f, 6f, -11f), 1.2f);
+
+            game.Hud.SetBigMap(true);
+            await Shot("12_park_minimap_big", 0.6f);
+            game.Hud.SetBigMap(false);
+        }
+
+        async UniTask TouchShots()
+        {
+            while ((game.Hud.TouchControls == null || !(game.InputDevice is TouchInput)) && Time.realtimeSinceStartup < deadline)
+                await UniTask.Yield();
+            var touchInput = (TouchInput)game.InputDevice;
+            TouchControlsUI touchUI = game.Hud.TouchControls;
+            game.InputOverride = null;
+            await WaitRealtime(0.5f);
+
+            await Shot("01_touch_hud", 0.4f);
+
+            var touches = new ScriptedTouchSource();
+            touches.UseRealScreen();
+            touchInput.SetSource(touches);
+
+            Vector2 stickCenter = touchInput.Model.StickCenter;
+            Vector2 emoteCenter = touchInput.Model.GetButtonRect(TouchButtonId.Emote).center;
+            Vector2 jumpCenter = touchInput.Model.GetButtonRect(TouchButtonId.Jump).center;
+            Vector2 chatCenter = touchInput.Model.GetButtonRect(TouchButtonId.Chat).center;
+            Vector2 mapCenter = touchInput.Model.GetButtonRect(TouchButtonId.Map).center;
+
+            // 点表情按钮展开四格表情盘
+            touches.Tap(0, emoteCenter, 0.02f, 0.1f);
+            await WaitRealtime(0.25f);
+            await Shot("02_touch_emote_tray", 0.1f);
+
+            // 左手推摇杆 + 右手按跳
+            touches.Clear();
+            touches.Begin(0, stickCenter, 0f).MoveTo(stickCenter + new Vector2(110f, 30f), 0.15f).Hold(0.8f);
+            touches.Tap(1, jumpCenter, 0.25f, 0.45f);
+            await WaitRealtime(0.42f);
+            await Shot("03_touch_stick_jump", 0f);
+            await WaitRealtime(0.6f);
+
+            // 点右上聊天按钮弹出聊天面板
+            touches.Clear();
+            touches.Tap(2, chatCenter, 0.02f, 0.1f);
+            await WaitRealtime(0.25f);
+            await Shot("04_touch_chat_open", 0.15f);
+            game.Hud.ToggleTouchChat();
+            await WaitRealtime(0.2f);
+
+            // 点右上地图按钮展开全岛大地图
+            touches.Clear();
+            touches.Tap(3, mapCenter, 0.02f, 0.1f);
+            await WaitRealtime(0.25f);
+            await Shot("05_touch_minimap_big", 0.25f);
+            game.Hud.SetBigMap(false);
+            await WaitRealtime(0.2f);
+
+            // 模拟横屏刘海安全区（左右各 5.4%、底部 5.6%）
+            SafeAreaFitter.SafeAreaOverride = () => new Rect(Screen.width * 0.054f, Screen.height * 0.056f, Screen.width * 0.892f, Screen.height * 0.944f);
+            await Shot("06_touch_notch_safearea", 0.35f);
+            SafeAreaFitter.SafeAreaOverride = null;
+        }
+
+        async UniTask Regions()
+        {
+            await Look("02_overview", new Vector3(4f, 27f, -31f), new Vector3(4f, 0f, -1f), 2f);
+            await Look("02b_sky_horizon", new Vector3(-6f, 3.2f, -24f), new Vector3(6f, 4.5f, 6f), 1.2f);
+            await Look("10_region_plaza", new Vector3(0f, 8f, -9.5f), new Vector3(0f, 0.5f, 0.5f));
+            await Look("11_region_playground", new Vector3(-1f, 7.5f, -2.5f), new Vector3(-1f, 0.3f, 7.5f));
+            await Look("12_region_arena", new Vector3(1f, 8f, 3.5f), new Vector3(9f, 0.5f, -6f));
+            await Look("13_region_tower", new Vector3(-4.5f, 8f, -1f), new Vector3(-12f, 2f, -8f));
+            await Look("14_region_islet", new Vector3(19f, 6.5f, -9f), new Vector3(26.5f, 0.5f, 0f));
+            await Look("15_sea_and_cliff", new Vector3(-22f, 1.2f, -17f), new Vector3(-8f, -0.6f, -6f));
+        }
+
+        async UniTask Props()
+        {
+            // 静止时的近景
+            await Look("20_prop_conveyor", new Vector3(-1f, 3.6f, 1.2f), new Vector3(-1f, 0f, 6f));
+            await Look("21_prop_spring", new Vector3(-0.25f, 2.6f, 6.6f), new Vector3(-0.25f, 0.3f, 9.75f));
+            await Look("22_prop_ferry", new Vector3(14.5f, 4f, -6.5f), new Vector3(19f, 0f, 0f));
+            await Look("23_prop_elevator", new Vector3(-5.5f, 4.5f, -3f), new Vector3(-9.2f, 1.2f, -7f));
+            FixBody crate = Nearest(b => b.Shape == FixShape.Box);
+            if (crate != null)
+            {
+                Vector3 c = crate.Position.ToVector3();
+                await Look("24_prop_crates", c + new Vector3(0.5f, 3f, -4.5f), c + Vector3.up * 0.4f);
+            }
+            FixBody ball = Nearest(b => b.Shape == FixShape.Cylinder && b.Dynamic);
+            if (ball != null)
+            {
+                Vector3 c = ball.Position.ToVector3();
+                await Look("25_prop_ball", c + new Vector3(0.5f, 2.6f, -4f), c + Vector3.up * 0.5f);
+            }
+
+            // 互动时：自己操作角色过去
+            game.View.Rig.Distance = 7.5f;
+            game.View.Rig.Pitch = 34f;
+
+            while (sim.Phase == PartyGamePhase.Results && Time.realtimeSinceStartup < deadline) await UniTask.Yield();
+            game.View.Rig.StopCinematic();
+            await WalkTo(-0.25f, 8.2f);
+            await WalkTo(-0.25f, 9.75f, 4f, 0.3f, false);
+            await WaitEvent(PartyEventKind.Spring, true, 3f);
+            await ActShot("30_act_spring", 0.22f);
+            await WaitRealtime(1.2f);
+
+            await WalkTo(-4.5f, 6f, 8f, 0.4f);
+            await ActShot("31_act_conveyor", 0.7f);
+
+            crate = Nearest(b => b.Shape == FixShape.Box);
+            if (crate != null)
+            {
+                float cx = crate.Position.X.ToFloat(), cz = crate.Position.Z.ToFloat();
+                await WalkTo(cx - 1.6f, cz, 9f, 0.4f);
+                walkTarget = new Vector2(cx + 4f, cz);
+                sprint = false;
+                await ActShot("32_act_push_crate", 0.9f);
+                walkTarget = null;
+                await WaitRealtime(0.3f);
+                Tap(PartyInput.Grab);
+                await WaitEvent(PartyEventKind.Grab, true, 1.5f);
+                walkTarget = MyPosition + new Vector2(3f, 0f);
+                await ActShot("33_act_carry", 0.6f);
+                Tap(PartyInput.Grab);
+                await WaitEvent(PartyEventKind.Throw, true, 1.5f);
+                walkTarget = null;
+                await Shot("34_act_throw", 0.25f);
+                await WaitRealtime(0.8f);
+            }
+
+            ball = Nearest(b => b.Shape == FixShape.Cylinder && b.Dynamic);
+            if (ball != null)
+            {
+                float bx = ball.Position.X.ToFloat(), bz = ball.Position.Z.ToFloat();
+                await WalkTo(bx - 1.8f, bz, 9f, 0.4f);
+                walkTarget = new Vector2(bx + 3f, bz);
+                sprint = true;
+                await ActShot("35_act_kick_ball", 0.55f);
+                walkTarget = null;
+            }
+
+            // 翻滚冲撞：朝最近的玩家冲过去
+            FixBody victim = Nearest(b => b.Id < PartyLevel.FirstPropId);
+            if (victim != null)
+            {
+                for (int attempt = 0; attempt < 3; attempt++)
+                {
+                    float until = Time.realtimeSinceStartup + 6f;
+                    sprint = true;
+                    while (Time.realtimeSinceStartup < until)
+                    {
+                        var v = new Vector2(victim.Position.X.ToFloat(), victim.Position.Z.ToFloat());
+                        walkTarget = v;
+                        if ((v - MyPosition).magnitude < 2f) break;
+                        await UniTask.Yield();
+                    }
+                    Tap(PartyInput.Dash);
+                    await WaitEvent(PartyEventKind.Hit, false, 0.8f);
+                    bool hit = false;
+                    for (int i = 0; i < recent.Count; i++) hit |= recent[i].Kind == PartyEventKind.Hit && recent[i].A == client.PlayerId;
+                    if (hit || attempt == 2) break;
+                    walkTarget = null;
+                    await WaitRealtime(2.2f);
+                }
+                walkTarget = null;
+                await Shot("36_act_dash_hit", 0.05f);
+                await Shot("36b_after_hit", 0.5f);
+            }
+
+            // 坐渡船
+            await WalkTo(14.6f, 0f, 12f, 0.5f);
+            FixPlatform ferry = sim.Physics.Platforms[0];
+            float wait = Time.realtimeSinceStartup + 9f;
+            while (ferry.Current.X.ToFloat() > 16.25f && Time.realtimeSinceStartup < wait) await UniTask.Yield();
+            await WalkTo(17.3f, 0f, 3f, 0.3f, false);
+            wait = Time.realtimeSinceStartup + 6f;
+            while (ferry.Current.X.ToFloat() < 18.3f && Time.realtimeSinceStartup < wait)
+            {
+                walkTarget = new Vector2(ferry.Current.X.ToFloat() + 1.5f, 0f);
+                await UniTask.Yield();
+            }
+            await ActShot("37_act_ferry_ride");
+            wait = Time.realtimeSinceStartup + 6f;
+            while (ferry.Current.X.ToFloat() < 20.7f && Time.realtimeSinceStartup < wait)
+            {
+                walkTarget = new Vector2(ferry.Current.X.ToFloat() + 1.5f, 0f);
+                await UniTask.Yield();
+            }
+            await WalkTo(26.75f, -0.25f, 6f, 0.3f);
+            await WaitEvent(PartyEventKind.Spring, true, 2.5f);
+            await Shot("38_act_islet_spring", 0.3f);
+            walkTarget = null;
+            game.View.Rig.Pitch = 40f;
+        }
+
+        void Update()
+        {
+            if (!enabledRun || !logPerformance) return;
+            float dt = Time.unscaledDeltaTime;
+            perfTimer += dt;
+            perfFrames++;
+            perfWorst = Mathf.Max(perfWorst, dt);
+            if (perfTimer < 5f) return;
+            Debug.Log("[性能] 平均 " + (perfFrames / perfTimer).ToString("0.0") + " 帧/秒，最慢一帧相当于 " + (1f / perfWorst).ToString("0.0") +
+                      " 帧/秒，场景内 " + (client != null ? client.Sim.Players.Count : game.Session.BotCount) + " 人");
+            perfTimer = 0f;
+            perfFrames = 0;
+            perfWorst = 0f;
+        }
+    }
+}

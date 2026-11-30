@@ -1,0 +1,184 @@
+using System.Collections.Generic;
+using LobbySync.Physics;
+using LobbySync.Unity;
+using UnityEngine;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>
+    /// 表现层：把本地那份逻辑世界画出来。只读逻辑状态，不做任何会影响逻辑的事。
+    /// 场景按 PartyLevel 的同一份数据搭建，所以看到的地形和逻辑里的碰撞一定对得上。
+    /// 本文件只放核心状态、公开 API 和渲染主循环；场景搭建、角色、道具、装饰、事件、镜头
+    /// 分别在 PartyWorldView.WorldBuilder / ActorView / PropView / DecorView / Events / Camera 里。
+    /// </summary>
+    public sealed partial class PartyWorldView
+    {
+        sealed class Actor
+        {
+            public int Id;
+            public Transform Root;
+            public Transform Model;
+            public Animation Animation;
+            public InterpolatedVector3 Position;
+            public Quaternion Facing = Quaternion.identity;
+            public string Clip;
+            public float Squash;
+            public float Spin;
+            public float StepTimer;
+            public bool Seen;
+            public bool IsPlayer;
+            public bool IsBall;
+            public Vector3 LastShown;
+            public Transform Shadow;
+            public int Appearance;
+            public float PrevVelY, Freeze, ScrapeTimer;
+            public float AnimSpeed = 1f;
+            public bool PrevGrounded = true;
+        }
+
+        readonly PartyClient client;
+        readonly PartySim sim;
+        readonly PartyCatalog assets;
+        readonly Transform root;
+        readonly PartyFx fx;
+        readonly Dictionary<int, Actor> actors = new Dictionary<int, Actor>();
+        readonly Dictionary<int, Transform> coins = new Dictionary<int, Transform>();
+        readonly List<Transform> platforms = new List<Transform>();
+        readonly List<InterpolatedVector3> platformPositions = new List<InterpolatedVector3>();
+        readonly List<Transform> springs = new List<Transform>();
+        readonly List<Transform> balloons = new List<Transform>();
+        readonly List<Transform> swayers = new List<Transform>();
+        readonly List<Vector2> swayState = new List<Vector2>();
+        readonly List<Transform> treeModels = new List<Transform>();
+        readonly List<Transform> rollers = new List<Transform>();
+        readonly List<Transform> springHalos = new List<Transform>();
+        Material conveyorMaterial;
+        float conveyorSpeed;
+        float skyRotation;
+        readonly float[] springKick;
+        readonly List<int> scratch = new List<int>();
+        readonly System.Random decorRandom = new System.Random(7);
+        Transform marker;
+        Vector3 localLead;
+        float leadBoost, beepTimer;
+        bool hadInput;
+        int lastCountdownSecond = -1;
+        readonly int[] platformDirection = new int[8];
+        bool snapNext = true;
+        bool disposed;
+
+        public PartyWorldView(PartyClient client, PartyCatalog assets)
+        {
+            this.client = client;
+            this.assets = assets;
+            sim = client.Sim;
+            root = new GameObject("PartyIsland World").transform;
+            springKick = new float[PartyLevel.Springs.Length];
+
+            BuildEnvironment();
+            BuildPark();
+            fx = new PartyFx(root, assets);
+
+            Audio = new PartyAudio(root, assets);
+            BuildWeather();
+            Rig = new PartyCameraRig();
+
+            var cameraObject = new GameObject("Party Camera") { tag = "MainCamera" };
+            cameraObject.transform.SetParent(root, false);
+            Camera = cameraObject.AddComponent<Camera>();
+            Camera.fieldOfView = 50f;
+            Camera.nearClipPlane = 0.3f;
+            Camera.farClipPlane = 300f;
+            Camera.clearFlags = CameraClearFlags.Skybox;
+            Camera.backgroundColor = new Color(0.55f, 0.8f, 0.98f);
+            cameraObject.AddComponent<AudioListener>();
+            Camera.transform.position = new Vector3(0f, 16f, -22f);
+            Camera.transform.rotation = Quaternion.Euler(35f, 0f, 0f);
+
+            client.Sync.OnFrameApplied += _ => Capture();
+            client.Sync.OnSnapshotLoaded += () => snapNext = true;
+        }
+
+        /// <summary>玩家主色（8 种）。角色配饰、名字牌、玩家列表、计分板都用同一个颜色。</summary>
+        public static readonly Color[] PlayerColors =
+        {
+            new Color(1f, 0.42f, 0.5f), new Color(1f, 0.65f, 0.24f), new Color(1f, 0.82f, 0.24f), new Color(0.37f, 0.85f, 0.42f),
+            new Color(0.31f, 0.82f, 0.77f), new Color(0.31f, 0.61f, 1f), new Color(0.65f, 0.48f, 1f), new Color(1f, 0.54f, 0.82f)
+        };
+
+        public static Color ColorOf(int playerId) => PlayerColors[(playerId - 1 + PlayerColors.Length * 1000) % PlayerColors.Length];
+
+        Material ColorMaterial(Color color)
+        {
+            var material = new Material(assets.GetMaterial("white")) { color = color };
+            return material;
+        }
+
+        public Camera Camera { get; }
+        public Transform Root => root;
+        /// <summary>场景重载/外部销毁后根节点会死掉（Unity fake-null），这时不得再 Render。</summary>
+        public bool Alive => !disposed && root != null;
+        public int ActorCount => actors.Count;
+        public int CoinCount => coins.Count;
+        /// <summary>不为空时相机固定在这个位置看向 OverviewTarget（用于全景展示）。</summary>
+        public Vector3? OverviewPosition;
+        public Vector3 OverviewTarget;
+        /// <summary>声音总开关（0 静音，1 正常）。登录前的预览画面设为 0。</summary>
+        public float SoundVolume { get => Audio.Master; set => Audio.Master = value; }
+        /// <summary>不播放世界里的音效（登录前的预览画面用，音乐和界面音照常）。</summary>
+        public bool MuteWorld;
+        public PartyAudio Audio { get; }
+        public PartyCameraRig Rig { get; }
+        /// <summary>这一帧发生的逻辑事件（带世界坐标），界面用它做飘字、表情符号等。</summary>
+        public System.Action<PartyEvent, Vector3> OnEvent;
+        /// <summary>本地玩家当前的操控意图（世界方向，长度 0~1）和是否在跑。只用于让自己的角色“表现先行”，不影响逻辑。</summary>
+        public Vector2 LocalMoveHint;
+        public bool LocalSprintHint;
+        /// <summary>界面正在占用鼠标（打字、开着菜单）时为 true，这时不响应镜头操作。</summary>
+        public bool CameraInputBlocked;
+        /// <summary>本地输入设备（键鼠或触屏），在 UpdateCamera 时把镜头增量交给相机。</summary>
+        public IPartyInput InputDevice;
+
+        public Color ColorFor(int playerId) => PlayerColors[Mathf.Abs(client.ColorOf(playerId)) % PlayerColors.Length];
+
+        public bool TryGetHeadPosition(int id, out Vector3 position)
+        {
+            if (actors.TryGetValue(id, out Actor actor))
+            {
+                position = actor.Root.position + Vector3.up * 1.45f;
+                return true;
+            }
+            position = default;
+            return false;
+        }
+
+        public bool TryGetActorPosition(int id, out Vector3 position)
+        {
+            bool found = actors.TryGetValue(id, out Actor actor);
+            position = found ? actor.Root.position : default;
+            return found;
+        }
+
+        public void Render(float alpha, float deltaTime)
+        {
+            RenderActors(alpha, deltaTime);
+            RenderProps(alpha, deltaTime);
+            RenderPark(alpha, deltaTime);
+            renderAlpha = alpha;
+            RenderDecor(deltaTime);
+            UpdateCamera(deltaTime);
+            UpdateParkOcclusion(deltaTime);
+            RenderWeather(alpha, deltaTime);
+        }
+
+        public void Dispose()
+        {
+            disposed = true;
+            actorHeldItems.Clear();
+            actorHeldCodes.Clear();
+            Weather?.Dispose();      // 还原天空盒和被“打湿”的地面材质
+            AudioListener.volume = 1f;
+            if (root != null) Object.Destroy(root.gameObject);
+        }
+    }
+}

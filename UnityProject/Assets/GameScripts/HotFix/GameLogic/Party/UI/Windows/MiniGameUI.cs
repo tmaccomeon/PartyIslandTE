@@ -1,0 +1,137 @@
+using System.Text;
+using GameLogic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>
+    /// 小游戏窗口：顶部横幅、计时条、比分，中间的倒计时大字，以及结算领奖台。
+    /// </summary>
+    [Window(UILayer.UI, "MiniGameUI")]
+    public class MiniGameUI : UIWindow
+    {
+        Text _bannerText, _scoreText, _countdownText;
+        Image _timerFill;
+        RectTransform _bannerRect, _timerBar, _scoreRect;
+        GameObject _bannerPanel, _countdownObject;
+        readonly StringBuilder _builder = new StringBuilder();
+        float _countdownPulse, _scorePunch, _goTimer;
+        int _lastCountdownNumber = -1, _lastMyScore;
+        RectTransform _layoutBanner;
+
+        public RectTransform ScoreRect => _scoreRect;
+        public RectTransform LayoutBanner => _layoutBanner;
+        /// <summary>自己的分刚涨（结算前清零）。</summary>
+        public float ScorePunch { set => _scorePunch = Mathf.Max(_scorePunch, value); }
+        /// <summary>“开始！”字样的剩余显示时间。</summary>
+        public float GoTimer { set => _goTimer = value; }
+
+        protected override void ScriptGenerator()
+        {
+            PartyUIBuilder.ApplyRuntimeFont(rectTransform);
+            _bannerRect = (RectTransform)FindChild("m_go_GameBanner");
+            _bannerPanel = _bannerRect.gameObject;
+            _bannerText = FindChildComponent<Text>("m_go_GameBanner/m_text_Banner");
+            _timerBar = (RectTransform)FindChild("m_go_GameBanner/m_go_TimerBar");
+            _timerFill = FindChildComponent<Image>("m_go_GameBanner/m_go_TimerBar/m_img_TimerFill");
+            _scoreRect = (RectTransform)FindChild("m_text_Score");
+            _scoreText = _scoreRect.GetComponent<Text>();
+            _countdownObject = FindChild("m_go_Countdown").gameObject;
+            _countdownText = _countdownObject.GetComponent<Text>();
+            _layoutBanner = _bannerRect;
+            PartyUIBuilder.AttachPop(rectTransform, "m_go_GameBanner");
+        }
+
+        protected override void OnCreate()
+        {
+            _bannerPanel.SetActive(false);
+            _timerBar.gameObject.SetActive(false);
+            _countdownObject.SetActive(false);
+        }
+
+        /// <summary>每帧刷新小游戏相关 UI。</summary>
+        public void RefreshGame(PartyClient client, PartyWorldView view, float dt)
+        {
+            PartySim sim = client.Sim;
+            int rate = sim.Rules.TickRate;
+            PartyPlayer me = sim.GetPlayer(client.PlayerId);
+            bool inArena = sim.Physics.IsInside(PartyLevel.ArenaTrigger, client.PlayerId);
+            bool showBanner = false, showTimer = false;
+            int countdownNumber = -1;
+            _bannerText.color = Color.white;
+            _bannerRect.localScale = Vector3.one * Mathf.Max(1f, _bannerRect.localScale.x - dt * 1.5f);
+            string score = "";
+
+            switch (sim.Phase)
+            {
+                case PartyGamePhase.Idle:
+                    showBanner = sim.CountInArena() > 0 && sim.PhaseTimer == 0;
+                    _bannerText.text = inArena ? "再来 " + Mathf.Max(0, sim.Rules.MinPlayersToStart - sim.CountInArena()) + " 人就开始抢金币" : "有人在沙地等你抢金币";
+                    break;
+                case PartyGamePhase.Countdown:
+                    showBanner = true;
+                    _bannerText.text = "抢金币 即将开始";
+                    score = inArena ? "你已入场，站在沙地里别走开" : "想参加就快走进沙地";
+                    countdownNumber = sim.PhaseTimer / rate + 1;
+                    break;
+                case PartyGamePhase.Playing:
+                    showBanner = true;
+                    showTimer = true;
+                    int seconds = sim.PhaseTimer / rate + 1;
+                    bool hurry = seconds <= 10;
+                    _bannerText.text = "抢金币　剩 " + seconds + " 秒";
+                    _bannerText.color = hurry ? new Color(1f, 0.93f, 0.6f) : Color.white;
+                    if (hurry && sim.PhaseTimer % rate == rate - 1) _bannerRect.localScale = Vector3.one * 1.12f;
+                    _timerFill.color = hurry ? PartyUIBuilder.Bad : Color.white;
+                    ((RectTransform)_timerFill.transform).sizeDelta = new Vector2(420f * Mathf.Clamp01(sim.PhaseTimer / (float)sim.Rules.PlayTicks), 14f);
+                    _builder.Length = 0;
+                    for (int i = 0; i < sim.Players.Count; i++)
+                    {
+                        PartyPlayer p = sim.Players[i];
+                        if (!p.InGame) continue;
+                        if (_builder.Length > 0) _builder.Append("　");
+                        _builder.Append("<color=#").Append(PartyUIBuilder.Hex(p.Id == client.PlayerId ? PartyUIBuilder.Gold : view.ColorFor(p.Id))).Append('>');
+                        _builder.Append(p.Id == client.PlayerId ? "<b>" : "").Append(client.NameOf(p.Id)).Append(' ').Append(p.Score).Append(p.Id == client.PlayerId ? "</b>" : "").Append("</color>");
+                    }
+                    if (me != null && !me.InGame) _builder.Append("　（你在观战）");
+                    score = _builder.ToString();
+                    if (me != null && me.Score != _lastMyScore)
+                    {
+                        _lastMyScore = me.Score;
+                        _scorePunch = Mathf.Max(_scorePunch, 0.6f);
+                    }
+                    break;
+                case PartyGamePhase.Results:
+                    _lastMyScore = 0;
+                    break;
+            }
+
+            if (_bannerPanel.activeSelf != showBanner) _bannerPanel.SetActive(showBanner);
+            if (_timerBar.gameObject.activeSelf != showTimer) _timerBar.gameObject.SetActive(showTimer);
+            if (_scoreText.text != score) _scoreText.text = score;
+            _scorePunch = Mathf.MoveTowards(_scorePunch, 0f, dt * 3f);
+            _scoreRect.localScale = Vector3.one * (1f + _scorePunch * 0.25f);
+
+            // 中间的倒计时大字：5、4、3、2、1，然后“开始！”
+            _goTimer -= dt;
+            if (countdownNumber != _lastCountdownNumber)
+            {
+                _lastCountdownNumber = countdownNumber;
+                _countdownPulse = 1f;
+            }
+            bool showCount = countdownNumber > 0 || _goTimer > 0f;
+            if (_countdownObject.activeSelf != showCount) _countdownObject.SetActive(showCount);
+            if (showCount)
+            {
+                _countdownPulse = Mathf.MoveTowards(_countdownPulse, 0f, dt * 2.2f);
+                bool go = countdownNumber <= 0;
+                _countdownText.text = go ? "开始！" : countdownNumber.ToString();
+                _countdownText.fontSize = go ? 150 : 200;
+                _countdownText.color = go ? PartyUIBuilder.Gold : (countdownNumber <= 3 ? new Color(1f, 0.6f, 0.4f) : Color.white);
+                _countdownObject.transform.localScale = Vector3.one * (1f + _countdownPulse * 0.6f);
+            }
+        }
+
+    }
+}

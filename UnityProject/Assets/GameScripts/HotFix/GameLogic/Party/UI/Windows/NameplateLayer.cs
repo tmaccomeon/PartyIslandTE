@@ -1,0 +1,193 @@
+using System.Collections.Generic;
+using GameLogic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>
+    /// 名字牌层（Bottom 层窗口）：每个玩家头顶的名字牌、聊天气泡，以及“+1”“好！”这类世界飘字和飞向计分的金币。
+    /// 决定：做成 Bottom 层的 UIWindow（屏幕空间叠加画布），由 PartyHud 每帧喂数据；
+    /// 不造世界空间 Canvas，因为原版就是屏幕空间跟随实现，保持一致。
+    /// </summary>
+    [Window(UILayer.Bottom, "NameplateLayer")]
+    public class NameplateLayer : UIWindow
+    {
+        sealed class Plate
+        {
+            public RectTransform Root;
+            public Text Name;
+            public Image Dot;
+            public GameObject Bubble, Me;
+            public Text BubbleText;
+            public float BubbleUntil;
+        }
+
+        sealed class Popup
+        {
+            public RectTransform Root;
+            public Text Label;
+            public Vector3 World;
+            public float Age, Life;
+            public Color Color;
+        }
+
+        RectTransform _plateLayer, _popupLayer;
+        readonly Dictionary<int, Plate> _plates = new Dictionary<int, Plate>();
+        readonly List<Popup> _popups = new List<Popup>();
+        readonly List<RectTransform> _flyingCoins = new List<RectTransform>();
+        readonly List<Vector3> _flyingFrom = new List<Vector3>();
+        readonly List<float> _flyingAge = new List<float>();
+        readonly List<int> _scratch = new List<int>();
+
+        protected override void ScriptGenerator()
+        {
+            PartyUIBuilder.ApplyRuntimeFont(rectTransform);
+            _plateLayer = (RectTransform)FindChild("m_go_Plates");
+            _popupLayer = (RectTransform)FindChild("m_go_Popups");
+        }
+
+        /// <summary>这个玩家发了言：聊天行之外，头顶再冒个气泡。</summary>
+        public void AddChatBubble(int playerId, string text)
+        {
+            if (_plates.TryGetValue(playerId, out Plate plate))
+            {
+                plate.BubbleText.text = text;
+                plate.Bubble.SetActive(false);
+                plate.Bubble.SetActive(true);
+                plate.BubbleUntil = Time.unscaledTime + 4.5f;
+            }
+        }
+
+        void AddPopup(string text, Vector3 world, Color color, int size, float life)
+        {
+            var popup = new Popup { Root = PartyUIBuilder.Box("Popup", _popupLayer, PartyUIBuilder.BL, PartyUIBuilder.CC, Vector2.zero, new Vector2(200f, 60f)), World = world, Life = life, Color = color };
+            popup.Label = PartyUIBuilder.MakeText(PartyHud.UIFont, PartyUIBuilder.Stretch("Text", popup.Root), text, size, TextAnchor.MiddleCenter, color, true);
+            popup.Label.fontStyle = FontStyle.Bold;
+            _popups.Add(popup);
+        }
+
+        /// <summary>逻辑里发生的事：捡到金币冒“+1”，做表情时头顶冒一个符号。</summary>
+        public void HandleWorldEvent(PartyEvent e, Vector3 at, PartyClient client, PartyWorldView view)
+        {
+            if (e.Kind == PartyEventKind.Coin)
+            {
+                bool mine = e.A == client.PlayerId;
+                AddPopup("+1", at + Vector3.up * 0.6f, mine ? PartyUIBuilder.Gold : view.ColorFor(e.A), mine ? 44 : 30, 0.9f);
+                if (mine)
+                {
+                    // 自己捡到的金币：一个小金币图标从捡到的地方飞向顶部的计分
+                    Vector3 screen = view.Camera.WorldToScreenPoint(at);
+                    if (screen.z > 0.5f)
+                    {
+                        RectTransform coin = PartyUIBuilder.Box("FlyingCoin", _popupLayer, PartyUIBuilder.BL, PartyUIBuilder.CC, Vector2.zero, new Vector2(44f, 44f));
+                        PartyUIBuilder.Sprite(PartyHud.Catalog, coin, "icon_coin", Color.white, false).raycastTarget = false;
+                        coin.position = new Vector3(screen.x, screen.y, 0f);
+                        _flyingCoins.Add(coin);
+                        _flyingFrom.Add(coin.position);
+                        _flyingAge.Add(0f);
+                    }
+                }
+            }
+            else if (e.Kind == PartyEventKind.Emote && e.B >= 1 && e.B <= PartyUIBuilder.EmoteMarks.Length)
+                AddPopup(PartyUIBuilder.EmoteMarks[e.B - 1], at + Vector3.up * 2.1f, Color.white, 34, 1.3f);
+            else if (e.Kind == PartyEventKind.Hit && (e.A == client.PlayerId || e.B == client.PlayerId))
+                AddPopup(e.A == client.PlayerId ? "撞到了！" : "哎哟！", at + Vector3.up * 1.8f, e.A == client.PlayerId ? PartyUIBuilder.Gold : PartyUIBuilder.Bad, 30, 0.9f);
+            else if (e.Kind == PartyEventKind.GameStart)
+                PartyHud.Current?.NotifyGameStart();
+            else if (e.Kind == PartyEventKind.GameEnd && e.A != 0 && client.Sim.Config.ShowResults == 0)
+                PartyHud.Current?.AddSystemLine("本局 " + client.NameOf(e.A) + " 拿了最多金币");
+        }
+
+        Plate CreatePlate(int id)
+        {
+            var plate = new Plate { Root = PartyUIBuilder.Box("Plate " + id, _plateLayer, PartyUIBuilder.BL, PartyUIBuilder.BC, Vector2.zero, new Vector2(260f, 34f)) };
+            PartyUIBuilder.BuildPlate(PartyHud.Catalog, PartyHud.UIFont, plate.Root, id);
+            plate.Name = plate.Root.Find("m_text_Name").GetComponent<Text>();
+            plate.Dot = plate.Root.Find("m_img_Dot").GetComponent<Image>();
+            plate.Me = plate.Root.Find("m_text_Me").gameObject;
+            plate.Bubble = plate.Root.Find("m_go_Bubble").gameObject;
+            plate.BubbleText = plate.Bubble.transform.Find("m_text_BubbleText").GetComponent<Text>();
+            _plates.Add(id, plate);
+            return plate;
+        }
+
+        public void RefreshPlates(PartyClient client, PartyWorldView view)
+        {
+            PartySim sim = client.Sim;
+            _scratch.Clear();
+            foreach (int id in _plates.Keys) _scratch.Add(id);
+            for (int i = 0; i < sim.Players.Count; i++)
+            {
+                int id = sim.Players[i].Id;
+                _scratch.Remove(id);
+                if (!_plates.TryGetValue(id, out Plate plate)) plate = CreatePlate(id);
+                bool mine = id == client.PlayerId;
+                string name = client.NameOf(id);
+                if (plate.Name.text != name) plate.Name.text = name;
+                plate.Name.color = mine ? PartyUIBuilder.Gold : Color.white;
+                plate.Dot.color = view.ColorFor(id);
+                plate.Dot.rectTransform.anchoredPosition = new Vector2(-plate.Name.preferredWidth * 0.5f - 14f, 0f);
+                if (plate.Me.activeSelf != mine) plate.Me.SetActive(mine);
+                if (plate.Bubble.activeSelf && Time.unscaledTime > plate.BubbleUntil) plate.Bubble.SetActive(false);
+
+                bool visible = view.TryGetHeadPosition(id, out Vector3 head);
+                Vector3 screen = visible ? view.Camera.WorldToScreenPoint(head) : Vector3.zero;
+                visible &= screen.z > 0.5f && screen.z < 70f;
+                if (plate.Root.gameObject.activeSelf != visible) plate.Root.gameObject.SetActive(visible);
+                if (visible) plate.Root.position = new Vector3(screen.x, screen.y, 0f);
+            }
+            for (int i = 0; i < _scratch.Count; i++)
+            {
+                UnityEngine.Object.Destroy(_plates[_scratch[i]].Root.gameObject);
+                _plates.Remove(_scratch[i]);
+            }
+        }
+
+        public void RefreshPopups(PartyWorldView view, float dt)
+        {
+            RectTransform scoreRect = PartyHud.Current?.ScoreRect;
+            for (int i = _flyingCoins.Count - 1; i >= 0; i--)
+            {
+                _flyingAge[i] += dt / 0.55f;
+                float t = _flyingAge[i];
+                if (t >= 1f)
+                {
+                    UnityEngine.Object.Destroy(_flyingCoins[i].gameObject);
+                    _flyingCoins.RemoveAt(i);
+                    _flyingFrom.RemoveAt(i);
+                    _flyingAge.RemoveAt(i);
+                    if (PartyHud.Current != null) PartyHud.Current.ScorePunch = 1f;
+                    continue;
+                }
+                float k = t * t;
+                Vector3 to = scoreRect != null ? (Vector3)scoreRect.position : (Vector3)_flyingCoins[i].position;
+                Vector3 p = Vector3.Lerp(_flyingFrom[i], to, k);
+                p.y += Mathf.Sin(t * Mathf.PI) * 60f;
+                _flyingCoins[i].position = p;
+                _flyingCoins[i].localScale = Vector3.one * Mathf.Lerp(1.2f, 0.6f, k);
+            }
+
+            for (int i = _popups.Count - 1; i >= 0; i--)
+            {
+                Popup popup = _popups[i];
+                popup.Age += dt;
+                float t = popup.Age / popup.Life;
+                if (t >= 1f)
+                {
+                    UnityEngine.Object.Destroy(popup.Root.gameObject);
+                    _popups.RemoveAt(i);
+                    continue;
+                }
+                Vector3 screen = view.Camera.WorldToScreenPoint(popup.World + Vector3.up * t * 1.4f);
+                bool visible = screen.z > 0.5f;
+                if (popup.Root.gameObject.activeSelf != visible) popup.Root.gameObject.SetActive(visible);
+                popup.Root.position = new Vector3(screen.x, screen.y, 0f);
+                popup.Root.localScale = Vector3.one * (t < 0.15f ? Mathf.Lerp(0.4f, 1.25f, t / 0.15f) : Mathf.Lerp(1.25f, 1f, Mathf.Clamp01((t - 0.15f) / 0.2f)));
+                Color c = popup.Color;
+                c.a = 1f - Mathf.Clamp01((t - 0.6f) / 0.4f);
+                popup.Label.color = c;
+            }
+        }
+    }
+}

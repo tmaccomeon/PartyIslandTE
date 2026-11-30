@@ -1,0 +1,44 @@
+# Unity 生成物
+[Ll]ibrary/
+[Tt]emp/
+[Ll]ogs/
+[Oo]bj/
+[Bb]in/
+[Uu]ser[Ss]ettings/
+[Bb]uilds/
+*.csproj
+*.sln
+*.user
+.vs/
+.idea/
+
+# HybridCLR 生成物
+[Hh]ybridCLRData/
+
+# Luban 源码克隆（在本目录编译，产物为 Tools/Luban/*.dll，可随时重建，不入库）
+Tools/luban-src/
+Tools/Luban/*.dll
+Tools/Luban/*.pdb
+Tools/Luban/*.json
+Tools/Luban/*.deps.json
+Tools/Luban/*.runtimeconfig.json
+Tools/Luban/Luban.exe
+!Tools/Luban/about.txt
+
+# 测试输出
+TestRunner/bin/
+TestRunner/obj/
+Server/bin/
+Server/obj/
+
+# 本地服务端配置运行产物
+*.log
+
+# 本机环境适配与本地大量验证过程日志/截图（仓库 README 用 docs/images/ 精选图）
+UnityProject/doskey.bat
+UnityProject/Bundles/
+docs/evidence/
+
+# 系统文件
+.DS_Store
+Thumbs.db

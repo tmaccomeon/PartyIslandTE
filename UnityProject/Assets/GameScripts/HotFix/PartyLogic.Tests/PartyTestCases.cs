@@ -1,0 +1,1621 @@
+using System;
+using System.Collections.Generic;
+using LobbySync.Demo.PartyIsland.Rides;
+using LobbySync.Physics;
+
+namespace LobbySync.Demo.PartyIsland.Tests
+{
+    /// <summary>派对小岛玩法规则的自动化测试。不依赖 Unity，命令行测试程序和 Unity 测试共用。</summary>
+    public static class PartyTestCases
+    {
+        public static List<KeyValuePair<string, Action>> All()
+        {
+            var cases = new List<KeyValuePair<string, Action>>
+            {
+                new KeyValuePair<string, Action>("派对小岛·角色：走、跑、跳、表情、非法输入被限制", Movement),
+                new KeyValuePair<string, Action>("派对小岛·翻滚冲撞把人撞飞并眩晕；抓举后扔出去；被举太久自动挣脱", DashAndGrab),
+                new KeyValuePair<string, Action>("派对小岛·机关：弹跳垫、传送带、渡船、电梯、推箱子、掉出去重生", Gadgets),
+                new KeyValuePair<string, Action>("派对小岛·抢金币：两人进场倒计时、开局、捡金币得分、结算排名、回到主城", CoinGame),
+                new KeyValuePair<string, Action>("派对小岛·6 个机器人跑 2 分钟：两个世界逐帧哈希相同，快照恢复后继续相同，期间打完一局", Determinism),
+                new KeyValuePair<string, Action>("派对小岛·机器人节奏：速度、冲刺占比、冲撞和抓举频率在像人的范围内", BotPacing),
+                new KeyValuePair<string, Action>("派对小岛·联网（进程内假网络）：登录、名单、聊天、5 个客户端含中途加入逐帧一致并打完一局", () => Console.WriteLine("    " + OverMemory())),
+                new KeyValuePair<string, Action>("派对小岛·配置：登录时校验数值配置哈希，不一致的客户端被拒绝", ConfigHashReject)
+            };
+            cases.AddRange(ParkCases());
+            return cases;
+        }
+
+        static void Check(bool condition, string message)
+        {
+            if (!condition) throw new Exception(message);
+        }
+
+        static Fix64 F(int n, int d = 1) => Fix64.FromRatio(n, d);
+
+        /// <summary>手动驱动一个世界的小工具：给每个玩家设输入，然后推进若干帧。</summary>
+        sealed class Rig
+        {
+            public readonly PartySim Sim;
+            public readonly LockstepWorld<PartyInput> World;
+            readonly PartyInputCodec codec = new PartyInputCodec();
+            readonly Dictionary<int, PartyInput> inputs = new Dictionary<int, PartyInput>();
+            readonly List<FrameCommand> queued = new List<FrameCommand>();
+            public readonly Dictionary<PartyEventKind, int> Seen = new Dictionary<PartyEventKind, int>();
+
+            /// <summary>设了以后，每一帧也喂给这个世界，并核对两边指纹相同。</summary>
+            public LockstepWorld<PartyInput> Mirror;
+
+            public Rig(PartyRules rules = null, PartyConfig config = null)
+            {
+                Sim = new PartySim(rules, config);
+                World = new LockstepWorld<PartyInput>(Sim, codec);
+            }
+
+            public FixBody Join(int id)
+            {
+                queued.Add(new FrameCommand { Kind = FrameCommandKind.Join, PlayerId = id });
+                Run(1);
+                return Sim.Physics.GetBody(id);
+            }
+
+            public void Leave(int id)
+            {
+                inputs.Remove(id);
+                queued.Add(new FrameCommand { Kind = FrameCommandKind.Leave, PlayerId = id });
+                Run(1);
+            }
+
+            public void Set(int id, int x, int z, byte buttons = 0, byte emote = 0) =>
+                inputs[id] = new PartyInput { X = (sbyte)x, Z = (sbyte)z, Buttons = buttons, Emote = emote };
+
+            public void Run(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    var frame = new FrameData { Frame = World.Frame + 1 };
+                    frame.Commands.AddRange(queued);
+                    queued.Clear();
+                    foreach (KeyValuePair<int, PartyInput> pair in inputs)
+                    {
+                        var writer = new ByteWriter(8);
+                        PartyInput value = pair.Value;
+                        codec.Write(writer, in value);
+                        frame.Commands.Add(new FrameCommand { Kind = FrameCommandKind.Input, PlayerId = pair.Key, Payload = writer.ToArray() });
+                    }
+                    World.Apply(frame);
+                    if (Mirror != null)
+                    {
+                        var wire = new ByteWriter();
+                        frame.Write(wire);
+                        Mirror.Apply(FrameData.Read(new ByteReader(wire.ToArray())));
+                        Check(Mirror.ComputeHash() == World.ComputeHash(), "第 " + frame.Frame + " 帧两个世界指纹不同");
+                    }
+                    foreach (PartyEvent e in Sim.Events) Seen[e.Kind] = Seen.TryGetValue(e.Kind, out int n) ? n + 1 : 1;
+                }
+            }
+
+            public void Teleport(int id, Fix64 x, Fix64 y, Fix64 z)
+            {
+                FixBody body = Sim.Physics.GetBody(id);
+                body.Position = new FixVec3(x, y, z);
+                body.Velocity = FixVec3.Zero;
+            }
+
+            public int Count(PartyEventKind kind) => Seen.TryGetValue(kind, out int n) ? n : 0;
+        }
+
+        static void Movement()
+        {
+            var rig = new Rig();
+            FixBody a = rig.Join(1);
+            rig.Run(30);
+            Check(a.Grounded && a.Position.Y.Raw == 0, "出生后应该落在广场地面上，实际 Y=" + a.Position.Y);
+
+            Fix64 startX = a.Position.X;
+            rig.Set(1, 127, 0);
+            rig.Run(30);
+            Fix64 walked = a.Position.X - startX;
+            Check(walked > F(12, 5) && walked < F(14, 5), "走 1 秒应该约 2.6 米，实际 " + walked);
+            rig.Set(1, 127, 0, PartyInput.Sprint);
+            startX = a.Position.X;
+            rig.Run(30);
+            Check(a.Position.X - startX > F(4) && a.Position.X - startX < F(5), "跑 1 秒应该约 4.2 米，实际 " + (a.Position.X - startX));
+            Check(rig.Sim.GetPlayer(1).FacingX > F(9, 10), "朝向应该跟着移动方向");
+
+            rig.Set(1, 0, 0, PartyInput.Jump);
+            rig.Run(1);
+            rig.Set(1, 0, 0);
+            Fix64 peak = Fix64.Zero;
+            for (int i = 0; i < 40; i++)
+            {
+                rig.Run(1);
+                if (a.Position.Y > peak) peak = a.Position.Y;
+            }
+            Check(peak > F(23, 20) && peak < F(3, 2), "跳起来应该约 1.3 米高，实际 " + peak);
+            Check(a.Grounded && rig.Count(PartyEventKind.Jump) == 1 && rig.Count(PartyEventKind.Land) >= 2, "跳一次应该有一次起跳和落地事件");
+
+            rig.Set(1, 0, 0, 0, 2);
+            rig.Run(5);
+            Check(rig.Sim.GetPlayer(1).State == PartyPlayerState.Emote && rig.Sim.GetPlayer(1).Emote == 2, "站着不动应该能做表情");
+            rig.Set(1, 0, 127);
+            rig.Run(2);
+            Check(rig.Sim.GetPlayer(1).State == PartyPlayerState.Normal, "一移动表情就应该中断");
+
+            var codec = new PartyInputCodec();
+            var raw = new ByteWriter();
+            raw.WriteSByte(-128);
+            raw.WriteSByte(50);
+            raw.WriteByte(0xFF);
+            raw.WriteByte(200);
+            PartyInput cleaned = codec.Read(new ByteReader(raw.ToArray()));
+            Check(cleaned.X == -127 && cleaned.Buttons == PartyInput.AllButtons && cleaned.Emote == 0, "非法输入应该被限制到合法范围");
+        }
+
+        static void DashAndGrab()
+        {
+            var rig = new Rig();
+            FixBody a = rig.Join(1), b = rig.Join(2);
+            rig.Run(30);
+            rig.Teleport(1, F(-6), F(0), F(0));
+            rig.Teleport(2, F(-3), F(0), F(0));
+            rig.Set(1, 127, 0);
+            rig.Run(2);
+            rig.Set(1, 127, 0, PartyInput.Dash);
+            rig.Run(1);
+            Check(rig.Sim.GetPlayer(1).State == PartyPlayerState.Dash, "按下翻滚应该进入翻滚状态");
+            rig.Set(1, 0, 0);
+            Fix64 highest = Fix64.Zero;
+            for (int i = 0; i < 20; i++)
+            {
+                rig.Run(1);
+                if (b.Position.Y > highest) highest = b.Position.Y;
+            }
+            Check(rig.Count(PartyEventKind.Hit) == 1, "翻滚撞到人应该产生一次撞击");
+            Check(rig.Sim.GetPlayer(2).State == PartyPlayerState.Stunned && highest > F(1, 3), "被撞的人应该被撞飞并眩晕，最高 " + highest);
+            rig.Set(2, 127, 0);
+            Fix64 during = b.Position.X;
+            rig.Run(3);
+            rig.Set(2, 0, 0);
+            rig.Run(90);
+            Check(rig.Sim.GetPlayer(2).State == PartyPlayerState.Normal, "眩晕并起身后应该恢复正常");
+            Check(b.Position.X > F(-2), "被撞的人应该被撞出去一段，实际 X=" + b.Position.X + "（撞时 " + during + "）");
+            rig.Teleport(1, F(-6), F(0), F(8));
+            rig.Set(1, 127, 0, PartyInput.Dash);
+            rig.Run(1);
+            rig.Set(1, 0, 0);
+            rig.Run(30);
+            rig.Set(1, 127, 0, PartyInput.Dash);
+            rig.Run(1);
+            Check(rig.Sim.GetPlayer(1).State != PartyPlayerState.Dash, "翻滚有冷却，不能连着用");
+            rig.Set(1, 0, 0);
+            rig.Run(70);
+
+            // 手感：走出平台边缘后的几帧内还能起跳；落地前提前按跳会被记住
+            rig.Teleport(1, F(-12), F(3), F(-5) - F(1, 5));
+            rig.Run(3);
+            FixBody edge = a;
+            Check(edge.Grounded, "应该站在高台边上");
+            rig.Set(1, 0, 127);
+            int guard = 0;
+            while (edge.Grounded && guard++ < 30) rig.Run(1);
+            Check(!edge.Grounded, "应该走出了高台边缘");
+            rig.Run(2);
+            int jumpsBefore = rig.Count(PartyEventKind.Jump);
+            rig.Set(1, 0, 127, PartyInput.Jump);
+            rig.Run(1);
+            Check(rig.Count(PartyEventKind.Jump) == jumpsBefore + 1, "离开边缘后的几帧内应该还能起跳");
+            rig.Set(1, 0, 0);
+            rig.Run(8);
+            rig.Set(1, 0, 0, PartyInput.Jump);
+            rig.Run(1);
+            rig.Set(1, 0, 0);
+            Check(rig.Count(PartyEventKind.Jump) == jumpsBefore + 1, "在空中不能二段跳");
+            guard = 0;
+            while (!edge.Grounded && guard++ < 120) rig.Run(1);
+            int landed = rig.Count(PartyEventKind.Jump);
+            rig.Set(1, 0, 0, PartyInput.Jump);
+            rig.Run(1);
+            rig.Set(1, 0, 0);
+            Check(rig.Count(PartyEventKind.Jump) == landed + 1, "落地后应该能再跳");
+            guard = 0;
+            while (edge.Velocity.Y.Raw >= 0 && guard++ < 60) rig.Run(1);
+            while (edge.Position.Y > F(3, 10) && guard++ < 120) rig.Run(1);
+            rig.Set(1, 0, 0, PartyInput.Jump);
+            rig.Run(1);
+            rig.Set(1, 0, 0);
+            rig.Run(6);
+            Check(rig.Count(PartyEventKind.Jump) == landed + 2, "落地前一点点按下的跳应该在落地后生效");
+            rig.Run(60);
+
+            rig.Teleport(1, F(-6), F(0), F(3));
+            rig.Teleport(2, F(-5), F(0), F(3));
+            rig.Set(1, 127, 0);
+            rig.Run(2);
+            rig.Set(1, 0, 0, PartyInput.Grab);
+            rig.Run(1);
+            Check(a.Carrying == 2 && b.HeldBy == 1, "面对面按抓举应该把对方举起来");
+            rig.Set(1, 0, 0);
+            rig.Set(2, 127, 127, PartyInput.Jump);
+            rig.Run(10);
+            Check(b.Position.Y > PartyLevel.CharacterHeight && b.Position.X == a.Position.X, "被举着的人不能自己走开");
+            rig.Set(2, 0, 0);
+            rig.Set(1, 0, 0, PartyInput.Grab);
+            rig.Run(1);
+            rig.Set(1, 0, 0);
+            Check(a.Carrying == 0 && b.HeldBy == 0 && rig.Count(PartyEventKind.Throw) == 1, "再按一次应该扔出去");
+            Check(rig.Sim.GetPlayer(2).State == PartyPlayerState.Stunned, "被扔出去的人应该眩晕");
+            rig.Run(80);
+            Check(b.Position.X > a.Position.X + F(3), "被扔的人应该落在几米外，实际相距 " + (b.Position.X - a.Position.X));
+
+            rig.Teleport(2, a.Position.X + F(1), F(0), a.Position.Z);
+            rig.Run(2);
+            rig.Set(1, 0, 0, PartyInput.Grab);
+            rig.Run(1);
+            rig.Set(1, 0, 0);
+            Check(a.Carrying == 2, "再举一次");
+            rig.Run(90);
+            Check(a.Carrying == 0 && b.HeldBy == 0, "被举太久应该自动挣脱");
+
+            rig.Teleport(1, F(-5), F(0), F(-3));
+            rig.Set(1, 127, 0);
+            rig.Run(2);
+            rig.Set(1, 127, 0, PartyInput.Grab);
+            rig.Run(1);
+            Check(a.Carrying == 1001, "应该能举起箱子，实际举着 " + a.Carrying);
+            rig.Set(1, 127, 0);
+            rig.Run(20);
+            rig.Set(1, 127, 0, PartyInput.Grab);
+            rig.Run(1);
+            rig.Set(1, 0, 0);
+            FixBody crate = rig.Sim.Physics.GetBody(1001);
+            rig.Run(60);
+            Check(crate.HeldBy == 0 && crate.Grounded && crate.Position.X > a.Position.X + F(2), "箱子应该被扔到前面");
+        }
+
+        static void Gadgets()
+        {
+            var rig = new Rig();
+            FixBody a = rig.Join(1);
+            rig.Run(30);
+
+            rig.Teleport(1, F(-35, 4), F(0), F(-41, 4));
+            Fix64 peak = Fix64.Zero;
+            for (int i = 0; i < 50; i++)
+            {
+                rig.Run(1);
+                if (a.Position.Y > peak) peak = a.Position.Y;
+            }
+            Check(rig.Count(PartyEventKind.Spring) >= 1 && peak > F(7, 2), "弹跳垫应该把人弹到 3.5 米以上，实际 " + peak);
+
+            rig.Teleport(1, F(-5), F(0), F(6));
+            rig.Run(30);
+            Check(a.Position.X > F(-4) && a.Position.X < F(-3), "站在传送带上 1 秒应该被带走约 1.5 米，实际 X=" + a.Position.X);
+
+            FixPlatform ferry = rig.Sim.Physics.Platforms[0];
+            rig.Teleport(1, ferry.Current.X + F(3, 2), F(1), F(0));
+            rig.Run(10);
+            Check(a.Grounded && a.GroundKind == FixGround.Platform, "应该站在渡船上");
+            Fix64 minX = a.Position.X, maxX = a.Position.X;
+            for (int i = 0; i < 240; i++)
+            {
+                rig.Run(1);
+                minX = Fix64.Min(minX, a.Position.X);
+                maxX = Fix64.Max(maxX, a.Position.X);
+            }
+            Check(maxX - minX > F(9, 2) && a.GroundKind == FixGround.Platform, "渡船应该带着人来回约 5 米，实际 " + (maxX - minX));
+
+            FixPlatform elevator = rig.Sim.Physics.Platforms[1];
+            rig.Teleport(1, F(-9), elevator.Current.Y + F(3, 2), F(-7));
+            Fix64 top = Fix64.Zero;
+            for (int i = 0; i < 210; i++)
+            {
+                rig.Run(1);
+                top = Fix64.Max(top, a.Position.Y);
+            }
+            Check(top >= F(3) - F(1, 20), "电梯应该把人送到高台的高度（3 米），实际 " + top);
+
+            // 1 米石阶（-15..-11 x 6..10，z<8 处只有一层高）：新跳跃数值下应该还能跳上去
+            rig.Teleport(1, F(-10), F(0), F(7));
+            rig.Set(1, -127, 0);
+            rig.Run(3);
+            rig.Set(1, -127, 0, PartyInput.Jump);
+            rig.Run(1);
+            rig.Set(1, -127, 0);
+            rig.Run(40);
+            rig.Set(1, 0, 0);
+            rig.Run(15);
+            Check(a.Grounded && a.Position.Y >= F(9, 10), "应该能跳上 1 米高的石阶，实际位置 " + a.Position);
+
+            rig.Teleport(1, F(-5), F(0), F(-3));
+            FixBody crate = rig.Sim.Physics.GetBody(1001);
+            Fix64 crateStart = crate.Position.X;
+            rig.Set(1, 127, 0);
+            rig.Run(60);
+            rig.Set(1, 0, 0);
+            Check(crate.Position.X > crateStart + F(1), "箱子应该能被推动，实际移动 " + (crate.Position.X - crateStart));
+
+            rig.Teleport(1, F(20), F(2), F(-8));
+            rig.Run(120);
+            Check(rig.Count(PartyEventKind.Respawn) == 1 && a.Position.Y > F(-1) && Fix64.Abs(a.Position.X) < F(4), "掉出场外应该回到出生点，实际 " + a.Position);
+
+            FixBody ball = rig.Sim.Physics.GetBody(1101);
+            ball.Position = new FixVec3(F(20), F(0), F(-9));
+            rig.Run(120);
+            Check(Fix64.Abs(ball.Position.X - F(3)) < F(1) && ball.Position.Y > F(-1), "道具掉出去也应该回到原位，实际 " + ball.Position);
+        }
+
+        static void CoinGame()
+        {
+            var rules = new PartyRules { CountdownTicks = 60, PlayTicks = 300, ResultTicks = 60, IdleCooldownTicks = 30, MaxCoins = 8, CoinSpawnInterval = 12 };
+            var rig = new Rig(rules);
+            FixBody a = rig.Join(1), b = rig.Join(2);
+            rig.Join(3);
+            rig.Run(30);
+            Check(rig.Sim.Phase == PartyGamePhase.Idle, "没人进场时应该是空闲");
+
+            rig.Teleport(1, F(8), F(0), F(-6));
+            rig.Run(20);
+            Check(rig.Sim.Phase == PartyGamePhase.Idle, "只有 1 个人进场不应该开始");
+            rig.Teleport(2, F(12), F(0), F(-6));
+            rig.Run(5);
+            Check(rig.Sim.Phase == PartyGamePhase.Countdown, "2 个人进场应该开始倒计时");
+            rig.Teleport(2, F(0), F(0), F(0));
+            rig.Run(5);
+            Check(rig.Sim.Phase == PartyGamePhase.Idle && rig.Count(PartyEventKind.GameCancel) == 1, "有人走出去，倒计时应该取消");
+            rig.Teleport(2, F(12), F(0), F(-6));
+            rig.Run(70);
+            Check(rig.Sim.Phase == PartyGamePhase.Playing, "倒计时结束应该开局");
+            Check(rig.Sim.GetPlayer(1).InGame && rig.Sim.GetPlayer(2).InGame && !rig.Sim.GetPlayer(3).InGame, "只有场内的人算参赛");
+
+            rig.Run(40);
+            Check(rig.Sim.Coins.Count >= 2, "开局后应该刷出金币，实际 " + rig.Sim.Coins.Count);
+            PartyCoin coin = rig.Sim.Coins[0];
+            rig.Teleport(1, coin.X, F(0), coin.Z);
+            rig.Run(2);
+            Check(rig.Sim.GetPlayer(1).Score == 1 && rig.Count(PartyEventKind.Coin) == 1, "碰到金币应该得 1 分");
+            coin = rig.Sim.Coins[0];
+            rig.Teleport(3, coin.X, F(0), coin.Z);
+            rig.Run(2);
+            Check(rig.Sim.GetPlayer(3).Score == 0, "没参赛的人碰金币不得分");
+            for (int i = 0; i < 2; i++)
+            {
+                coin = rig.Sim.Coins[0];
+                rig.Teleport(2, coin.X, F(0), coin.Z);
+                rig.Run(2);
+            }
+            rig.Teleport(3, F(0), F(0), F(0));
+            Check(rig.Sim.GetPlayer(2).Score == 2, "玩家 2 应该得 2 分");
+
+            rig.Run(300);
+            Check(rig.Sim.Phase == PartyGamePhase.Results && rig.Sim.RoundsCompleted == 1, "时间到应该结算");
+            Check(rig.Sim.Ranking.Count == 2 && rig.Sim.Ranking[0].PlayerId == 2 && rig.Sim.Ranking[0].Score == 2 && rig.Sim.Ranking[1].PlayerId == 1,
+                "排名应该是玩家 2 第一、玩家 1 第二");
+            Check(rig.Sim.Coins.Count == 0, "结算时金币应该清空");
+            rig.Teleport(1, F(0), F(0), F(2));
+            rig.Teleport(2, F(0), F(0), F(-2));
+            rig.Run(70);
+            Check(rig.Sim.Phase == PartyGamePhase.Idle && !rig.Sim.GetPlayer(1).InGame, "结算完应该回到空闲");
+            Check(rig.Sim.GetPlayer(2).TotalCoins == 2, "累计金币应该保留");
+        }
+
+        static void Determinism()
+        {
+            var codec = new PartyInputCodec();
+            var a = new LockstepWorld<PartyInput>(new PartySim(), codec);
+            var b = new LockstepWorld<PartyInput>(new PartySim(), codec);
+            LockstepWorld<PartyInput> c = null;
+            var simA = (PartySim)a.Simulation;
+            var bots = new Dictionary<int, PartyBot>();
+            var last = new Dictionary<int, PartyInput>();
+            var seen = new HashSet<PartyEventKind>();
+
+            for (int frame = 1; frame <= 3600; frame++)
+            {
+                var data = new FrameData { Frame = frame };
+                if (frame % 40 == 1 && bots.Count < 6)
+                {
+                    int id = bots.Count + 1;
+                    bots[id] = new PartyBot(id);
+                    data.Commands.Add(new FrameCommand { Kind = FrameCommandKind.Join, PlayerId = id });
+                }
+                foreach (KeyValuePair<int, PartyBot> pair in bots)
+                {
+                    if (!a.HasPlayer(pair.Key)) continue;
+                    PartyInput input = pair.Value.Think(simA, pair.Key);
+                    if (last.TryGetValue(pair.Key, out PartyInput previous) && previous.X == input.X && previous.Z == input.Z &&
+                        previous.Buttons == input.Buttons && previous.Emote == input.Emote) continue;
+                    last[pair.Key] = input;
+                    var writer = new ByteWriter(8);
+                    codec.Write(writer, in input);
+                    data.Commands.Add(new FrameCommand { Kind = FrameCommandKind.Input, PlayerId = pair.Key, Payload = writer.ToArray() });
+                }
+                var wire = new ByteWriter();
+                data.Write(wire);
+                a.Apply(data);
+                b.Apply(FrameData.Read(new ByteReader(wire.ToArray())));
+                c?.Apply(FrameData.Read(new ByteReader(wire.ToArray())));
+                foreach (PartyEvent e in simA.Events) seen.Add(e.Kind);
+
+                ulong expected = a.ComputeHash();
+                Check(expected == b.ComputeHash(), "第 " + frame + " 帧两个世界哈希不同");
+                if (c != null) Check(expected == c.ComputeHash(), "第 " + frame + " 帧从快照恢复的世界哈希不同");
+                if (frame == 1500)
+                {
+                    c = new LockstepWorld<PartyInput>(new PartySim(), codec);
+                    c.Load(new ByteReader(a.SaveToBytes()));
+                    Check(c.ComputeHash() == expected, "快照恢复后哈希不同");
+                }
+            }
+            Check(simA.RoundsCompleted >= 1, "2 分钟里机器人应该打完至少一局小游戏，实际 " + simA.RoundsCompleted + "，阶段 " + simA.Phase);
+            foreach (PartyEventKind kind in new[] { PartyEventKind.Jump, PartyEventKind.Dash, PartyEventKind.Hit, PartyEventKind.Grab, PartyEventKind.Throw, PartyEventKind.Coin, PartyEventKind.Emote, PartyEventKind.GameStart, PartyEventKind.GameEnd })
+                Check(seen.Contains(kind), "机器人应该触发过 " + kind + " 事件");
+        }
+
+        /// <summary>
+        /// 机器人节奏统计：6 个机器人跑 3 分钟，统计平均移动速度、冲刺和站着不动的时间占比、
+        /// 每人每分钟的冲撞、被撞、抓举、跳跃次数。打磨节奏时用它做前后对比。
+        /// </summary>
+        public static double LastBotSpeed, LastBotSprintShare, LastBotDashPerMinute, LastBotGrabPerMinute, LastBotJumpPerMinute;
+        public static int LastBotRounds;
+
+        static void BotPacing()
+        {
+            Console.WriteLine("    " + BotStats());
+            Check(LastBotSpeed > 1.2 && LastBotSpeed < 3.2, "机器人平均速度应该在 1.2~3.2 米/秒之间，实际 " + LastBotSpeed.ToString("0.00"));
+            Check(LastBotSprintShare < 0.3, "机器人冲刺时间占比应该低于 30%，实际 " + (LastBotSprintShare * 100).ToString("0") + "%");
+            Check(LastBotDashPerMinute > 0.2 && LastBotDashPerMinute < 3, "机器人每分钟冲撞应该在 0.2~3 次之间，实际 " + LastBotDashPerMinute.ToString("0.0"));
+            Check(LastBotGrabPerMinute < 1.5, "机器人每分钟抓举应该低于 1.5 次，实际 " + LastBotGrabPerMinute.ToString("0.0"));
+            Check(LastBotJumpPerMinute < 3, "机器人每分钟跳跃应该低于 3 次（不靠乱跳脱困），实际 " + LastBotJumpPerMinute.ToString("0.0"));
+            Check(LastBotRounds >= 2, "3 分钟里机器人应该打完至少 2 局，实际 " + LastBotRounds);
+        }
+
+        public static string BotStats(int botCount = 6, int frames = 5400)
+        {
+            var codec = new PartyInputCodec();
+            var world = new LockstepWorld<PartyInput>(new PartySim(), codec);
+            var sim = (PartySim)world.Simulation;
+            var bots = new Dictionary<int, PartyBot>();
+            var counts = new Dictionary<PartyEventKind, int>();
+            var facilities = new PartyFacilityStats();
+            int parkJumps = 0;
+            long moveTicks = 0, sprintTicks = 0, idleTicks = 0, samples = 0;
+            double distance = 0;
+            var last = new Dictionary<int, FixVec3>();
+            for (int frame = 1; frame <= frames; frame++)
+            {
+                var data = new FrameData { Frame = frame };
+                if (frame == 1)
+                    for (int id = 1; id <= botCount; id++)
+                    {
+                        bots[id] = new PartyBot(id);
+                        data.Commands.Add(new FrameCommand { Kind = FrameCommandKind.Join, PlayerId = id });
+                    }
+                foreach (KeyValuePair<int, PartyBot> pair in bots)
+                {
+                    if (!world.HasPlayer(pair.Key)) continue;
+                    PartyInput input = pair.Value.Think(sim, pair.Key);
+                    var writer = new ByteWriter(8);
+                    codec.Write(writer, in input);
+                    data.Commands.Add(new FrameCommand { Kind = FrameCommandKind.Input, PlayerId = pair.Key, Payload = writer.ToArray() });
+                    samples++;
+                    bool moving = input.X != 0 || input.Z != 0;
+                    if (moving) moveTicks++; else idleTicks++;
+                    if (moving && input.Has(PartyInput.Sprint)) sprintTicks++;
+                }
+                world.Apply(data);
+                facilities.Observe(sim);
+                foreach (PartyEvent e in sim.Events)
+                {
+                    counts[e.Kind] = counts.TryGetValue(e.Kind, out int n) ? n + 1 : 1;
+                    // 游乐园里上台阶只能跳，这些不算“乱跳”
+                    if (e.Kind == PartyEventKind.Jump && e.Position.X > F(15)) parkJumps++;
+                }
+                foreach (int id in bots.Keys)
+                {
+                    FixBody body = sim.Physics.GetBody(id);
+                    if (body == null) continue;
+                    if (last.TryGetValue(id, out FixVec3 previous))
+                    {
+                        double dx = (body.Position.X - previous.X).ToDouble(), dz = (body.Position.Z - previous.Z).ToDouble();
+                        double step = Math.Sqrt(dx * dx + dz * dz);
+                        if (step < 2) distance += step;
+                    }
+                    last[id] = body.Position;
+                }
+            }
+            double minutes = frames / 30.0 / 60.0 * botCount;
+            Func<PartyEventKind, string> per = kind => ((counts.TryGetValue(kind, out int n) ? n : 0) / minutes).ToString("0.0");
+            LastBotSpeed = distance / (frames / 30.0) / botCount;
+            LastBotSprintShare = (double)sprintTicks / samples;
+            LastBotDashPerMinute = (counts.TryGetValue(PartyEventKind.Dash, out int dashes) ? dashes : 0) / minutes;
+            LastBotGrabPerMinute = (counts.TryGetValue(PartyEventKind.Grab, out int grabs) ? grabs : 0) / minutes;
+            LastBotJumpPerMinute = ((counts.TryGetValue(PartyEventKind.Jump, out int jumps) ? jumps : 0) - parkJumps) / minutes;
+            LastBotRounds = sim.RoundsCompleted;
+            LastBotFacilities = facilities;
+            return "平均速度 " + (distance / (frames / 30.0) / botCount).ToString("0.00") + " 米/秒；冲刺占 " + (100.0 * sprintTicks / samples).ToString("0") +
+                   "%，站着不动占 " + (100.0 * idleTicks / samples).ToString("0") + "%；每人每分钟：冲撞 " + per(PartyEventKind.Dash) + " 次，撞到人 " + per(PartyEventKind.Hit) +
+                   " 次，抓举 " + per(PartyEventKind.Grab) + " 次，跳 " + per(PartyEventKind.Jump) + " 次（主城里 " + LastBotJumpPerMinute.ToString("0.0") + " 次），表情 " + per(PartyEventKind.Emote) + " 次；打完 " + sim.RoundsCompleted + " 局\n    设施使用（" + botCount + " 个机器人 " + (frames / 30) + " 秒）：" + facilities;
+        }
+
+        public static PartyFacilityStats LastBotFacilities;
+
+        // ---- 联网跑一段：假网络和真实 KCP 共用 ---------------------------
+
+        public sealed class SessionSetup
+        {
+            public Func<IServerTransport> CreateServerTransport;
+            public Func<IClientTransport> CreateClientTransport;
+            /// <summary>推进时间并返回这一步过了多少秒（假网络返回固定步长，真实网络返回真实流逝时间）。</summary>
+            public Func<double> Advance;
+            public double Seconds = 150;
+            public int Clients = 4;
+            public int LateJoinClients = 1;
+            public int BusinessPort = 7810, ScenePort = 7811;
+            /// <summary>客户端实际连接的端口（中间夹了弱网模拟器时和服务端端口不同）。</summary>
+            public int ClientBusinessPort, ClientScenePort;
+            public string Host = "127.0.0.1";
+            public Action<string> Log = _ => { };
+            public Action<PartyServer> OnServerCreated;
+        }
+
+        sealed class Peer
+        {
+            public PartyClient Client;
+            public PartyBot Bot;
+            public readonly Dictionary<int, ulong> Hashes = new Dictionary<int, ulong>();
+            public int Chats;
+        }
+
+        public static string RunSession(SessionSetup setup)
+        {
+            var options = new PartyServerOptions { BusinessPort = setup.BusinessPort, ScenePort = setup.ScenePort, AdvertisedScenePort = setup.ScenePort };
+            var server = new PartyServer(setup.CreateServerTransport(), setup.CreateServerTransport(), options);
+            var serverHashes = new Dictionary<int, ulong>();
+            var facilities = new PartyFacilityStats();
+            server.Sync.OnLineFrame = (line, frame, world) =>
+            {
+                serverHashes[frame] = world.ComputeHash();
+                facilities.Observe((PartySim)world.Simulation);
+            };
+            server.Start();
+            setup.OnServerCreated?.Invoke(server);
+
+            var peers = new List<Peer>();
+            Action<int> add = index =>
+            {
+                var client = new PartyClient(setup.CreateClientTransport(), setup.CreateClientTransport(), "小蛋" + index);
+                if (setup.ClientScenePort > 0)
+                {
+                    client.SceneHostOverride = setup.Host;
+                    client.ScenePortOverride = setup.ClientScenePort;
+                }
+                // 2、3 号是爱玩游乐设施的（会过桥去玩），1、4 号爱抢金币（保证小游戏能开），其余按种子
+                var peer = new Peer { Client = client, Bot = index == 2 || index == 3 ? new PartyBot(index, PartyBotMood.RideFan) : new PartyBot(index) };
+                client.Sync.OnFrameApplied = frame => peer.Hashes[frame] = client.Sync.World.ComputeHash();
+                client.OnChat = (from, text) => peer.Chats++;
+                client.Start(setup.Host, setup.ClientBusinessPort > 0 ? setup.ClientBusinessPort : setup.BusinessPort);
+                peers.Add(peer);
+            };
+            for (int i = 1; i <= setup.Clients; i++) add(i);
+
+            try
+            {
+                double elapsed = 0;
+                int lateJoined = 0;
+                bool chatSent = false;
+                while (elapsed < setup.Seconds)
+                {
+                    double dt = setup.Advance();
+                    elapsed += dt;
+                    server.Update(dt);
+                    foreach (Peer peer in peers)
+                    {
+                        if (peer.Client.Sync.State == SyncClientState.Running)
+                            peer.Client.Sync.SetLocalInput(peer.Bot.Think(peer.Client.Sim, peer.Client.PlayerId));
+                        peer.Client.Update(dt);
+                    }
+                    if (lateJoined < setup.LateJoinClients && elapsed > setup.Seconds * 0.3 + lateJoined * 20)
+                    {
+                        lateJoined++;
+                        add(setup.Clients + lateJoined);
+                    }
+                    if (!chatSent && elapsed > setup.Seconds * 0.2)
+                    {
+                        chatSent = true;
+                        peers[0].Client.SendChat("一起来抢金币");
+                    }
+                }
+
+                LockstepWorld<PartyInput> world = server.Sync.GetLineWorld(1);
+                var serverSim = (PartySim)world.Simulation;
+                int total = peers.Count;
+                setup.Log("服务端第 " + world.Frame + " 帧，场景内 " + world.PlayerCount + " 人，打完 " + serverSim.RoundsCompleted + " 局小游戏，不一致 " + server.Sync.DesyncCount + " 次");
+                int minCompared = int.MaxValue;
+                foreach (Peer peer in peers)
+                {
+                    int compared = 0;
+                    foreach (KeyValuePair<int, ulong> pair in peer.Hashes)
+                    {
+                        if (!serverHashes.TryGetValue(pair.Key, out ulong expected)) continue;
+                        compared++;
+                        Check(expected == pair.Value, peer.Client.PlayerName + " 在第 " + pair.Key + " 帧与服务端不一致");
+                    }
+                    minCompared = Math.Min(minCompared, compared);
+                    SyncClientStats stats = peer.Client.Sync.Stats;
+                    PartyPlayer me = peer.Client.Sim.GetPlayer(peer.Client.PlayerId);
+                    setup.Log(peer.Client.PlayerName + "（玩家号 " + peer.Client.PlayerId + "）：核对 " + compared + " 帧全部一致，往返延迟 " + stats.RttMs + " ms，卡顿 " +
+                              stats.StallCount + " 次共 " + stats.StallSeconds.ToString("0.0") + " 秒，快照 " + stats.SnapshotsLoaded + " 次，重连 " + stats.Reconnects +
+                              " 次，累计金币 " + (me != null ? me.TotalCoins : -1));
+                    Check(peer.Client.Sync.State == SyncClientState.Running, peer.Client.PlayerName + " 没有进入运行状态");
+                    Check(world.Frame - peer.Client.Sync.World.Frame < 60, peer.Client.PlayerName + " 落后服务端太多");
+                    Check(peer.Client.Sync.World.PlayerCount == total, peer.Client.PlayerName + " 应该看到 " + total + " 个玩家，实际 " + peer.Client.Sync.World.PlayerCount);
+                    Check(peer.Client.Names.Count == total && peer.Client.NameOf(1) == "小蛋1", peer.Client.PlayerName + " 的名单不对：" + peer.Client.Names.Count);
+                    Check(compared > 300, peer.Client.PlayerName + " 核对的帧数太少：" + compared);
+                }
+                for (int i = 0; i < setup.Clients; i++) Check(peers[i].Chats == 1, "开局就在的客户端应该各收到 1 条聊天，实际 " + peers[i].Chats);
+                Check(server.Sync.DesyncCount == 0, "不应该出现不一致");
+                Check(serverSim.RoundsCompleted >= 1, "应该至少打完一局小游戏，实际 " + serverSim.RoundsCompleted);
+                setup.Log("设施使用：" + facilities);
+                int rides = 0;
+                foreach (int kind in new[]
+                         {
+                             PartyFacilityStats.Slide, PartyFacilityStats.WaterSlide, PartyFacilityStats.Swing, PartyFacilityStats.Coaster, PartyFacilityStats.Seat,
+                             PartyFacilityStats.Trampoline, PartyFacilityStats.Swim, PartyFacilityStats.RockTop
+                         })
+                    if (facilities.Counts[kind] > 0) rides++;
+                Check(rides >= 3, "期间应该有人用过至少 3 种游乐设施，实际 " + rides + " 种：" + facilities);
+                return total + " 个客户端（" + setup.LateJoinClients + " 个中途加入）跑了 " + world.Frame + " 帧，打完 " + serverSim.RoundsCompleted + " 局，用过 " + rides + " 种设施，每端至少核对 " + minCompared + " 帧，全部一致";
+            }
+            finally
+            {
+                foreach (Peer peer in peers) peer.Client.Stop();
+                server.Stop();
+            }
+        }
+
+        /// <summary>数值配置哈希校验：配置一致的能登录，改过一个字段的被拒绝且不会进入场景。</summary>
+        static void ConfigHashReject()
+        {
+            var network = new MemoryNetwork { DefaultLatencyMs = 5 };
+            var server = new PartyServer(network.CreateServer(), network.CreateServer(),
+                new PartyServerOptions { BusinessPort = 7870, ScenePort = 7871, AdvertisedScenePort = 7871, Config = PartyConfig.Default });
+            server.Start();
+
+            var good = new PartyClient(network.CreateClient(), network.CreateClient(), "正常");
+            good.Start("memory", 7870);
+
+            var tampered = PartyConfig.Default;
+            tampered.WalkSpeedMmps += 100;
+            var bad = new PartyClient(network.CreateClient(), network.CreateClient(), "篡改", null, null, null, tampered);
+            string rejected = null;
+            bad.OnLoginRejected = msg => rejected = msg;
+            bad.Start("memory", 7870);
+
+            for (int i = 0; i < 300; i++)
+            {
+                network.Advance(10);
+                server.Update(0.01);
+                good.Update(0.01);
+                bad.Update(0.01);
+            }
+            good.Stop();
+            bad.Stop();
+            server.Stop();
+
+            Check(good.PlayerId > 0, "配置一致的客户端应该能登录，实际 " + good.PlayerId);
+            Check(rejected != null, "配置不一致的客户端应该收到登录拒绝提示");
+            Check(bad.PlayerId < 0 && bad.Sync.State != SyncClientState.Running, "被拒绝的客户端不应该进入场景");
+        }
+
+        static string OverMemory()
+        {
+            var network = new MemoryNetwork { DefaultLatencyMs = 40, UnreliableLossRate = 0.1 };
+            return RunSession(new SessionSetup
+            {
+                CreateServerTransport = () => network.CreateServer(),
+                CreateClientTransport = () => network.CreateClient(),
+                Advance = () => { network.Advance(10); return 0.01; },
+                Seconds = 150,
+                Host = "memory"
+            });
+        }
+
+        // ==== 游乐园 ======================================================
+
+        static List<KeyValuePair<string, Action>> ParkCases()
+        {
+            return new List<KeyValuePair<string, Action>>
+            {
+                new KeyValuePair<string, Action>("游乐园·过桥进门：从主城桥头不用跳走到大门里，栏杆挡得住", ParkBridge),
+                new KeyValuePair<string, Action>("游乐园·滑梯：跳上台阶到平台自动开滑，滑到底的位置和用时；水滑梯滑进深水", ParkSlides),
+                new KeyValuePair<string, Action>("游乐园·秋千：上座和占座、加力、摆角上限、被推、向前和向后跳出的方向", ParkSwing),
+                new KeyValuePair<string, Action>("游乐园·过山车：站台上车到满员、运行中上下不了车、全车人位置跟车、一圈回站下车", ParkCoaster),
+                new KeyValuePair<string, Action>("游乐园·蹦床：按着跳越弹越高到上限，不按逐渐停下", ParkTrampoline),
+                new KeyValuePair<string, Action>("游乐园·水：浅水减速、深水游泳漂浮、跳出水面上岸、喷泉托起、从玻璃栈道掉下落水且不重生", ParkWater),
+                new KeyValuePair<string, Action>("游乐园·山洞里不能跳，洞外可以；能穿过山洞", ParkCave),
+                new KeyValuePair<string, Action>("游乐园·椅子：坐下、占座、太快站不起来、站起、离开游戏后空出来", ParkSeats),
+                new KeyValuePair<string, Action>("游乐园·饮料和商品：柜台和货架拿东西、数量上限、到期消失、收银台只收商品、扔掉", ParkItems),
+                new KeyValuePair<string, Action>("游乐园·掉海重生到最近的岛；掉进水池不重生", ParkRespawn),
+                new KeyValuePair<string, Action>("游乐园·乘坐中不被推挤：别人走过、冲撞、抓举都不影响；物理层 NoCollide 标记", ParkNoCollide),
+                new KeyValuePair<string, Action>("游乐园·所有设施在用时存快照，恢复后继续跑 1200 帧逐帧指纹一致", ParkSnapshot),
+                new KeyValuePair<string, Action>("游乐园·WeatherLock 进快照和指纹，服务端选项经快照同步到客户端", ParkWeatherLock),
+                new KeyValuePair<string, Action>("游乐园·配置哈希：每个设施参数变化都会改哈希，参数真的生效", ParkConfigHash),
+                new KeyValuePair<string, Action>("游乐园·机器人 3 分钟内用过至少 5 种设施（打印每种次数）", ParkBotsUseFacilities),
+                new KeyValuePair<string, Action>("游乐园·确定性回放脚本覆盖游乐园：两次跑指纹相同，7~10 号玩了过山车、滑梯、蹦床、秋千、椅子、饮料、游泳", ParkReplay),
+                new KeyValuePair<string, Action>("游乐园·服务端每帧耗时（6 人、12 人，170 个盒子）", ParkStepCost)
+            };
+        }
+
+        /// <summary>厘米 → 定点米。</summary>
+        static Fix64 C(int cm) => Fix64.FromRatio(cm, 100);
+
+        static void Press(Rig rig, int id, byte button)
+        {
+            rig.Set(id, 0, 0, button);
+            rig.Run(1);
+            rig.Set(id, 0, 0);
+            rig.Run(1);
+        }
+
+        /// <summary>朝目标点直线走；allowJump 时被挡住就起跳（物理没有迈台阶）。到了或 stop 成立返回 true。</summary>
+        static bool WalkTo(Rig rig, int id, int xCm, int zCm, bool allowJump, int maxTicks = 900, Func<bool> stop = null)
+        {
+            FixBody body = rig.Sim.Physics.GetBody(id);
+            Fix64 tx = C(xCm), tz = C(zCm), near = F(15, 100), stallSqr = F(4, 10000);
+            bool stalled = false, jumpDown = false;
+            for (int i = 0; i < maxTicks; i++)
+            {
+                if (stop != null && stop()) { rig.Set(id, 0, 0); return true; }
+                Fix64 dx = tx - body.Position.X, dz = tz - body.Position.Z;
+                Fix64 sqr = dx * dx + dz * dz;
+                if (sqr < near * near) { rig.Set(id, 0, 0); return true; }
+                Fix64 d = Fix64.Sqrt(sqr);
+                int ix = (int)((dx * 127 / d).Raw / Fix64.OneRaw), iz = (int)((dz * 127 / d).Raw / Fix64.OneRaw);
+                byte buttons = 0;
+                if (allowJump && stalled && body.Grounded && !jumpDown) { buttons = PartyInput.Jump; jumpDown = true; }
+                else jumpDown = false;
+                rig.Set(id, ix, iz, buttons);
+                Fix64 px = body.Position.X, pz = body.Position.Z;
+                rig.Run(1);
+                Fix64 mx = body.Position.X - px, mz = body.Position.Z - pz;
+                stalled = mx * mx + mz * mz < stallSqr;
+            }
+            rig.Set(id, 0, 0);
+            return stop != null && stop();
+        }
+
+        static string Sec(int frames) => (frames / 30.0).ToString("0.00") + " 秒";
+
+        static void ParkBridge()
+        {
+            var rig = new Rig();
+            FixBody a = rig.Join(1);
+            rig.Run(20);
+            rig.Teleport(1, C(1500), C(0), C(800));
+            rig.Run(5);
+            int start = rig.World.Frame;
+            Check(WalkTo(rig, 1, 3300, 800, false) && WalkTo(rig, 1, 3800, 800, false), "应该能从桥头走进大门，实际停在 " + a.Position);
+            int frames = rig.World.Frame - start;
+            Check(a.Grounded && a.Position.Y.Raw == 0, "桥面和岛面应该和主城地面一样高，实际 " + a.Position);
+            Check(rig.Count(PartyEventKind.Jump) == 0 && rig.Count(PartyEventKind.Respawn) == 0, "过桥不需要跳，也不该掉下去");
+            Check(PartyParkLevel.RespawnInPark(a.Position), "进了大门应该算在游乐园岛上");
+            Console.WriteLine("    过桥 23 米用了 " + frames + " 帧（" + Sec(frames) + "）");
+
+            rig.Teleport(1, C(2500), C(0), C(800));
+            WalkTo(rig, 1, 2500, 1400, false, 150);
+            Check(a.Position.Z < F(10) && a.Position.Y.Raw == 0, "桥栏杆应该挡住人，实际 " + a.Position);
+        }
+
+        static void ParkSlides()
+        {
+            var rig = new Rig();
+            FixBody a = rig.Join(1);
+            PartyPlayer p = rig.Sim.GetPlayer(1);
+            rig.Run(20);
+            rig.Teleport(1, C(3800), C(0), C(-100));
+            rig.Run(5);
+            int start = rig.World.Frame;
+            Check(WalkTo(rig, 1, 3800, -560, true, 900, () => p.Ride.Kind == RideKind.Slide), "应该能跳着上台阶到滑梯平台并自动开滑，实际 " + a.Position);
+            int climb = rig.World.Frame - start;
+            Check(p.State == PartyPlayerState.Riding && a.NoCollide && a.Position.Y > F(29, 10), "开滑时应该在 3 米平台上，实际 " + a.Position);
+            int ticks = 0;
+            Fix64 top = Fix64.Zero;
+            while (p.Ride.Riding && ticks < 400)
+            {
+                rig.Set(1, 127, 0, PartyInput.Jump);
+                rig.Run(1);
+                ticks++;
+                if (!p.Ride.Riding) break;
+                top = Fix64.Max(top, p.Slide.Speed);
+                Check(a.Position == p.Slide.Position(rig.Sim.Park.Slide), "滑的时候身体应该正好在滑道上");
+            }
+            rig.Set(1, 0, 0);
+            Check(!p.Ride.Riding && ticks >= 40 && ticks <= 150, "滑梯应该 1.3~5 秒滑完，实际 " + ticks + " 帧");
+            Check(Fix64.Abs(a.Position.X - F(38)) < F(1, 10) && a.Position.Z < F(-99, 10) && a.Position.Z > F(-21, 2) && a.Position.Y < F(3, 10),
+                "滑到底应该在 (38, 0, -10) 附近，实际 " + a.Position);
+            Check(top <= F(9) && top > F(3), "途中最快应该在 3~9 米/秒之间，实际 " + top);
+            Check(a.Velocity.Z < -Fix64.One, "放下时应该带着向南的速度，实际 " + a.Velocity);
+            rig.Run(40);
+            Check(a.Grounded && a.Position.Y.Raw == 0 && p.State == PartyPlayerState.Normal && !a.NoCollide && a.Position.Z < F(-10),
+                "滑完应该站在滑梯南边的地面上，实际 " + a.Position);
+            Check(rig.Count(PartyEventKind.RideEnter) == 1 && rig.Count(PartyEventKind.RideExit) == 1, "应该各有一次上、下滑梯的事件");
+            Console.WriteLine("    滑梯：爬台阶 " + climb + " 帧，滑 " + ticks + " 帧（" + Sec(ticks) + "），最快 " + top + " 米/秒，停在 " + a.Position);
+
+            // 水滑梯：从塔顶走进入口，滑完飞进深水区
+            rig.Teleport(1, C(5825), C(360), C(-500));
+            rig.Run(5);
+            Check(a.Grounded && a.Position.Y == F(7, 2), "应该站在水滑梯塔顶（3.5 米），实际 " + a.Position);
+            Check(WalkTo(rig, 1, 5825, -660, false, 200, () => p.Ride.Kind == RideKind.WaterSlide), "走进水滑梯入口应该自动开滑");
+            ticks = 0;
+            while (p.Ride.Riding && ticks < 400) { rig.Run(1); ticks++; }
+            Check(!p.Ride.Riding && ticks >= 40 && ticks <= 200, "水滑梯应该几秒内滑完，实际 " + ticks + " 帧");
+            Fix64 exitSpeed = Fix64.Sqrt(a.Velocity.X * a.Velocity.X + a.Velocity.Z * a.Velocity.Z);
+            Check(exitSpeed > F(4), "水滑梯终点不减速，实际离开速度 " + exitSpeed);
+            int wait = 0;
+            while (p.Water.State != WaterState.Swimming && wait < 150) { rig.Run(1); wait++; }
+            Check(p.Water.State == WaterState.Swimming && p.State == PartyPlayerState.Swimming, "水滑梯滑完应该落进深水区游泳，实际 " + a.Position);
+            Check(rig.Count(PartyEventKind.Respawn) == 0 && rig.Count(PartyEventKind.WaterEnter) >= 1, "落水不应该重生，应该有入水事件");
+            Console.WriteLine("    水滑梯：滑 " + ticks + " 帧（" + Sec(ticks) + "），离开速度 " + exitSpeed + " 米/秒，" + wait + " 帧后入水");
+        }
+
+        static void ParkSwing()
+        {
+            var rig = new Rig();
+            FixBody a = rig.Join(1), b = rig.Join(2);
+            PartyPlayer p = rig.Sim.GetPlayer(1), q = rig.Sim.GetPlayer(2);
+            PartySim sim = rig.Sim;
+            Fix64 limit = sim.Park.Swings[0].MaxAngle;
+            rig.Run(20);
+            rig.Teleport(1, C(5000), C(0), C(-700));
+            rig.Run(2);
+            Press(rig, 1, PartyInput.Grab);
+            Check(p.Ride.Is(RideKind.Swing, 0) && p.State == PartyPlayerState.Riding, "站在秋千上座区按互动应该坐上去");
+            Check(a.Position == sim.SwingSeatPosition(0) && a.Position.Y > F(1, 2), "坐上去后身体应该在座位上，实际 " + a.Position);
+
+            rig.Teleport(2, C(5000), C(0), C(-700));
+            rig.Run(2);
+            Press(rig, 2, PartyInput.Grab);
+            Check(!q.Ride.Riding && b.Carrying == 0, "座位有人时别人坐不上去，也抓不走坐着的人");
+
+            // 加力：按着方向键荡起来，摆角不超过上限
+            rig.Set(1, 0, 127);
+            Fix64 max = Fix64.Zero;
+            for (int i = 0; i < 900; i++)
+            {
+                rig.Run(1);
+                max = Fix64.Max(max, Fix64.Abs(sim.Swings[0].Angle));
+                Check(Fix64.Abs(sim.Swings[0].Angle) <= limit, "摆角不应该超过上限");
+                Check(a.Position == sim.SwingSeatPosition(0), "荡的时候身体应该跟着座位");
+            }
+            Check(max > RideMath.DegToRad(45), "一直加力应该能荡到 45° 以上，实际 " + (max.ToDouble() * 180 / Math.PI).ToString("0.0") + "°");
+
+            // 又加力又被推：仍然不超过上限（60°）
+            rig.Teleport(2, C(5000), C(0), C(-850));
+            rig.Run(2);
+            int pushesBefore = rig.Count(PartyEventKind.SwingPush);
+            Fix64 pushedMax = Fix64.Zero;
+            for (int i = 0; i < 900; i++)
+            {
+                rig.Set(2, 0, 0, i % 4 == 0 ? PartyInput.Grab : (byte)0);
+                rig.Run(1);
+                pushedMax = Fix64.Max(pushedMax, Fix64.Abs(sim.Swings[0].Angle));
+                Check(Fix64.Abs(sim.Swings[0].Angle) <= limit, "被推时摆角也不应该超过上限");
+            }
+            rig.Set(2, 0, 0);
+            int pushes = rig.Count(PartyEventKind.SwingPush) - pushesBefore;
+            Check(pushes >= 5 && b.Carrying == 0, "站在后面按互动应该能推到秋千，实际推到 " + pushes + " 次");
+            Check(pushedMax >= max, "有人推应该荡得不比自己加力低");
+
+            // 没人加力时被推一下：角速度立刻变大
+            rig.Set(1, 0, 0);
+            rig.Run(900);
+            Check(Fix64.Abs(sim.Swings[0].Angle) < RideMath.DegToRad(8), "不加力应该慢慢停下来，实际 " + sim.Swings[0].Angle);
+            int pushed = rig.Count(PartyEventKind.SwingPush);
+            for (int i = 0; i < 60 && rig.Count(PartyEventKind.SwingPush) == pushed; i++) Press(rig, 2, PartyInput.Grab);
+            Check(rig.Count(PartyEventKind.SwingPush) == pushed + 1, "停着的秋千应该能被推动");
+            Fix64 peakAfterPush = Fix64.Zero;
+            for (int i = 0; i < 60; i++) { rig.Run(1); peakAfterPush = Fix64.Max(peakAfterPush, sim.Swings[0].Angle); }
+            Check(peakAfterPush > RideMath.DegToRad(5), "被推一下应该向前荡出去，实际最大 " + peakAfterPush);
+
+            // 向前荡的时候跳出：沿切线向前（+Z）飞出去
+            rig.Teleport(2, C(4000), C(0), C(0));
+            rig.Set(1, 0, 127);
+            rig.Run(300);
+            int guard = 0;
+            while (!(sim.Swings[0].AngVel > Fix64.One && Fix64.Abs(sim.Swings[0].Angle) < F(1, 5)) && guard++ < 300) rig.Run(1);
+            rig.Set(1, 0, 0, PartyInput.Jump);
+            rig.Run(1);
+            rig.Set(1, 0, 0);
+            Check(!p.Ride.Riding && !a.NoCollide && a.Velocity.Z > Fix64.One && p.FacingZ > Fix64.Zero, "向前荡时跳出应该向前（+Z）飞，实际速度 " + a.Velocity);
+            rig.Run(60);
+            Check(a.Grounded && a.Position.Z > F(-13, 2), "向前跳出应该落在秋千前面，实际 " + a.Position);
+            Fix64 forwardLanding = a.Position.Z;
+
+            // 向后荡的时候跳出：向后（-Z）
+            rig.Teleport(1, C(5000), C(0), C(-700));
+            rig.Run(2);
+            int waited = 0;
+            while (!p.Ride.Riding && waited++ < 200) Press(rig, 1, PartyInput.Grab);
+            Check(p.Ride.Is(RideKind.Swing, 0), "跳出后应该能再坐回去");
+            rig.Set(1, 0, 127);
+            rig.Run(300);
+            guard = 0;
+            while (!(sim.Swings[0].AngVel < -Fix64.One && Fix64.Abs(sim.Swings[0].Angle) < F(1, 5)) && guard++ < 300) rig.Run(1);
+            rig.Set(1, 0, 0, PartyInput.Jump);
+            rig.Run(1);
+            rig.Set(1, 0, 0);
+            Check(!p.Ride.Riding && a.Velocity.Z < -Fix64.One && p.FacingZ < Fix64.Zero, "向后荡时跳出应该向后（-Z）飞，实际速度 " + a.Velocity);
+            rig.Run(60);
+            Check(a.Grounded && a.Position.Z < F(-15, 2), "向后跳出应该落在秋千后面，实际 " + a.Position);
+            Console.WriteLine("    秋千：加力最大 " + (max.ToDouble() * 180 / Math.PI).ToString("0.0") + "°，加力+被推最大 " + (pushedMax.ToDouble() * 180 / Math.PI).ToString("0.0") +
+                              "°（上限 " + sim.Config.SwingMaxAngleDeg + "°）；向前跳出落在 z=" + forwardLanding + "，向后跳出落在 z=" + a.Position.Z);
+        }
+
+        static void ParkCoaster()
+        {
+            var rig = new Rig();
+            PartySim sim = rig.Sim;
+            int seatCount = sim.Park.Coaster.SeatCount;
+            Check(seatCount == 8, "过山车应该是 4 节 × 2 座");
+            for (int id = 1; id <= seatCount + 1; id++) rig.Join(id);
+            Check(sim.Coaster.Phase == CoasterPhase.Station, "开局过山车应该停在站台");
+            for (int id = 1; id <= seatCount + 1; id++)
+            {
+                rig.Teleport(id, C(5100), C(0), C(340));
+                rig.Run(2);
+                Press(rig, id, PartyInput.Grab);
+                PartyPlayer who = sim.GetPlayer(id);
+                if (id <= seatCount) Check(who.Ride.Is(RideKind.Coaster, 0) && who.Ride.Seat == id - 1, "第 " + id + " 个人应该坐到 " + (id - 1) + " 号座位，实际 " + who.Ride.Kind + "/" + who.Ride.Seat);
+                else Check(!who.Ride.Riding, "坐满 8 个人后第 9 个人上不去");
+            }
+            Check(sim.Coaster.Phase == CoasterPhase.Station, "上车应该在停站时间内完成");
+            int dwell = 0;
+            while (sim.Coaster.Phase == CoasterPhase.Station && dwell++ < 400) rig.Run(1);
+            Check(sim.Coaster.Phase == CoasterPhase.Running && rig.Count(PartyEventKind.CoasterDepart) == 1, "停够 6 秒应该出站");
+
+            // 第 9 个人再按：运行中上不了车
+            Press(rig, seatCount + 1, PartyInput.Grab);
+            Check(!sim.GetPlayer(seatCount + 1).Ride.Riding, "运行中不能上车");
+
+            int lap = 2;
+            Fix64 fastest = Fix64.Zero, highest = Fix64.Zero;
+            while (sim.Coaster.Phase == CoasterPhase.Running && lap < 3000)
+            {
+                rig.Set(1, 0, 0, lap % 6 < 3 ? PartyInput.Jump : (byte)0);
+                rig.Run(1);
+                lap++;
+                if (sim.Coaster.Phase != CoasterPhase.Running) break;
+                fastest = Fix64.Max(fastest, sim.Coaster.Speed);
+                for (int id = 1; id <= seatCount; id++)
+                {
+                    PartyPlayer who = sim.GetPlayer(id);
+                    Check(who.Ride.Is(RideKind.Coaster, 0), "运行中按跳也下不了车（玩家 " + id + "，第 " + lap + " 帧）");
+                    FixBody body = sim.Physics.GetBody(id);
+                    Check(body.Position == sim.CoasterSeat(who.Ride.Seat).Position, "运行中每个人都应该在自己的座位上（玩家 " + id + "）");
+                    highest = Fix64.Max(highest, body.Position.Y);
+                }
+                Fix64 gap = (sim.Physics.GetBody(1).Position - sim.Physics.GetBody(2).Position).Magnitude;
+                Check(gap > F(1, 2) && gap < F(7, 10), "同一节车厢的两个人应该并排，相距 0.6 米，实际 " + gap);
+            }
+            rig.Set(1, 0, 0);
+            int lapTicks = sim.Park.Coaster.LapTicks;
+            Check(lap + dwell >= lapTicks && lap <= lapTicks + 2, "一圈帧数应该等于校准值 " + lapTicks + "，实际 " + lap);
+            Check(lapTicks >= 750 && lapTicks <= 900, "一圈应该在 25~30 秒之间，实际 " + lapTicks + " 帧");
+            Check(sim.Coaster.Phase == CoasterPhase.Station && sim.Coaster.Laps == 1 && rig.Count(PartyEventKind.CoasterArrive) == 1, "跑完一圈应该回站");
+            Check(sim.Coaster.HeadS == sim.Park.Coaster.StationS, "回站后车头应该正好停在站台位置");
+            Check(highest > F(6), "轨道最高处应该有 7 米左右，乘客最高到 " + highest);
+
+            rig.Run(3);
+            if (sim.GetPlayer(1).Ride.Riding) Press(rig, 1, PartyInput.Jump);
+            Check(!sim.GetPlayer(1).Ride.Riding, "回站后按跳应该能下车");
+            rig.Run(20);
+            FixBody first = sim.Physics.GetBody(1);
+            Check(first.Grounded && first.Position.Y == F(3, 10) && first.Position.Z > F(37, 10) && first.Position.Z < F(49, 10), "下车应该站在站台上，实际 " + first.Position);
+            Check(sim.GetPlayer(2).Ride.Riding, "没按跳的人还在车上");
+            Press(rig, seatCount + 1, PartyInput.Grab);
+            Check(sim.GetPlayer(seatCount + 1).Ride.Is(RideKind.Coaster, 0) && sim.GetPlayer(seatCount + 1).Ride.Seat == 0, "有人下车后，等着的人可以坐空出来的 0 号座位");
+            Console.WriteLine("    过山车：停站 " + sim.Config.CoasterDwellFrames + " 帧，一圈 " + lapTicks + " 帧（" + Sec(lapTicks) + "），最快 " + fastest + " 米/秒，速度倍率 " +
+                              sim.Park.Coaster.SpeedScale + "，轨道长 " + sim.Park.Coaster.Track.Length + " 米");
+        }
+
+        static void ParkTrampoline()
+        {
+            var rig = new Rig();
+            FixBody a = rig.Join(1);
+            rig.Run(20);
+            rig.Teleport(1, C(4300), C(100), C(-800));
+            rig.Set(1, 0, 0, PartyInput.Jump);
+            var peaks = new List<Fix64>();
+            Fix64 peak = Fix64.Zero, highest = Fix64.Zero;
+            int bounces = 0;
+            for (int i = 0; i < 900; i++)
+            {
+                rig.Run(1);
+                highest = Fix64.Max(highest, a.Position.Y);
+                if (rig.Count(PartyEventKind.Bounce) != bounces)
+                {
+                    if (bounces > 0) peaks.Add(peak);
+                    bounces = rig.Count(PartyEventKind.Bounce);
+                    peak = Fix64.Zero;
+                }
+                peak = Fix64.Max(peak, a.Position.Y);
+            }
+            Check(peaks.Count >= 6, "按着跳应该一直弹，实际弹了 " + peaks.Count + " 次");
+            Check(peaks[1] > peaks[0] && peaks[2] > peaks[1], "按着跳应该越弹越高：" + peaks[0] + " → " + peaks[1] + " → " + peaks[2]);
+            Check(highest <= F(6) && highest > F(53, 10), "最高应该接近但不超过 6 米，实际 " + highest);
+            Check(peaks[peaks.Count - 1] == peaks[peaks.Count - 2], "到上限后每次一样高");
+            string up = peaks[0] + " → " + peaks[1] + " → " + peaks[2] + " → " + peaks[3] + " 米，上限 " + highest + " 米";
+
+            rig.Set(1, 0, 0);
+            peaks.Clear();
+            int lastBounceAt = 0;
+            for (int i = 0; i < 900; i++)
+            {
+                rig.Run(1);
+                if (rig.Count(PartyEventKind.Bounce) != bounces)
+                {
+                    peaks.Add(peak);
+                    bounces = rig.Count(PartyEventKind.Bounce);
+                    peak = Fix64.Zero;
+                    lastBounceAt = i;
+                }
+                peak = Fix64.Max(peak, a.Position.Y);
+            }
+            Check(peaks.Count >= 3 && lastBounceAt < 600 && a.Grounded && a.Position.Y.Raw == 0, "不按跳应该弹几下就停，实际弹了 " + peaks.Count + " 次，最后一次在第 " + lastBounceAt + " 帧");
+            for (int i = 2; i < peaks.Count; i++) Check(peaks[i] < peaks[i - 1], "不按跳应该越弹越低");
+            Console.WriteLine("    蹦床：按着跳 " + up + "；松开后又弹 " + peaks.Count + " 次停下");
+        }
+
+        static void ParkWater()
+        {
+            var rig = new Rig();
+            FixBody a = rig.Join(1);
+            PartyPlayer p = rig.Sim.GetPlayer(1);
+            rig.Run(20);
+
+            // 浅水：站在池底（-0.6），速度 ×0.7，照常能跳
+            rig.Teleport(1, C(5850), C(50), C(-1000));
+            rig.Run(40);
+            Check(a.Grounded && a.Position.Y == F(-3, 5) && p.Water.State == WaterState.Shallow && p.State == PartyPlayerState.Normal, "应该站在浅水池底，实际 " + a.Position + " " + p.Water.State);
+            Check(rig.Count(PartyEventKind.WaterEnter) == 1, "应该有一次入水事件");
+            Fix64 x0 = a.Position.X;
+            rig.Set(1, 127, 0);
+            rig.Run(30);
+            rig.Set(1, 0, 0);
+            Fix64 shallowSpeed = a.Position.X - x0;
+            Check(shallowSpeed > F(17, 10) && shallowSpeed < F(19, 10), "浅水里走 1 秒应该约 1.82 米（2.6 × 0.7），实际 " + shallowSpeed);
+            int jumps = rig.Count(PartyEventKind.Jump);
+            Press(rig, 1, PartyInput.Jump);
+            Check(rig.Count(PartyEventKind.Jump) == jumps + 1, "浅水里可以跳");
+            rig.Run(40);
+
+            // 深水：游泳，浮在水面下 0.55 米，速度 1.8
+            rig.Teleport(1, C(6800), C(100), C(-1200));
+            rig.Run(90);
+            Check(p.State == PartyPlayerState.Swimming && p.Water.State == WaterState.Swimming && !a.Grounded, "掉进深水应该是游泳状态，实际 " + p.State);
+            Check(Fix64.Abs(a.Position.Y + F(55, 100)) < F(1, 20), "应该浮在水面下 0.55 米，实际 Y=" + a.Position.Y);
+            x0 = a.Position.X;
+            rig.Set(1, 127, 0, PartyInput.Sprint);
+            rig.Run(30);
+            rig.Set(1, 0, 0);
+            Fix64 swimSpeed = a.Position.X - x0;
+            Check(swimSpeed > F(17, 10) && swimSpeed < F(19, 10), "游泳 1 秒应该约 1.8 米（按跑也一样），实际 " + swimSpeed);
+            int dashes = rig.Count(PartyEventKind.Dash);
+            Press(rig, 1, PartyInput.Dash);
+            Check(rig.Count(PartyEventKind.Dash) == dashes, "游泳时不能翻滚");
+
+            // 按跳冲出水面
+            rig.Set(1, 0, 0, PartyInput.Jump);
+            rig.Run(1);
+            rig.Set(1, 0, 0);
+            Fix64 peak = a.Position.Y;
+            for (int i = 0; i < 45; i++) { rig.Run(1); peak = Fix64.Max(peak, a.Position.Y); }
+            Check(rig.Count(PartyEventKind.WaterLeap) == 1 && peak > F(2, 5) && peak < F(6, 5), "按跳应该冲出水面 0.4~1.2 米，实际最高 " + peak);
+            rig.Run(60);
+            Check(p.State == PartyPlayerState.Swimming && Fix64.Abs(a.Position.Y + F(55, 100)) < F(1, 20), "落回水里应该继续漂着，实际 " + a.Position);
+
+            // 游到池边，跳上岸
+            rig.Set(1, 0, 127);
+            rig.Run(200);
+            Check(a.Position.Z < F(-5) && p.State == PartyPlayerState.Swimming, "池壁应该挡住游泳的人，实际 " + a.Position);
+            rig.Set(1, 0, 127, PartyInput.Jump);
+            rig.Run(1);
+            rig.Set(1, 0, 127);
+            rig.Run(45);
+            rig.Set(1, 0, 0);
+            rig.Run(10);
+            Check(a.Grounded && a.Position.Y.Raw == 0 && a.Position.Z > F(-5) && p.State == PartyPlayerState.Normal && p.Water.State == WaterState.Land,
+                "游到池边按跳应该能上岸，实际 " + a.Position + " " + p.State);
+            Check(rig.Count(PartyEventKind.WaterExit) >= 1, "应该有出水事件");
+
+            // 喷泉：把人托起来
+            rig.Teleport(1, C(6025), C(0), C(-1725));
+            Fix64 lifted = Fix64.Zero;
+            for (int i = 0; i < 90; i++) { rig.Run(1); lifted = Fix64.Max(lifted, a.Position.Y); }
+            Check(rig.Count(PartyEventKind.Fountain) >= 1 && lifted > F(3, 2), "喷泉应该把人托到 1.5 米以上，实际 " + lifted);
+
+            // 玻璃栈道：从南侧缺口走出去，掉进深水，不重生
+            rig.Teleport(1, C(6600), C(620), C(-1100));
+            rig.Run(15);
+            Check(a.Grounded && a.Position.Y == F(6), "应该站在 6 米高的玻璃栈道上，实际 " + a.Position);
+            rig.Set(1, 0, -127);
+            int fall = 0;
+            int entersBefore = rig.Count(PartyEventKind.WaterEnter);
+            Fix64 lowest = a.Position.Y;
+            while (p.Water.State != WaterState.Swimming && fall++ < 300) { rig.Run(1); lowest = Fix64.Min(lowest, a.Position.Y); }
+            rig.Set(1, 0, 0);
+            for (int i = 0; i < 90; i++) { rig.Run(1); lowest = Fix64.Min(lowest, a.Position.Y); }
+            Check(p.State == PartyPlayerState.Swimming && Fix64.Abs(a.Position.Y + F(55, 100)) < F(1, 10), "从栈道掉下去应该落在深水里漂着，实际 " + a.Position + " " + p.State);
+            Check(lowest > F(-151, 100), "不应该沉到池底以下，最低 " + lowest);
+            Check(rig.Count(PartyEventKind.Respawn) == 0 && rig.Count(PartyEventKind.WaterEnter) > entersBefore, "掉进水池不重生，有入水事件");
+            Console.WriteLine("    水：浅水 " + shallowSpeed + " 米/秒，游泳 " + swimSpeed + " 米/秒，冲出水面最高 " + peak + " 米，喷泉托到 " + lifted + " 米，从 6 米掉下最深到 " + lowest + " 米");
+        }
+
+        static void ParkCave()
+        {
+            var rig = new Rig();
+            FixBody a = rig.Join(1);
+            rig.Run(20);
+            rig.Teleport(1, C(6700), C(0), C(1200));
+            rig.Run(3);
+            Check(rig.Sim.Physics.IsInside(PartyParkLevel.CaveLowCeilingTrigger, 1), "应该在山洞里");
+            Fix64 top = Fix64.Zero;
+            for (int i = 0; i < 4; i++)
+            {
+                rig.Set(1, 0, 0, PartyInput.Jump);
+                rig.Run(1);
+                rig.Set(1, 0, 0);
+                for (int k = 0; k < 10; k++) { rig.Run(1); top = Fix64.Max(top, a.Position.Y); }
+            }
+            Check(rig.Count(PartyEventKind.Jump) == 0 && top.Raw == 0 && Fix64.Abs(a.Position.X - F(67)) < F(1, 100), "山洞里按跳不应该起跳，实际最高 " + top + "，位置 " + a.Position);
+
+            rig.Teleport(1, C(6100), C(0), C(1200));
+            rig.Run(3);
+            Check(WalkTo(rig, 1, 7300, 1200, false), "应该能不跳穿过山洞，实际停在 " + a.Position);
+            Check(a.Position.Y.Raw == 0 && rig.Count(PartyEventKind.Jump) == 0, "穿洞全程在地面上");
+            Press(rig, 1, PartyInput.Jump);
+            Check(rig.Count(PartyEventKind.Jump) == 1, "出了山洞可以跳");
+        }
+
+        static void ParkSeats()
+        {
+            var rig = new Rig();
+            FixBody a = rig.Join(1), b = rig.Join(2);
+            PartySim sim = rig.Sim;
+            PartyPlayer p = sim.GetPlayer(1), q = sim.GetPlayer(2);
+            Check(sim.Seats.Count == 10, "应该有 10 把椅子（小房子 2 + 咖啡厅 8），实际 " + sim.Seats.Count);
+            rig.Run(20);
+            FixVec3 seat = sim.Park.Seats[0].Position;
+            rig.Teleport(1, C(4050), C(0), C(-1860));
+            rig.Run(2);
+            Press(rig, 1, PartyInput.Grab);
+            Check(p.Ride.Is(RideKind.Seat, 0) && p.State == PartyPlayerState.Riding && sim.Seats[0].OccupantId == 1, "站在椅子旁按互动应该坐下");
+            Check(a.Position == seat && a.NoCollide && p.FacingX == Fix64.One, "坐下后身体在座位上、面朝桌子，实际 " + a.Position);
+            Press(rig, 1, PartyInput.Jump);
+            Check(p.Ride.Riding, "刚坐下（不到 10 帧）站不起来");
+
+            rig.Teleport(2, C(4050), C(0), C(-1860));
+            rig.Run(2);
+            Press(rig, 2, PartyInput.Grab);
+            Check(!q.Ride.Riding && sim.Seats[0].OccupantId == 1 && b.Carrying == 0, "椅子有人时别人坐不了");
+            rig.Teleport(2, C(3800), C(0), C(-1500));
+
+            rig.Run(10);
+            Press(rig, 1, PartyInput.Jump);
+            Check(!p.Ride.Riding && p.State == PartyPlayerState.Normal && sim.Seats[0].OccupantId == 0 && !a.NoCollide, "按跳应该站起来");
+            rig.Run(10);
+            Check(a.Grounded && a.Position.Y.Raw == 0 && (a.Position - sim.Park.SeatExits[0]).Magnitude < F(1, 2), "站起来应该在椅子旁边的地上，实际 " + a.Position);
+            Check(rig.Count(PartyEventKind.RideEnter) == 1 && rig.Count(PartyEventKind.RideExit) == 1, "应该各有一次坐下、站起事件");
+
+            // 咖啡厅的椅子：坐下后离开游戏，座位空出来
+            rig.Teleport(2, C(4675), C(0), C(-1530));
+            rig.Run(2);
+            Press(rig, 2, PartyInput.Grab);
+            Check(q.Ride.Kind == RideKind.Seat && q.Ride.RideId >= 2, "咖啡厅的椅子也能坐，实际 " + q.Ride.Kind + " " + q.Ride.RideId);
+            int index = q.Ride.RideId;
+            rig.Leave(2);
+            Check(sim.Seats[index].OccupantId == 0 && sim.GetPlayer(2) == null, "坐着的人离开游戏后椅子应该空出来");
+        }
+
+        static void ParkItems()
+        {
+            // 默认上限：饮料 12、商品 16、存在 60 秒
+            var plain = new Rig();
+            PartyPark park = plain.Sim.Park;
+            Check(park.Carry.MaxDrinks == 12 && park.Carry.MaxGoods == 16 && park.Carry.LifetimeTicks == 1800, "默认上限应该是饮料 12、商品 16、60 秒");
+            int drinks = 0, goods = 0;
+            for (int holder = 101; holder <= 130; holder++) if (plain.Sim.Carryables.TrySpawn(park.Carry, CarryKind.Drink, holder) != 0) drinks++;
+            for (int holder = 201; holder <= 230; holder++) if (plain.Sim.Carryables.TrySpawn(park.Carry, CarryKind.Goods, holder) != 0) goods++;
+            Check(drinks == 12 && goods == 16, "30 个人去拿，应该只发出 12 杯饮料、16 件商品，实际 " + drinks + " / " + goods);
+
+            // 用小上限走一遍完整流程
+            PartyConfig config = PartyConfig.Default;
+            config.MaxDrinks = 2;
+            config.MaxGoods = 2;
+            config.CarryLifetimeFrames = 120;
+            var rig = new Rig(null, config);
+            PartySim sim = rig.Sim;
+            for (int id = 1; id <= 3; id++) rig.Join(id);
+            rig.Run(20);
+            for (int id = 1; id <= 3; id++) rig.Teleport(id, C(4600 + id * 200), C(0), C(-1780));
+            rig.Run(2);
+            for (int id = 1; id <= 3; id++) Press(rig, id, PartyInput.Grab);
+            Check(sim.TryGetHeldItem(1, out CarryItem first) && first.Kind == CarryKind.Drink && sim.TryGetHeldItem(2, out _), "在柜台前按互动应该拿到饮料");
+            Check(!sim.TryGetHeldItem(3, out _) && sim.Carryables.Count(CarryKind.Drink) == 2 && rig.Count(PartyEventKind.ItemGet) == 2, "饮料到上限（2）后第三个人拿不到");
+            Press(rig, 1, PartyInput.Grab);
+            Check(sim.Carryables.Count(CarryKind.Drink) == 2 && sim.TryGetHeldItem(1, out CarryItem same) && same.Id == first.Id, "手上有饮料时再按不会多拿，也不会丢");
+            Check(sim.Physics.GetBody(1).Carrying == 0 && sim.Physics.GetBody(2).Carrying == 0, "拿着饮料不算举着东西");
+
+            rig.Run(125);
+            Check(sim.Carryables.Items.Count == 0 && rig.Count(PartyEventKind.ItemExpire) == 2 && !sim.TryGetHeldItem(1, out _), "饮料到期（120 帧）应该消失");
+            Press(rig, 3, PartyInput.Grab);
+            Check(sim.TryGetHeldItem(3, out CarryItem drink) && drink.Kind == CarryKind.Drink, "有饮料消失后别人又能拿了");
+
+            // 商品：货架 → 收银台
+            rig.Teleport(1, C(3850), C(0), C(1760));
+            rig.Teleport(2, C(3620), C(0), C(1500));
+            rig.Run(2);
+            Press(rig, 1, PartyInput.Grab);
+            Press(rig, 2, PartyInput.Grab);
+            Check(sim.TryGetHeldItem(1, out CarryItem g1) && g1.Kind == CarryKind.Goods && sim.TryGetHeldItem(2, out _), "在货架前按互动应该拿到商品");
+            Check(sim.Carryables.Count(CarryKind.Goods) == 2, "应该有 2 件商品");
+            rig.Teleport(1, C(3980), C(0), C(1360));
+            rig.Run(2);
+            Press(rig, 1, PartyInput.Grab);
+            Check(!sim.TryGetHeldItem(1, out _) && rig.Count(PartyEventKind.ItemCheckout) == 1 && sim.Carryables.Count(CarryKind.Goods) == 1, "商品放到收银台应该消失");
+
+            // 收银台不收饮料；到别处按互动是扔掉
+            rig.Teleport(1, C(3800), C(0), C(0));
+            rig.Teleport(3, C(3980), C(0), C(1360));
+            rig.Run(2);
+            Press(rig, 3, PartyInput.Grab);
+            Check(sim.TryGetHeldItem(3, out _) && rig.Count(PartyEventKind.ItemCheckout) == 1, "收银台不收饮料");
+            rig.Teleport(3, C(4000), C(0), C(600));
+            rig.Run(2);
+            Press(rig, 3, PartyInput.Grab);
+            Check(!sim.TryGetHeldItem(3, out _) && rig.Count(PartyEventKind.ItemDrop) == 1, "不在柜台、货架、收银台时按互动是把手上的东西扔掉");
+
+            // 拿着东西的人离开游戏：东西一起消失
+            rig.Leave(2);
+            Check(sim.Carryables.Items.Count == 0, "拿着商品的人离开后商品应该消失，还剩 " + sim.Carryables.Items.Count);
+        }
+
+        static void ParkRespawn()
+        {
+            var rig = new Rig();
+            FixBody a = rig.Join(1);
+            rig.Run(20);
+            rig.Teleport(1, C(5000), C(200), C(2500));
+            rig.Run(150);
+            Check(rig.Count(PartyEventKind.Respawn) == 1 && a.Position.X > F(37) && a.Position.X < F(43) && a.Position.Z > F(6) && a.Position.Z < F(10) && a.Position.Y > -Fix64.One,
+                "在游乐园旁边掉海应该回到游乐园的重生点，实际 " + a.Position);
+            rig.Teleport(1, C(3000), C(200), C(1500));
+            rig.Run(150);
+            Check(rig.Count(PartyEventKind.Respawn) == 2 && a.Position.X > F(37) && a.Position.X < F(43), "从桥的东半段掉下去也回游乐园，实际 " + a.Position);
+            rig.Teleport(1, C(2000), C(200), C(-800));
+            rig.Run(150);
+            Check(rig.Count(PartyEventKind.Respawn) == 3 && Fix64.Abs(a.Position.X) < F(4) && Fix64.Abs(a.Position.Z) < F(4), "在主城旁边掉海应该回主城，实际 " + a.Position);
+            rig.Teleport(1, C(6800), C(300), C(-1200));
+            rig.Run(200);
+            Check(rig.Count(PartyEventKind.Respawn) == 3 && a.Position.X > F(64), "掉进水池不重生，实际 " + a.Position);
+        }
+
+        static void ParkNoCollide()
+        {
+            // 物理层：NoCollide 的物体不下落、不被挤、不挤别人、抓不到，标记进快照
+            var world = new FixPhysicsWorld(new FixPhysicsConfig());
+            FixBody ghost = world.AddBody(1, new FixVec3(Fix64.Zero, Fix64.One, Fix64.Zero), F(9, 20), F(11, 10));
+            FixBody solid = world.AddBody(2, new FixVec3(F(3, 10), Fix64.One, Fix64.Zero), F(9, 20), F(11, 10));
+            ghost.NoCollide = true;
+            for (int i = 0; i < 40; i++) world.Step(F(1, 30));
+            Check(ghost.Position == new FixVec3(Fix64.Zero, Fix64.One, Fix64.Zero), "NoCollide 的物体不应该动，实际 " + ghost.Position);
+            Check(solid.Grounded && solid.Position.X == F(3, 10), "别的物体不应该被 NoCollide 的物体挤开，实际 " + solid.Position);
+            Check(world.FindGrabTarget(2, new FixVec3(-Fix64.One, Fix64.Zero, Fix64.Zero), F(17, 10)) == 0, "NoCollide 的物体不能被抓");
+            var saved = new ByteWriter();
+            world.Save(saved);
+            var copy = new FixPhysicsWorld(new FixPhysicsConfig());
+            copy.Load(new ByteReader(saved.ToArray()));
+            Check(copy.GetBody(1).NoCollide && !copy.GetBody(2).NoCollide, "NoCollide 应该进快照");
+            ghost.NoCollide = false;
+            for (int i = 0; i < 40; i++) world.Step(F(1, 30));
+            Check(ghost.Grounded && Fix64.Abs(ghost.Position.X - solid.Position.X) > F(8, 10), "去掉标记后恢复正常：落地并互相挤开");
+
+            // 规则层：坐在秋千上的人，别人走过去、冲撞、抓举都不影响
+            var rig = new Rig();
+            FixBody a = rig.Join(1), b = rig.Join(2);
+            PartySim sim = rig.Sim;
+            rig.Run(20);
+            rig.Teleport(1, C(5000), C(0), C(-700));
+            rig.Run(2);
+            Press(rig, 1, PartyInput.Grab);
+            Check(sim.GetPlayer(1).Ride.Is(RideKind.Swing, 0), "应该坐上秋千");
+            FixVec3 rest = sim.SwingSeatPosition(0);
+            rig.Teleport(2, C(5000), C(60), C(-950));
+            rig.Set(2, 0, 127);
+            for (int i = 0; i < 70; i++)
+            {
+                rig.Run(1);
+                Check(a.Position == rest, "别人走过时坐着的人不应该被挤动，实际 " + a.Position);
+            }
+            Check(b.Position.Z > F(-6) && Fix64.Abs(b.Position.X - F(50)) < F(1, 20), "走过的人也不应该被挡住或挤歪，实际 " + b.Position);
+
+            rig.Teleport(2, C(5000), C(60), C(-830));
+            rig.Set(2, 0, 127, PartyInput.Dash);
+            rig.Run(1);
+            rig.Set(2, 0, 127);
+            for (int i = 0; i < 20; i++) rig.Run(1);
+            rig.Set(2, 0, 0);
+            Check(rig.Count(PartyEventKind.Dash) == 1 && rig.Count(PartyEventKind.Hit) == 0 && sim.GetPlayer(1).State == PartyPlayerState.Riding && a.Position == rest,
+                "冲撞穿过坐着的人，不应该撞飞他");
+
+            rig.Teleport(2, C(5000), C(60), C(-760));
+            rig.Run(2);
+            Press(rig, 2, PartyInput.Grab);
+            Check(b.Carrying == 0 && a.HeldBy == 0 && sim.GetPlayer(1).Ride.Riding, "坐着的人不能被举起来");
+        }
+
+        static void ParkSnapshot()
+        {
+            var rig = new Rig();
+            PartySim sim = rig.Sim;
+            sim.WeatherLock = 2;
+            for (int id = 1; id <= 8; id++) rig.Join(id);
+            rig.Run(10);
+
+            // 3 号上过山车（要在停站时间内）
+            rig.Teleport(3, C(5100), C(0), C(340));
+            rig.Run(2);
+            Press(rig, 3, PartyInput.Grab);
+            // 2 号坐秋千并开始加力
+            rig.Teleport(2, C(5000), C(0), C(-700));
+            rig.Run(2);
+            Press(rig, 2, PartyInput.Grab);
+            rig.Set(2, 0, 127);
+            // 6 号拿饮料后去坐下
+            rig.Teleport(6, C(5000), C(0), C(-1780));
+            rig.Run(2);
+            Press(rig, 6, PartyInput.Grab);
+            rig.Teleport(6, C(4675), C(0), C(-1530));
+            rig.Run(2);
+            Press(rig, 6, PartyInput.Grab);
+            // 7 号拿商品
+            rig.Teleport(7, C(3850), C(0), C(1760));
+            rig.Run(2);
+            Press(rig, 7, PartyInput.Grab);
+            rig.Teleport(7, C(4000), C(0), C(600));
+            // 4 号蹦床，5 号游泳，8 号喷泉
+            rig.Teleport(4, C(4300), C(150), C(-800));
+            rig.Set(4, 0, 0, PartyInput.Jump);
+            rig.Teleport(5, C(6800), C(100), C(-1200));
+            rig.Teleport(8, C(6025), C(0), C(-1725));
+            rig.Run(60);
+            // 1 号最后上滑梯（滑梯只有两三秒）
+            rig.Teleport(1, C(3800), C(310), C(-500));
+            rig.Set(1, 0, -127);
+            rig.Run(20);
+
+            Check(sim.GetPlayer(1).Ride.Kind == RideKind.Slide, "1 号应该正在滑梯上，实际 " + sim.GetPlayer(1).Ride.Kind);
+            Check(sim.GetPlayer(2).Ride.Kind == RideKind.Swing && sim.Swings[0].AngVel.Raw != 0, "2 号应该正在荡秋千");
+            Check(sim.GetPlayer(3).Ride.Kind == RideKind.Coaster, "3 号应该在过山车上");
+            Check(rig.Count(PartyEventKind.Bounce) >= 1 && !sim.Physics.GetBody(4).Grounded, "4 号应该正在蹦床上弹");
+            Check(sim.GetPlayer(5).State == PartyPlayerState.Swimming, "5 号应该在游泳");
+            Check(sim.GetPlayer(6).Ride.Kind == RideKind.Seat && sim.TryGetHeldItem(6, out _), "6 号应该拿着饮料坐在椅子上");
+            Check(sim.TryGetHeldItem(7, out CarryItem goods) && goods.Kind == CarryKind.Goods, "7 号应该拿着商品");
+            Check(sim.Physics.GetBody(8).Position.Y > Fix64.Zero, "8 号应该被喷泉托着");
+
+            var codec = new PartyInputCodec();
+            var copySim = new PartySim();
+            var copy = new LockstepWorld<PartyInput>(copySim, codec);
+            copy.Load(new ByteReader(rig.World.SaveToBytes()));
+            Check(copy.ComputeHash() == rig.World.ComputeHash(), "快照恢复后指纹应该相同");
+            Check(copySim.WeatherLock == 2 && copySim.GetPlayer(1).Ride.Kind == RideKind.Slide && copySim.Coaster.PhaseTicks == sim.Coaster.PhaseTicks &&
+                  copySim.Swings[0].Angle == sim.Swings[0].Angle && copySim.Seats[sim.GetPlayer(6).Ride.RideId].OccupantId == 6 &&
+                  copySim.Carryables.Items.Count == 2 && copySim.Physics.GetBody(3).NoCollide, "快照里应该带着所有设施状态");
+            rig.Mirror = copy;
+
+            var seen = new HashSet<PartyEventKind>();
+            for (int f = 0; f < 1200; f++)
+            {
+                rig.Set(1, 0, -127);
+                rig.Set(2, 0, f < 200 ? 127 : 0, f == 200 ? PartyInput.Jump : (byte)0);
+                rig.Set(3, 0, 0, f % 50 == 0 ? PartyInput.Jump : (f % 50 == 25 ? PartyInput.Grab : (byte)0));
+                rig.Set(4, 0, 0, f < 300 ? PartyInput.Jump : (byte)0);
+                rig.Set(5, f % 200 < 100 ? 127 : -127, 0, f % 70 == 0 ? PartyInput.Jump : (byte)0);
+                rig.Set(6, 0, f > 100 ? 127 : 0, f == 100 ? PartyInput.Jump : (byte)0);
+                rig.Set(7, 0, 0, f == 150 ? PartyInput.Grab : (byte)0);
+                rig.Run(1);
+                foreach (PartyEvent e in sim.Events) seen.Add(e.Kind);
+            }
+            foreach (PartyEventKind kind in new[]
+                     {
+                         PartyEventKind.RideExit, PartyEventKind.Bounce, PartyEventKind.WaterLeap, PartyEventKind.CoasterDepart, PartyEventKind.CoasterArrive,
+                         PartyEventKind.ItemDrop, PartyEventKind.RideEnter
+                     })
+                Check(seen.Contains(kind), "恢复后继续跑的这段里应该发生过 " + kind);
+            byte[] left = rig.World.SaveToBytes(), right = copy.SaveToBytes();
+            Check(left.Length == right.Length, "两个世界最后的快照长度应该相同");
+            for (int i = 0; i < left.Length; i++) Check(left[i] == right[i], "两个世界最后的快照应该逐字节相同");
+            Console.WriteLine("    快照 " + left.Length + " 字节；恢复后 1200 帧逐帧指纹一致，最后指纹 " + rig.World.ComputeHash().ToString("x16"));
+        }
+
+        static void ParkWeatherLock()
+        {
+            var codec = new PartyInputCodec();
+            var a = new LockstepWorld<PartyInput>(new PartySim(), codec);
+            var b = new LockstepWorld<PartyInput>(new PartySim { WeatherLock = 3 }, codec);
+            Check(((PartySim)a.Simulation).WeatherLock == -1, "WeatherLock 默认应该是 -1");
+            Check(a.ComputeHash() != b.ComputeHash(), "WeatherLock 不同，指纹应该不同");
+            var c = new LockstepWorld<PartyInput>(new PartySim(), codec);
+            c.Load(new ByteReader(b.SaveToBytes()));
+            Check(((PartySim)c.Simulation).WeatherLock == 3 && c.ComputeHash() == b.ComputeHash(), "WeatherLock 应该进快照");
+
+            // 服务端选项 → 世界状态 → 客户端从快照拿到
+            var network = new MemoryNetwork { DefaultLatencyMs = 5 };
+            var server = new PartyServer(network.CreateServer(), network.CreateServer(),
+                new PartyServerOptions { BusinessPort = 7890, ScenePort = 7891, AdvertisedScenePort = 7891, WeatherLock = 4 });
+            server.Start();
+            var client = new PartyClient(network.CreateClient(), network.CreateClient(), "看天气");
+            client.Start("memory", 7890);
+            for (int i = 0; i < 300; i++)
+            {
+                network.Advance(10);
+                server.Update(0.01);
+                client.Update(0.01);
+            }
+            int serverLock = ((PartySim)server.Sync.GetLineWorld(1).Simulation).WeatherLock;
+            bool running = client.Sync.State == SyncClientState.Running;
+            int clientLock = client.Sim.WeatherLock;
+            client.Stop();
+            server.Stop();
+            Check(serverLock == 4, "服务端世界的 WeatherLock 应该来自选项，实际 " + serverLock);
+            Check(running && clientLock == 4, "客户端加入后应该从快照拿到 WeatherLock = 4，实际 " + clientLock);
+            Check(server.Sync.DesyncCount == 0, "不应该出现不一致");
+        }
+
+        static void ParkConfigHash()
+        {
+            ulong baseline = PartyConfig.Default.ComputeHash();
+            var changes = new Action<PartyConfig>[]
+            {
+                c => c.SlideMaxSpeedMmps++, c => c.WaterSlideMaxSpeedMmps++, c => c.SwingMaxAngleDeg++, c => c.SwingPushImpulseMradps++,
+                c => c.CoasterLapFrames++, c => c.CoasterDwellFrames++, c => c.TrampolineMaxHeightMm++, c => c.TrampolineRestitutionPermil++,
+                c => c.FountainLiftMmps++, c => c.SwimSpeedMmps++, c => c.ShallowSpeedPermil++, c => c.SwimJumpSpeedMmps++,
+                c => c.SeatMinSitFrames++, c => c.MaxDrinks++, c => c.MaxGoods++, c => c.CarryLifetimeFrames++
+            };
+            var seen = new HashSet<ulong> { baseline };
+            for (int i = 0; i < changes.Length; i++)
+            {
+                PartyConfig config = PartyConfig.Default;
+                changes[i](config);
+                Check(seen.Add(config.ComputeHash()), "第 " + i + " 个设施参数变了，哈希应该跟着变（且互不相同）");
+            }
+
+            PartyConfig slow = PartyConfig.Default;
+            slow.CoasterLapFrames = 1200;
+            slow.SwingMaxAngleDeg = 30;
+            slow.TrampolineMaxHeightMm = 3000;
+            var sim = new PartySim(null, slow);
+            Check(Math.Abs(sim.Park.Coaster.LapTicks - 1200) <= 3, "一圈目标改成 1200 帧后校准结果应该跟着变，实际 " + sim.Park.Coaster.LapTicks);
+            Check(sim.Park.Swings[0].MaxAngle == RideMath.DegToRad(30), "秋千上限应该来自配置");
+            Check(sim.Park.Trampoline.MaxHeight == F(3), "蹦床上限应该来自配置");
+            Check(new PartySim().Park.Coaster.LapTicks != sim.Park.Coaster.LapTicks, "不同配置各自一份设施参数");
+        }
+
+        static void ParkBotsUseFacilities()
+        {
+            int fans = 0;
+            for (int id = 1; id <= 6; id++)
+                if (new PartyBot(id).Mood == PartyBotMood.RideFan) fans++;
+            Check(fans >= 2, "默认的 6 个机器人里至少 2 个应该是爱玩游乐设施的，实际 " + fans);
+            Console.WriteLine("    " + BotStats());
+            PartyFacilityStats stats = LastBotFacilities;
+            int main = 0;
+            foreach (int kind in new[]
+                     {
+                         PartyFacilityStats.Slide, PartyFacilityStats.WaterSlide, PartyFacilityStats.Swing, PartyFacilityStats.Coaster, PartyFacilityStats.Seat,
+                         PartyFacilityStats.Trampoline, PartyFacilityStats.Swim, PartyFacilityStats.RockTop
+                     })
+                if (stats.Counts[kind] > 0) main++;
+            Check(main >= 5, "3 分钟里机器人应该用过至少 5 种设施（滑梯、水滑梯、秋千、过山车、椅子、蹦床、游泳、假山），实际 " + main + " 种：" + stats);
+        }
+
+        /// <summary>服务端每帧耗时：只量世界推进（LockstepWorld.Apply），不含机器人思考。</summary>
+        public static string StepCost(int botCount, int frames, out double averageMs, out double worstMs)
+        {
+            var codec = new PartyInputCodec();
+            var world = new LockstepWorld<PartyInput>(new PartySim(), codec);
+            var sim = (PartySim)world.Simulation;
+            var bots = new Dictionary<int, PartyBot>();
+            var watch = new System.Diagnostics.Stopwatch();
+            long worst = 0, total = 0;
+            int measured = 0;
+            for (int frame = 1; frame <= frames; frame++)
+            {
+                var data = new FrameData { Frame = frame };
+                if (frame == 1)
+                    for (int id = 1; id <= botCount; id++)
+                    {
+                        bots[id] = new PartyBot(id);
+                        data.Commands.Add(new FrameCommand { Kind = FrameCommandKind.Join, PlayerId = id });
+                    }
+                foreach (KeyValuePair<int, PartyBot> pair in bots)
+                {
+                    if (!world.HasPlayer(pair.Key)) continue;
+                    PartyInput input = pair.Value.Think(sim, pair.Key);
+                    var writer = new ByteWriter(8);
+                    codec.Write(writer, in input);
+                    data.Commands.Add(new FrameCommand { Kind = FrameCommandKind.Input, PlayerId = pair.Key, Payload = writer.ToArray() });
+                }
+                watch.Restart();
+                world.Apply(data);
+                watch.Stop();
+                if (frame <= 300) continue;   // 前 10 秒不算（预热）
+                measured++;
+                total += watch.ElapsedTicks;
+                if (watch.ElapsedTicks > worst) worst = watch.ElapsedTicks;
+            }
+            double toMs = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            averageMs = total * toMs / measured;
+            worstMs = worst * toMs;
+            return botCount + " 人：平均 " + averageMs.ToString("0.000") + " 毫秒/帧，最慢一帧 " + worstMs.ToString("0.000") + " 毫秒（" + measured + " 帧，" +
+                   sim.Physics.Boxes.Count + " 个静态盒子，" + sim.Physics.Bodies.Count + " 个物体）";
+        }
+
+        /// <summary>调试用：一个机器人单独跑一段，打印它每次换活动的时间、位置，以及它引发的游乐园事件。</summary>
+        public static string BotTrace(int seed, int frames)
+        {
+            var codec = new PartyInputCodec();
+            var world = new LockstepWorld<PartyInput>(new PartySim(), codec);
+            var sim = (PartySim)world.Simulation;
+            var bot = new PartyBot(seed, PartyBotMood.RideFan);
+            var sb = new System.Text.StringBuilder();
+            string activity = "";
+            for (int frame = 1; frame <= frames; frame++)
+            {
+                var data = new FrameData { Frame = frame };
+                if (frame == 1) data.Commands.Add(new FrameCommand { Kind = FrameCommandKind.Join, PlayerId = 1 });
+                if (world.HasPlayer(1))
+                {
+                    PartyInput input = bot.Think(sim, 1);
+                    var writer = new ByteWriter(8);
+                    codec.Write(writer, in input);
+                    data.Commands.Add(new FrameCommand { Kind = FrameCommandKind.Input, PlayerId = 1, Payload = writer.ToArray() });
+                }
+                world.Apply(data);
+                FixBody body = sim.Physics.GetBody(1);
+                if (bot.ParkActivity != activity)
+                {
+                    activity = bot.ParkActivity;
+                    sb.AppendLine(frame + "	活动 " + activity + "	" + body.Position);
+                }
+                foreach (PartyEvent e in sim.Events)
+                    if (e.Kind >= PartyEventKind.RideEnter || e.Kind == PartyEventKind.Respawn)
+                        sb.AppendLine(frame + "	  " + e.Kind + " A=" + e.A + " B=" + e.B + " C=" + e.C + "	" + body.Position);
+            }
+            return sb.ToString();
+        }
+
+        static void ParkReplay()
+        {
+            var stats = new PartyFacilityStats();
+            List<string> first = PartyReplay.Fingerprints(PartyReplay.TotalFrames, PartyReplay.FingerprintEvery, stats);
+            List<string> second = PartyReplay.Fingerprints();
+            Check(first.Count == PartyReplay.TotalFrames / PartyReplay.FingerprintEvery && first.Count == second.Count, "应该每 100 帧一行指纹");
+            for (int i = 0; i < first.Count; i++) Check(first[i] == second[i], "同一份脚本跑两次，第 " + i + " 行指纹不同");
+            Console.WriteLine("    回放 " + PartyReplay.PlayerCount + " 人 " + PartyReplay.TotalFrames + " 帧，最后一行 " + first[first.Count - 1].Replace('	', ' ') + "；" + stats);
+            foreach (int kind in new[]
+                     {
+                         PartyFacilityStats.Coaster, PartyFacilityStats.Slide, PartyFacilityStats.Trampoline, PartyFacilityStats.Swing,
+                         PartyFacilityStats.Seat, PartyFacilityStats.Drink, PartyFacilityStats.Swim
+                     })
+                Check(stats.Counts[kind] > 0, "回放脚本里应该用到 " + PartyFacilityStats.Names[kind] + "：" + stats);
+        }
+
+        static void ParkStepCost()
+        {
+            Console.WriteLine("    " + StepCost(6, 3300, out double average6, out _));
+            Console.WriteLine("    " + StepCost(12, 3300, out double average12, out _));
+            Check(average6 < 2 && average12 < 2, "平均单帧耗时应该低于 2 毫秒，实际 6 人 " + average6.ToString("0.000") + "、12 人 " + average12.ToString("0.000"));
+        }
+    }
+}

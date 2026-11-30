@@ -1,0 +1,122 @@
+using System;
+using GameLogic;
+using TEngine;
+using UnityEngine;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>
+    /// 玩家的本地设置：音量、镜头、画质、显示。存在 PlayerPrefs 里，下次启动还在。
+    /// 这些只影响本机的表现，不会进入同步逻辑。
+    /// 音量以 GameModule.Audio 的 MusicVolume/SoundVolume/UISoundVolume 为准：
+    /// 设置页改的是这些值，PartySettings 负责持久化并在加载时同步过去。
+    /// </summary>
+    public static class PartySettings
+    {
+        /// <summary>存储键的前缀。测试时换一个前缀，避免动到真实设置。</summary>
+        public static string Prefix = "PartyIslandTE.";
+
+        public static float MusicVolume = 0.6f;
+        public static float SfxVolume = 0.8f;
+        /// <summary>镜头灵敏度倍数（0.3~2.5）。</summary>
+        public static float CameraSensitivity = 1f;
+        public static bool InvertY;
+        /// <summary>撞击时镜头是否震动。</summary>
+        public static bool Shake = true;
+        public static bool MuteOnFocusLoss = true;
+        /// <summary>画质：0 流畅、1 均衡、2 精致。</summary>
+        public static int Quality = 2;
+        public static bool Fullscreen;
+        public static int ResolutionIndex = 1;
+        public static string PlayerName = "";
+        public static int ColorIndex = -1;
+        public static int LookIndex = -1;
+
+        public static readonly int[,] Resolutions = { { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 } };
+        public static readonly string[] QualityNames = { "流畅", "均衡", "精致" };
+
+        /// <summary>设置发生变化（界面改了值或重新读取之后）。</summary>
+        public static event Action Changed;
+
+        /// <summary>把持久化的音量同步到 GameModule.Audio，之后的读取都以那里为准。</summary>
+        public static void ApplyToAudioModule()
+        {
+            GameModule.Audio.MusicVolume = MusicVolume;
+            GameModule.Audio.SoundVolume = SfxVolume;
+            GameModule.Audio.UISoundVolume = SfxVolume;
+        }
+
+        public static void ResetToDefaults()
+        {
+            MusicVolume = 0.6f;
+            SfxVolume = 0.8f;
+            CameraSensitivity = 1f;
+            InvertY = false;
+            Shake = true;
+            MuteOnFocusLoss = true;
+            Quality = PlatformProfiles.Current.DefaultQuality;
+            Fullscreen = false;
+            ResolutionIndex = 1;
+            PlayerName = "";
+            ColorIndex = -1;
+            LookIndex = -1;
+        }
+
+        public static void Load()
+        {
+            ResetToDefaults();
+            MusicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(Prefix + "music", MusicVolume));
+            SfxVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(Prefix + "sfx", SfxVolume));
+            CameraSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(Prefix + "sensitivity", CameraSensitivity), 0.3f, 2.5f);
+            InvertY = PlayerPrefs.GetInt(Prefix + "invertY", 0) != 0;
+            Shake = PlayerPrefs.GetInt(Prefix + "shake", 1) != 0;
+            MuteOnFocusLoss = PlayerPrefs.GetInt(Prefix + "muteUnfocused", 1) != 0;
+            Quality = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "quality", Quality), 0, 2);
+            Fullscreen = PlayerPrefs.GetInt(Prefix + "fullscreen", 0) != 0;
+            ResolutionIndex = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "resolution", ResolutionIndex), 0, Resolutions.GetLength(0) - 1);
+            PlayerName = PlayerPrefs.GetString(Prefix + "name", "");
+            ColorIndex = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "color", -1), -1, 7);
+            LookIndex = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "look", -1), -1, 4);
+            ApplyToAudioModule();
+            Changed?.Invoke();
+            GameEvent.Get<ISettingsEvent>()?.OnSettingsChanged();
+        }
+
+        public static void Save()
+        {
+            PlayerPrefs.SetFloat(Prefix + "music", MusicVolume);
+            PlayerPrefs.SetFloat(Prefix + "sfx", SfxVolume);
+            PlayerPrefs.SetFloat(Prefix + "sensitivity", CameraSensitivity);
+            PlayerPrefs.SetInt(Prefix + "invertY", InvertY ? 1 : 0);
+            PlayerPrefs.SetInt(Prefix + "shake", Shake ? 1 : 0);
+            PlayerPrefs.SetInt(Prefix + "muteUnfocused", MuteOnFocusLoss ? 1 : 0);
+            PlayerPrefs.SetInt(Prefix + "quality", Quality);
+            PlayerPrefs.SetInt(Prefix + "fullscreen", Fullscreen ? 1 : 0);
+            PlayerPrefs.SetInt(Prefix + "resolution", ResolutionIndex);
+            PlayerPrefs.SetString(Prefix + "name", PlayerName ?? "");
+            PlayerPrefs.SetInt(Prefix + "color", ColorIndex);
+            PlayerPrefs.SetInt(Prefix + "look", LookIndex);
+            PlayerPrefs.Save();
+            ApplyToAudioModule();
+            Changed?.Invoke();
+            GameEvent.Get<ISettingsEvent>()?.OnSettingsChanged();
+        }
+
+        /// <summary>删除所有已保存的设置（测试收尾用）。</summary>
+        public static void DeleteSaved()
+        {
+            foreach (string key in new[] { "music", "sfx", "sensitivity", "invertY", "shake", "muteUnfocused", "quality", "fullscreen", "resolution", "name", "color", "look" })
+                PlayerPrefs.DeleteKey(Prefix + key);
+        }
+
+        /// <summary>把画质设置应用到引擎。</summary>
+        public static void ApplyQuality() => PlatformProfiles.Current.Quality.GetTier(Quality).Apply();
+
+        /// <summary>把分辨率和全屏设置应用到窗口。只在玩家主动改设置时调用，启动时不调用（不覆盖命令行指定的窗口大小）。</summary>
+        public static void ApplyDisplay()
+        {
+            if (Fullscreen) Screen.SetResolution(Display.main.systemWidth, Display.main.systemHeight, FullScreenMode.FullScreenWindow);
+            else Screen.SetResolution(Resolutions[ResolutionIndex, 0], Resolutions[ResolutionIndex, 1], FullScreenMode.Windowed);
+        }
+    }
+}

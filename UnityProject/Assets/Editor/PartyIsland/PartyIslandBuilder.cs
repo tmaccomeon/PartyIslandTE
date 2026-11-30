@@ -1,0 +1,690 @@
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using YooAsset;
+using YooAsset.Editor;
+
+namespace LobbySync.Demo.PartyIsland.EditorTools
+{
+    /// <summary>
+    /// 编辑器工具：把派对小岛用到的美术资源登记进资源目录（PartyCatalog），生成材质和场景，打 Windows 包。
+    /// 想换美术，改下面几张对照表里的路径，再点一次菜单即可。
+    /// 产出：AssetRaw/Configs/PartyCatalog.asset、AssetRaw/Materials/*.mat、AssetRaw/Scenes/PartyIsland.unity、
+    ///       AssetRaw/UI/*.prefab（界面窗口，PartyUIPrefabBuilder）。
+    /// </summary>
+    public static class PartyIslandBuilder
+    {
+        const string Kenney = "Assets/ThirdParty/Kenney/";
+        const string Art = "Assets/AssetRaw/";
+        const string Generated = "Assets/AssetRaw/";
+        const string ScenePath = "Assets/AssetRaw/Scenes/PartyIsland.unity";
+        public const string CatalogPathPublic = "Assets/AssetRaw/Configs/PartyCatalog.asset";
+        const string CatalogPath = CatalogPathPublic;
+        const string OutputExe = "../Builds/Windows_dev/PartyIslandTE.exe";
+
+        static readonly string[] Characters = { "character-oobi", "character-oodi", "character-ooli", "character-oopi", "character-oozi" };
+
+        static readonly string[] Models =
+        {
+            "conveyor-belt", "arrow", "tree-pine", "tree", "tree-pine-small", "fence-straight", "spring", "block-moving-large", "block-moving-blue",
+            "flag", "sign", "chest", "coin-gold", "ladder", "barrel", "star", "jewel", "hedge", "poles", "rocks", "flowers", "flowers-tall", "grass",
+            "mushrooms", "plant", "crate", "crate-strong", "crate-item", "barrel"
+        };
+
+        // 音效名 -> 文件（不带序号的前缀会把同名的几个变体都收进来）
+        static readonly string[,] Sounds =
+        {
+            { "step", "Impact/footstep_grass_" }, { "jump", "Interface/drop_00" }, { "land", "Impact/impactSoft_medium_" }, { "dash", "Interface/maximize_003" },
+            { "hit", "Impact/impactPunch_heavy_" }, { "spring", "Interface/pluck_00" }, { "grab", "Interface/select_002" }, { "throw", "Interface/minimize_004" },
+            { "coin", "Interface/glass_00" }, { "respawn", "Interface/open_001" }, { "emote", "Interface/question_00" }, { "countdown", "Interface/tick_001" },
+            { "start", "Interface/confirmation_002" }, { "end", "Interface/bong_001" }, { "click", "Interface/click_001" }, { "chat", "Interface/switch_002" }, { "open", "Interface/maximize_006" }, { "close", "Interface/minimize_006" }, { "toast", "Interface/confirmation_001" }
+        };
+
+        static readonly string[,] GeneratedSounds =
+        {
+            { "music_lobby", "music_lobby" }, { "music_game", "music_game" }, { "music_results", "music_results" }, { "ambience", "ambience" },
+            { "belt", "belt_loop" }, { "chime", "platform_chime" }, { "scrape", "crate_scrape" }, { "boing", "ball_boing" }, { "whoosh", "whoosh" },
+            { "hover", "ui_hover" }, { "beep", "count_beep" }, { "go", "count_go" }, { "coin", "coin_ding" }, { "thud", "crate_thud" },
+            // 天气（Tools/gen_weather_audio.py）：四个循环。雷声有 3 个变体，见 WeatherThunder。
+            { "weather_rain_light", "weather_rain_light" }, { "weather_rain_heavy", "weather_rain_heavy" },
+            { "weather_birds", "weather_birds" }, { "weather_wind", "weather_wind" }
+        };
+
+        /// <summary>雷声的 3 个变体，登记在同一个名字 weather_thunder 下：下标 0 近、1 中、2 远。</summary>
+        static readonly string[] WeatherThunder = { "weather_thunder_1", "weather_thunder_2", "weather_thunder_3" };
+
+        static readonly string[] ParkMusic = { "park_music_carousel", "park_music_cafe" };
+        static readonly string[] ParkLoopSounds =
+        {
+            "park_fountain_loop", "park_waterslide_flow_loop", "park_coaster_roll_loop",
+            "park_coaster_chain_loop", "park_swim_loop", "park_swing_creak_loop"
+        };
+        static readonly string[] ParkOneShotSounds =
+        {
+            "park_slide_whoosh", "park_land_soft", "park_swing_whoosh", "park_coaster_dive_whee",
+            "park_coaster_brake", "park_coaster_bell", "park_water_splash", "park_door_open",
+            "park_door_close", "park_coffee_machine", "park_item_pop", "park_cashier", "park_sit"
+        };
+        static readonly string[] ParkTrampolineSounds = { "park_trampoline_boing_1", "park_trampoline_boing_2", "park_trampoline_boing_3" };
+        static readonly string[] ParkGlassStepSounds = { "park_glass_step_1", "park_glass_step_2", "park_glass_step_3" };
+
+        static readonly string[] ParkMapSprites =
+        {
+            "minimap_base", "minimap_arrow", "park_mapicon_gate", "park_mapicon_slide", "park_mapicon_swing",
+            "park_mapicon_coaster", "park_mapicon_glasswalk", "park_mapicon_trampoline", "park_mapicon_house",
+            "park_mapicon_cafe", "park_mapicon_shop", "park_mapicon_waterpark", "park_mapicon_rockery"
+        };
+
+        static readonly string[] ParkSignTextures =
+        {
+            "park_sign_banner", "park_sign_slide", "park_sign_swing", "park_sign_coaster", "park_sign_glasswalk",
+            "park_sign_trampoline", "park_sign_house", "park_sign_cafe", "park_sign_shop", "park_sign_waterpark",
+            "park_sign_rockery", "park_sign_to_park", "park_sign_to_plaza"
+        };
+
+        static readonly string[,] Sprites =
+        {
+            { "panel", "UI/Grey/Default/button_square_flat" }, { "button", "UI/Blue/Default/button_rectangle_depth_flat" },
+            { "button_green", "UI/Green/Default/button_rectangle_depth_flat" }, { "button_yellow", "UI/Yellow/Default/button_rectangle_depth_flat" },
+            { "input", "UI/Extra/Default/input_rectangle" }, { "round", "UI/Grey/Default/button_round_flat" }
+        };
+
+        static readonly string[][] UiSprites =
+        {
+            new[] { "panel", "panel_dark", "40" }, new[] { "panel_light", "panel_light", "40" }, new[] { "panel_banner", "panel_banner", "40" },
+            new[] { "bubble", "bubble", "24" }, new[] { "input", "input", "26" }, new[] { "round", "dot", "0" }, new[] { "badge", "badge", "0" },
+            new[] { "button", "btn_blue", "30" }, new[] { "button_pressed", "btn_blue_pressed", "30" },
+            new[] { "button_green", "btn_green", "30" }, new[] { "button_green_pressed", "btn_green_pressed", "30" },
+            new[] { "button_yellow", "btn_yellow", "30" }, new[] { "button_yellow_pressed", "btn_yellow_pressed", "30" },
+            new[] { "button_red", "btn_red", "30" }, new[] { "button_red_pressed", "btn_red_pressed", "30" },
+            new[] { "button_grey", "btn_grey", "30" }, new[] { "button_grey_pressed", "btn_grey_pressed", "30" },
+            new[] { "bar_back", "bar_back", "12" }, new[] { "bar_fill", "bar_fill", "12" },
+            new[] { "icon_gear", "icon_gear", "0" }, new[] { "icon_sound", "icon_sound", "0" }, new[] { "icon_music", "icon_music", "0" },
+            new[] { "icon_chat", "icon_chat", "0" }, new[] { "icon_smile", "icon_smile", "0" }, new[] { "icon_coin", "icon_coin", "0" },
+            new[] { "icon_ping", "icon_ping", "0" }, new[] { "icon_people", "icon_people", "0" }, new[] { "icon_trophy", "icon_trophy", "0" },
+            new[] { "icon_close", "icon_close", "0" }, new[] { "icon_clock", "icon_clock", "0" }, new[] { "icon_dash", "icon_dash", "0" },
+            new[] { "icon_grab", "icon_grab", "0" }, new[] { "app_icon", "app_icon", "0" }
+        };
+
+        static Material Solid(string name, Color color, float smoothness = 0.1f)
+        {
+            var material = new Material(Shader.Find("Standard")) { color = color };
+            material.SetFloat("_Glossiness", smoothness);
+            return Save(name, material);
+        }
+
+        static Texture2D ArtTexture(string name, bool repeat = true)
+        {
+            string path = Art + "Textures/" + name + ".png";
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer == null) { Debug.LogError("[派对小岛] 缺少程序生成的贴图 " + path + "，先运行 tools/gen_textures.py"); return null; }
+            importer.wrapMode = repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            importer.alphaIsTransparency = true;
+            importer.mipmapEnabled = true;
+            importer.anisoLevel = 8;
+            importer.maxTextureSize = 2048;
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        /// <summary>
+        /// 天气用的贴图（Tools/gen_weather_textures.py）。导入设置和场景贴图不同：
+        /// 云噪声当数据用（关 sRGB、Repeat、开 Mip、不压缩）；雨丝和水花 Clamp + 透明；彩虹色带 Clamp、关 Mip。
+        /// </summary>
+        static Texture2D WeatherTexture(string name, bool repeat, bool data, bool mip)
+        {
+            string path = Art + "Textures/" + name + ".png";
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer == null) { Debug.LogError("[派对小岛] 缺少天气贴图 " + path + "，先运行 Tools/gen_weather_textures.py"); return null; }
+            importer.textureType = TextureImporterType.Default;
+            importer.wrapMode = repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            importer.sRGBTexture = !data;
+            importer.alphaIsTransparency = !data;
+            importer.mipmapEnabled = mip;
+            importer.anisoLevel = 1;
+            importer.filterMode = FilterMode.Bilinear;
+            importer.maxTextureSize = 512;
+            importer.textureCompression = data ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ;
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        /// <summary>用自写着色器建材质；着色器找不到或编译有错都算缺失（返回 null）。</summary>
+        static Material WeatherMaterial(string name, string shaderName, string textureProperty, Texture2D texture)
+        {
+            Shader shader = Shader.Find(shaderName);
+            if (shader == null) { Debug.LogError("[派对小岛] 找不到着色器 " + shaderName); return null; }
+            if (ShaderUtil.ShaderHasError(shader))
+            {
+                foreach (ShaderMessage message in ShaderUtil.GetShaderMessages(shader))
+                    Debug.LogError("[派对小岛] 着色器 " + shaderName + " 编译信息：" + message.severity + " 第 " + message.line + " 行 " + message.message);
+                return null;
+            }
+            if (texture == null) return null;
+            var material = new Material(shader);
+            material.SetTexture(textureProperty, texture);
+            return Save(name, material);
+        }
+
+        /// <summary>带贴图的哑光材质。tiling 是“每米重复几次”，场景搭建时再按物体尺寸换算。</summary>
+        static Material Textured(string name, string texture, float smoothness = 0.05f)
+        {
+            var material = new Material(Shader.Find("Standard")) { color = Color.white };
+            material.mainTexture = ArtTexture(texture);
+            material.SetFloat("_Glossiness", smoothness);
+            return Save(name, material);
+        }
+
+        static Material Blend(string name, string texture, Color tint)
+        {
+            var material = new Material(Shader.Find("Legacy Shaders/Particles/Alpha Blended"));
+            material.mainTexture = ArtTexture(texture, false);
+            material.SetColor("_TintColor", tint);
+            return Save(name, material);
+        }
+
+        static Texture2D ParkTexture(string name, bool repeat, bool srgb, bool alpha, int maxSize = 512, bool clampVOnly = false)
+        {
+            string path = Art + "Textures/" + name + ".png";
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer == null) { Debug.LogError("[派对小岛] 缺少游乐园贴图 " + path); return null; }
+            importer.textureType = TextureImporterType.Default;
+            importer.sRGBTexture = srgb;
+            importer.alphaIsTransparency = alpha;
+            importer.mipmapEnabled = true;
+            importer.filterMode = FilterMode.Bilinear;
+            importer.anisoLevel = repeat ? 4 : 1;
+            importer.maxTextureSize = maxSize;
+            if (clampVOnly)
+            {
+                importer.wrapModeU = TextureWrapMode.Repeat;
+                importer.wrapModeV = TextureWrapMode.Clamp;
+            }
+            else
+            {
+                importer.wrapMode = repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            }
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static Material ParkTiled(string name, string texture, Color tint, float smoothness = 0.06f)
+        {
+            var material = new Material(Shader.Find("Standard")) { color = tint };
+            material.mainTexture = ParkTexture(texture, true, true, false, 512);
+            material.SetFloat("_Glossiness", smoothness);
+            return Save(name, material);
+        }
+
+        static Material ParkCutout(string name, string texture, float smoothness = 0.08f)
+        {
+            var material = new Material(Shader.Find("Standard")) { color = Color.white };
+            material.mainTexture = ParkTexture(texture, false, true, true, 1024);
+            material.SetFloat("_Mode", 1f);
+            material.SetFloat("_Cutoff", 0.5f);
+            material.SetFloat("_Glossiness", smoothness);
+            material.EnableKeyword("_ALPHATEST_ON");
+            material.DisableKeyword("_ALPHABLEND_ON");
+            material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            material.renderQueue = 2450;
+            return Save(name, material);
+        }
+
+        static Material ParkTransparent(string name, Color color, float alpha, float smoothness, Texture2D tex, bool transparentMode)
+        {
+            var material = new Material(Shader.Find("Standard"));
+            color.a = alpha;
+            material.color = color;
+            if (tex != null) material.mainTexture = tex;
+            material.SetFloat("_Glossiness", smoothness);
+            material.SetFloat("_Mode", transparentMode ? 3f : 2f);
+            material.SetInt("_SrcBlend", transparentMode ? (int)UnityEngine.Rendering.BlendMode.One : (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            material.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            material.SetInt("_ZWrite", 0);
+            material.DisableKeyword("_ALPHATEST_ON");
+            if (transparentMode)
+            {
+                material.DisableKeyword("_ALPHABLEND_ON");
+                material.EnableKeyword("_ALPHAPREMULTIPLY_ON");
+            }
+            else
+            {
+                material.EnableKeyword("_ALPHABLEND_ON");
+                material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            }
+            material.renderQueue = 3000;
+            return Save(name, material);
+        }
+
+        static Color HexRgb(string hex)
+        {
+            if (ColorUtility.TryParseHtmlString("#" + hex, out Color c)) return c;
+            return Color.white;
+        }
+
+        static AudioClip LoadParkAudio(string fileName, AudioClipLoadType loadType, AudioCompressionFormat format, float quality = 0.65f)
+        {
+            string path = Art + "Audios/" + fileName + ".wav";
+            var importer = AssetImporter.GetAtPath(path) as AudioImporter;
+            if (importer == null) { Debug.LogError("[派对小岛] 缺少游乐园声音 " + path); return null; }
+            AudioImporterSampleSettings s = importer.defaultSampleSettings;
+            if (s.loadType != loadType || s.compressionFormat != format)
+            {
+                s.loadType = loadType;
+                s.compressionFormat = format;
+                s.quality = quality;
+                importer.defaultSampleSettings = s;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+        }
+
+        static Material Particle(string name, string texture, Color tint)
+        {
+            var material = new Material(Shader.Find("Legacy Shaders/Particles/Alpha Blended"));
+            material.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(texture);
+            if (material.mainTexture == null) Debug.LogError("[派对小岛] 缺少贴图 " + texture);
+            material.SetColor("_TintColor", tint);
+            return Save(name, material);
+        }
+
+        static Material Save(string name, Material material)
+        {
+            // mat_ 前缀：材质文件和同名贴图共存时 YooAsset 按文件名定址会撞名，运行时用不到文件名所以加前缀避开。
+            string path = Generated + "Materials/mat_" + name + ".mat";
+            AssetDatabase.DeleteAsset(path);
+            AssetDatabase.CreateAsset(material, path);
+            return material;
+        }
+
+        static string WhiteTexture()
+        {
+            string path = Art + "Textures/white.png";
+            var texture = new Texture2D(8, 8, TextureFormat.RGBA32, false);
+            var pixels = new Color32[64];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = new Color32(255, 255, 255, 255);
+            texture.SetPixels32(pixels);
+            File.WriteAllBytes(path, texture.EncodeToPNG());
+            AssetDatabase.ImportAsset(path);
+            return path;
+        }
+
+        [MenuItem("LobbySync/派对小岛/生成资源目录和场景")]
+        public static void Build()
+        {
+            Directory.CreateDirectory(Generated + "Materials");
+            AssetDatabase.Refresh();
+            var catalog = ScriptableObject.CreateInstance<PartyCatalog>();
+            int missing = 0;
+
+            var characters = new List<GameObject>();
+            foreach (string name in Characters)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Kenney + "Platformer/" + name + ".fbx");
+                if (prefab == null) { Debug.LogError("[派对小岛] 缺少角色 " + name); missing++; continue; }
+                characters.Add(prefab);
+            }
+            catalog.characters = characters.ToArray();
+
+            foreach (string name in Models)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Kenney + "Platformer/" + name + ".fbx");
+                if (prefab == null) { Debug.LogError("[派对小岛] 缺少模型 " + name); missing++; continue; }
+                catalog.models.Add(new PartyCatalog.Model { name = name, prefab = prefab });
+            }
+
+            foreach (ParkModelAsset pm in ParkAssetList.Models)
+            {
+                string path = Kenney + "Park/" + pm.Pack + "/" + pm.File + ".fbx";
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (prefab == null) { Debug.LogError("[派对小岛] 缺少游乐园模型 " + path); missing++; continue; }
+                catalog.models.Add(new PartyCatalog.Model { name = pm.Name, prefab = prefab });
+            }
+
+            for (int i = 0; i < Sounds.GetLength(0); i++)
+            {
+                string prefix = Kenney + "Audio/" + Sounds[i, 1];
+                var clips = new List<AudioClip>();
+                foreach (string file in Directory.GetFiles(Path.GetDirectoryName(prefix), Path.GetFileName(prefix) + "*.ogg"))
+                    clips.Add(AssetDatabase.LoadAssetAtPath<AudioClip>(file.Replace('\\', '/')));
+                if (clips.Count == 0) { Debug.LogError("[派对小岛] 缺少音效 " + prefix); missing++; }
+                catalog.sounds.Add(new PartyCatalog.Sound { name = Sounds[i, 0], clips = clips.ToArray() });
+            }
+
+            // 代码合成的声音（tools/gen_audio.py）。同名的会追加到已有的变体后面。
+            for (int i = 0; i < GeneratedSounds.GetLength(0); i++)
+            {
+                string path = Art + "Audios/" + GeneratedSounds[i, 1] + ".wav";
+                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+                if (clip == null) { Debug.LogError("[派对小岛] 缺少合成的声音 " + path + "，先运行 tools/gen_audio.py"); missing++; continue; }
+                var audioImporter = AssetImporter.GetAtPath(path) as AudioImporter;
+                if (audioImporter != null && (GeneratedSounds[i, 1].StartsWith("music") || GeneratedSounds[i, 1].StartsWith("weather_")) && !audioImporter.defaultSampleSettings.loadType.Equals(AudioClipLoadType.CompressedInMemory))
+                {
+                    AudioImporterSampleSettings settings = audioImporter.defaultSampleSettings;
+                    settings.loadType = AudioClipLoadType.CompressedInMemory;
+                    settings.compressionFormat = AudioCompressionFormat.Vorbis;
+                    settings.quality = 0.6f;
+                    audioImporter.defaultSampleSettings = settings;
+                    audioImporter.SaveAndReimport();
+                    clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+                }
+                catalog.sounds.RemoveAll(x => x.name == GeneratedSounds[i, 0]);
+                catalog.sounds.Add(new PartyCatalog.Sound { name = GeneratedSounds[i, 0], clips = new[] { clip } });
+            }
+
+            // 雷声：3 个变体放在同一个名字下（短音效，Decompress On Load 即默认设置）。
+            var thunder = new List<AudioClip>();
+            foreach (string file in WeatherThunder)
+            {
+                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(Art + "Audios/" + file + ".wav");
+                if (clip == null) { Debug.LogError("[派对小岛] 缺少雷声 " + file + "，先运行 Tools/gen_weather_audio.py"); missing++; continue; }
+                thunder.Add(clip);
+            }
+            catalog.sounds.Add(new PartyCatalog.Sound { name = "weather_thunder", clips = thunder.ToArray() });
+
+            // 游乐园音效（Staging/ParkArt）：音乐 Streaming+Vorbis，循环与短音效 DecompressOnLoad+ADPCM
+            foreach (string m in ParkMusic)
+            {
+                AudioClip clip = LoadParkAudio(m, AudioClipLoadType.Streaming, AudioCompressionFormat.Vorbis);
+                if (clip == null) { missing++; continue; }
+                catalog.sounds.Add(new PartyCatalog.Sound { name = m, clips = new[] { clip } });
+            }
+            foreach (string l in ParkLoopSounds)
+            {
+                AudioClip clip = LoadParkAudio(l, AudioClipLoadType.DecompressOnLoad, AudioCompressionFormat.ADPCM);
+                if (clip == null) { missing++; continue; }
+                catalog.sounds.Add(new PartyCatalog.Sound { name = l, clips = new[] { clip } });
+            }
+            foreach (string o in ParkOneShotSounds)
+            {
+                AudioClip clip = LoadParkAudio(o, AudioClipLoadType.DecompressOnLoad, AudioCompressionFormat.ADPCM);
+                if (clip == null) { missing++; continue; }
+                catalog.sounds.Add(new PartyCatalog.Sound { name = o, clips = new[] { clip } });
+            }
+            var boings = new List<AudioClip>();
+            foreach (string b in ParkTrampolineSounds)
+            {
+                AudioClip clip = LoadParkAudio(b, AudioClipLoadType.DecompressOnLoad, AudioCompressionFormat.ADPCM);
+                if (clip == null) { missing++; continue; }
+                boings.Add(clip);
+            }
+            if (boings.Count > 0) catalog.sounds.Add(new PartyCatalog.Sound { name = "park_trampoline_boing", clips = boings.ToArray() });
+            var glassSteps = new List<AudioClip>();
+            foreach (string g in ParkGlassStepSounds)
+            {
+                AudioClip clip = LoadParkAudio(g, AudioClipLoadType.DecompressOnLoad, AudioCompressionFormat.ADPCM);
+                if (clip == null) { missing++; continue; }
+                glassSteps.Add(clip);
+            }
+            if (glassSteps.Count > 0) catalog.sounds.Add(new PartyCatalog.Sound { name = "park_glass_step", clips = glassSteps.ToArray() });
+
+            for (int i = 0; i < Sprites.GetLength(0); i++)
+            {
+                string path = Kenney + Sprites[i, 1] + ".png";
+                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (importer == null) { Debug.LogError("[派对小岛] 缺少图片 " + path); missing++; continue; }
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteBorder = new Vector4(14f, 16f, 14f, 14f);
+                importer.SaveAndReimport();
+                catalog.sprites.Add(new PartyCatalog.NamedSprite { name = Sprites[i, 0], sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path) });
+            }
+
+            // 代码绘制的界面素材（tools/gen_ui.py）：名字 -> 文件名、九宫格边距。同名的会覆盖上面 Kenney 的。
+            foreach (string[] item in UiSprites)
+            {
+                string path = Art + "UI/" + item[1] + ".png";
+                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (importer == null) { Debug.LogError("[派对小岛] 缺少界面图片 " + path + "，先运行 tools/gen_ui.py"); missing++; continue; }
+                float border = float.Parse(item[2], System.Globalization.CultureInfo.InvariantCulture);
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteBorder = new Vector4(border, border, border, border);
+                importer.mipmapEnabled = false;
+                importer.alphaIsTransparency = true;
+                importer.SaveAndReimport();
+                catalog.sprites.RemoveAll(x => x.name == item[0]);
+                catalog.sprites.Add(new PartyCatalog.NamedSprite { name = item[0], sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path) });
+            }
+
+            // 小地图底图、箭头与 11 个设施图标
+            foreach (string mapSprite in ParkMapSprites)
+            {
+                string path = Art + "UI/" + mapSprite + ".png";
+                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (importer == null) { Debug.LogError("[派对小岛] 缺少地图图片 " + path); missing++; continue; }
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteBorder = Vector4.zero;
+                importer.mipmapEnabled = false;
+                importer.alphaIsTransparency = true;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                importer.SaveAndReimport();
+                catalog.sprites.RemoveAll(x => x.name == mapSprite);
+                catalog.sprites.Add(new PartyCatalog.NamedSprite { name = mapSprite, sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path) });
+            }
+
+            catalog.numberFont = AssetDatabase.LoadAssetAtPath<Font>(Kenney + "Fonts/Kenney Future.ttf");
+
+            var sky = new Material(Shader.Find("Skybox/Panoramic"));
+            sky.SetTexture("_MainTex", ArtTexture("sky_panorama"));
+            sky.SetFloat("_Exposure", 1f);
+            sky.SetColor("_Tint", new Color(0.5f, 0.5f, 0.5f, 1f));
+
+            var water = new Material(Shader.Find("PartyIsland/Water"));
+            water.mainTexture = ArtTexture("water");
+
+            string particles = Kenney + "Particles/";
+            var materials = new Dictionary<string, Material>
+            {
+                { "sky", Save("sky", sky) },
+                { "grass", Textured("grass", "grass") },
+                { "dirt", Textured("dirt", "cliff") },
+                { "sand", Textured("sand", "sand") },
+                { "path", Textured("path", "path") },
+                { "conveyor", Textured("conveyor", "conveyor", 0.3f) },
+                { "pad_stripes", Textured("pad_stripes", "pad_stripes", 0.3f) },
+                { "hazard", Textured("hazard", "hazard", 0.2f) },
+                { "arena_line", Textured("arena_line", "arena_line") },
+                { "white", Solid("white", Color.white) },
+                { "wood", Solid("wood", new Color(0.82f, 0.6f, 0.38f)) },
+                { "coral", Solid("coral", new Color(1f, 0.42f, 0.5f), 0.3f) },
+                { "gold", Solid("gold", new Color(1f, 0.79f, 0.24f), 0.7f) },
+                { "mint", Solid("mint", new Color(0.31f, 0.82f, 0.77f), 0.3f) },
+                { "far_island", Solid("far_island", new Color(0.55f, 0.78f, 0.72f)) },
+                { "blob_shadow", Blend("blob_shadow", "blob_shadow", new Color(0.5f, 0.5f, 0.5f, 0.42f)) },
+                { "glow", Blend("glow", "glow", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
+                { "ring", Blend("ring", "ring", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
+                { "stone", Textured("stone", "stone") },
+                { "stone_top", Textured("stone_top", "stone_top") },
+                { "dark", Solid("dark", new Color(0.25f, 0.28f, 0.34f)) },
+                { "pad", Solid("pad", new Color(0.98f, 0.45f, 0.55f)) },
+                { "water", Save("water", water) },
+                { "ball_a", Textured("ball_a", "ball_a", 0.55f) },
+                { "ball_c", Textured("ball_c", "ball_c", 0.55f) },
+                { "ball_b", Textured("ball_b", "ball_b", 0.55f) },
+                { "marker", Particle("marker", particles + "circle_03.png", new Color(1f, 0.85f, 0.2f, 0.5f)) },
+                { "fx_smoke", Particle("fx_smoke", particles + "smoke_04.png", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
+                { "fx_star", Particle("fx_star", particles + "star_06.png", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
+                { "fx_spark", Particle("fx_spark", particles + "spark_04.png", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
+                { "fx_circle", Particle("fx_circle", particles + "circle_02.png", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
+                { "fx_magic", Particle("fx_magic", particles + "magic_03.png", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
+                { "fx_confetti", Particle("fx_confetti", WhiteTexture(), new Color(0.5f, 0.5f, 0.5f, 0.5f)) }
+            };
+            // 天气（着色器在 AssetRaw/Shaders，随材质进 AssetBundle）。
+            materials["weather_sky"] = WeatherMaterial("weather_sky", "PartyIsland/WeatherSky", "_CloudTex", WeatherTexture("weather_cloud_noise", true, true, true));
+            materials["weather_rain"] = WeatherMaterial("weather_rain", "PartyIsland/Rain", "_MainTex", WeatherTexture("weather_rain_streak", false, false, true));
+            materials["weather_splash"] = WeatherMaterial("weather_splash", "PartyIsland/Rain", "_MainTex", WeatherTexture("weather_splash_atlas", false, false, true));
+            materials["weather_rainbow"] = WeatherMaterial("weather_rainbow", "PartyIsland/Rainbow", "_MainTex", WeatherTexture("weather_rainbow_ramp", false, false, false));
+            foreach (string weatherName in new[] { "weather_sky", "weather_rain", "weather_splash", "weather_rainbow" })
+                if (materials[weatherName] == null) { Debug.LogError("[派对小岛] 天气材质 " + weatherName + " 没建出来"); missing++; materials.Remove(weatherName); }
+
+            // 游乐园材质（ParkAssetList + ParkArt 贴图 + 招牌 Cutout）
+            Texture2D glassTex = ParkTexture("park_glass", true, true, true, 512);
+            Texture2D causticsTex = ParkTexture("park_caustics", true, false, false, 512);
+            Texture2D wallPaperA = ParkTexture("park_wallpaper_a", true, true, false, 512);
+            Texture2D wallPaperB = ParkTexture("park_wallpaper_b", true, true, false, 512);
+            Texture2D roofTileTex = ParkTexture("park_roof_tiles", true, true, false, 512);
+            materials[ParkAssetList.Glass] = ParkTransparent(ParkAssetList.Glass, HexRgb("BDEBFF"), 0.55f, 0.85f, glassTex, true);
+            materials[ParkAssetList.PoolWater] = ParkTransparent(ParkAssetList.PoolWater, HexRgb("63D2F2"), 0.62f, 0.78f, causticsTex, true);
+            materials[ParkAssetList.FloorWood] = ParkTiled(ParkAssetList.FloorWood, "park_floor_wood", Color.white);
+            materials[ParkAssetList.PoolTile] = ParkTiled(ParkAssetList.PoolTile, "park_pool_tile", Color.white, 0.15f);
+            materials["park_bridge_planks"] = ParkTiled("park_bridge_planks", "park_bridge_planks", Color.white);
+            materials["park_soft_mat"] = ParkTiled("park_soft_mat", "park_soft_mat", Color.white);
+            materials["park_rock"] = ParkTiled("park_rock", "park_rock", Color.white);
+            materials[ParkAssetList.FloorTile] = Solid(ParkAssetList.FloorTile, HexRgb("F2F6FA"), 0.15f);
+            materials[ParkAssetList.PoolEdge] = Solid(ParkAssetList.PoolEdge, HexRgb("F4FBFF"), 0.15f);
+            materials[ParkAssetList.Metal] = Solid(ParkAssetList.Metal, HexRgb("AEB9CC"), 0.5f);
+            materials[ParkAssetList.Rope] = Solid(ParkAssetList.Rope, HexRgb("C9A56B"), 0.08f);
+            materials[ParkAssetList.Rubber] = Solid(ParkAssetList.Rubber, HexRgb("39465C"), 0.1f);
+            materials[ParkAssetList.Trim] = Solid(ParkAssetList.Trim, Color.white, 0.1f);
+            materials[ParkAssetList.Trim + ParkAssetList.FadeSuffix] = ParkTransparent(ParkAssetList.Trim + ParkAssetList.FadeSuffix, Color.white, 1f, 0.1f, null, false);
+            foreach (ParkMaterialAsset pm in ParkAssetList.Materials)
+            {
+                if (materials.ContainsKey(pm.Name)) continue;
+                bool isFade = pm.Name.EndsWith(ParkAssetList.FadeSuffix);
+                bool isRoof = pm.Name.StartsWith(ParkAssetList.RoofPrefix);
+                Texture2D tex = isRoof ? roofTileTex : (pm.Name.Contains("_4") ? wallPaperA : wallPaperB);
+                if (isFade)
+                {
+                    materials[pm.Name] = ParkTransparent(pm.Name, HexRgb(pm.Color), pm.Alpha, 0.08f, tex, false);
+                }
+                else
+                {
+                    var mat = new Material(Shader.Find("Standard")) { color = HexRgb(pm.Color), mainTexture = tex };
+                    mat.SetFloat("_Glossiness", 0.08f);
+                    materials[pm.Name] = Save(pm.Name, mat);
+                }
+            }
+            foreach (string signTex in ParkSignTextures)
+                materials[signTex] = ParkCutout(signTex, signTex);
+
+            foreach (KeyValuePair<string, Material> pair in materials)
+                catalog.materials.Add(new PartyCatalog.NamedMaterial { name = pair.Key, material = pair.Value });
+
+            AssetDatabase.DeleteAsset(CatalogPath);
+            AssetDatabase.CreateAsset(catalog, CatalogPath);
+            AssetDatabase.SaveAssets();
+
+            // 场景只是一个空壳（世界由 PartyWorldView 在代码里搭），保证打包有场景可用
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            EditorSceneManager.SaveScene(scene, ScenePath);
+
+            // 界面窗口 Prefab 一并重新生成；从磁盘重新读 catalog——上面的场景保存会触发 UnloadUnusedAssets，
+            // 内存里的 ScriptableObject 实例可能已被卸载变成假 null。
+            PartyUIPrefabBuilder.BuildAll(AssetDatabase.LoadAssetAtPath<PartyCatalog>(CatalogPath));
+
+            var scenes = new List<EditorBuildSettingsScene> { new EditorBuildSettingsScene(ScenePath, true), new EditorBuildSettingsScene("Assets/Scenes/main.unity", true) };
+            foreach (EditorBuildSettingsScene existing in EditorBuildSettings.scenes)
+                if (existing.path != ScenePath && existing.path != "Assets/Scenes/main.unity") scenes.Add(existing);
+            EditorBuildSettings.scenes = scenes.ToArray();
+            AssetDatabase.SaveAssets();
+            Debug.Log("[派对小岛] 资源目录和场景已生成：角色 " + catalog.characters.Length + "，模型 " + catalog.models.Count + "，音效 " + catalog.sounds.Count +
+                      "，图片 " + catalog.sprites.Count + "，材质 " + catalog.materials.Count + "，缺失 " + missing);
+            if (Application.isBatchMode && missing > 0) EditorApplication.Exit(1);
+        }
+
+        /// <summary>YooAsset 离线模式资源构建：DefaultPackage → StreamingAssets。</summary>
+        public static bool BuildYooAsset()
+        {
+            string versionDir = AssetBundleBuilderHelper.GetDefaultBuildOutputRoot() + "/StandaloneWindows64/DefaultPackage/dev";
+            if (Directory.Exists(versionDir)) Directory.Delete(versionDir, true);
+            var buildParameters = new BuiltinBuildParameters
+            {
+                BuildOutputRoot = AssetBundleBuilderHelper.GetDefaultBuildOutputRoot(),
+                BuildinFileRoot = AssetBundleBuilderHelper.GetStreamingAssetsRoot(),
+                BuildPipeline = "BuiltinBuildPipeline",
+                BuildBundleType = (int)EBuildBundleType.AssetBundle,
+                BuildTarget = BuildTarget.StandaloneWindows64,
+                PackageName = "DefaultPackage",
+                PackageVersion = "dev",
+                EnableSharePackRule = true,
+                VerifyBuildingResult = true,
+                FileNameStyle = EFileNameStyle.HashName,
+                BuildinFileCopyOption = EBuildinFileCopyOption.ClearAndCopyAll,
+                BuildinFileCopyParams = "DefaultPackage",
+                CompressOption = ECompressOption.LZ4
+            };
+            var pipeline = new BuiltinBuildPipeline();
+            YooAsset.Editor.BuildResult result = pipeline.Run(buildParameters, true);
+            Debug.Log("[派对小岛] YooAsset 构建：" + (result.Success ? "成功" : "失败 " + result.ErrorInfo));
+            return result.Success;
+        }
+
+        /// <summary>HybridCLR 流程：Generate All → 编译热更新 DLL → 拷进 AssetRaw/DLL。AOT 补充元数据需要先有 IL2CPP 构建。</summary>
+        public static void BuildHybridDlls()
+        {
+#if ENABLE_HYBRIDCLR
+            PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone, ScriptingImplementation.IL2CPP);
+            HybridCLR.Editor.Commands.PrebuildCommand.GenerateAll();
+            BuildDLLCommand.BuildAndCopyDlls(BuildTarget.StandaloneWindows64);
+#else
+            Debug.LogError("[派对小岛] ENABLE_HYBRIDCLR 未定义，先执行 BuildDLLCommand.EnableHybridCLR");
+            if (Application.isBatchMode) EditorApplication.Exit(1);
+#endif
+        }
+
+        /// <summary>HybridCLR 一条龙：Generate All → 编译热更 DLL → 拷 AssetRaw → YooAsset → 打 IL2CPP 开发包到 Windows_dev。</summary>
+        public static void BuildDevHybrid()
+        {
+            BuildHybridDlls();
+            BuildPlayerImpl(ScriptingImplementation.IL2CPP, OutputExe);
+        }
+
+        /// <summary>打 Windows 开发包：热更 DLL → 生成 link.xml → 资源目录 → UI Prefab → YooAsset → 播放器。可 batchmode 调 -executeMethod。</summary>
+        [MenuItem("LobbySync/派对小岛/打 Windows 开发包")]
+        public static void BuildWindowsPlayer()
+        {
+#if ENABLE_HYBRIDCLR
+            HybridCLR.Editor.Commands.CompileDllCommand.CompileDll(BuildTarget.StandaloneWindows64);
+            HybridCLR.Editor.Commands.LinkGeneratorCommand.GenerateLinkXml(BuildTarget.StandaloneWindows64);
+            BuildDLLCommand.CopyHotUpdateAssembliesToAssetPath();
+            AssetDatabase.Refresh();
+#endif
+            BuildPlayerImpl(ScriptingImplementation.Mono2x, OutputExe);
+        }
+
+        /// <summary>打 Windows IL2CPP 包（HybridCLR 的目标后端），输出到 Builds/Windows_il2cpp/。</summary>
+        public static void BuildWindowsPlayerIL2CPP() => BuildPlayerImpl(ScriptingImplementation.IL2CPP, "../Builds/Windows_il2cpp/PartyIslandTE.exe");
+
+        /// <summary>正式发布包（IL2CPP + HybridCLR）：GenerateAll + 拷贝热更与 AOT 元数据 DLL → 打包到 Builds/Windows/PartyIslandTE.exe。</summary>
+        [MenuItem("LobbySync/派对小岛/打 Windows 正式包 (IL2CPP+HybridCLR)")]
+        public static void BuildWindowsFormalHybrid()
+        {
+            BuildHybridDlls();
+            BuildPlayerImpl(ScriptingImplementation.IL2CPP, "../Builds/Windows/PartyIslandTE.exe");
+        }
+
+        static void BuildPlayerImpl(ScriptingImplementation backend, string outputExe)
+        {
+            Build();
+            if (!BuildYooAsset())
+            {
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                return;
+            }
+            PlayerSettings.productName = "PartyIslandTE";
+            PlayerSettings.companyName = "LobbySyncDemo";
+            PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone, backend);
+            var appIcon = AssetDatabase.LoadAssetAtPath<Texture2D>(Art + "UI/app_icon.png");
+            if (appIcon != null) PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Unknown, new[] { appIcon });
+            PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+            PlayerSettings.defaultScreenWidth = 1600;
+            PlayerSettings.defaultScreenHeight = 900;
+            PlayerSettings.runInBackground = true;
+            PlayerSettings.resizableWindow = true;
+            PlayerSettings.colorSpace = ColorSpace.Gamma;
+            UnityEditor.Build.Reporting.BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { "Assets/Scenes/main.unity" },
+                locationPathName = outputExe,
+                target = BuildTarget.StandaloneWindows64,
+                options = BuildOptions.None
+            });
+            Debug.Log("[派对小岛] 打包结果：" + report.summary.result + "，大小 " + report.summary.totalSize + " 字节，错误 " + report.summary.totalErrors);
+            if (Application.isBatchMode && report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);
+        }
+    }
+}

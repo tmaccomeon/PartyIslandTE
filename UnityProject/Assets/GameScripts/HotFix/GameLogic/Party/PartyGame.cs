@@ -1,0 +1,303 @@
+using Cysharp.Threading.Tasks;
+using TEngine;
+using UnityEngine;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>
+    /// 派对小岛的总指挥：一个 MonoBehaviour，由 GameApp.Party 在登录流程里创建。
+    /// 负责读命令行和本地设置、创建会话（服务端 + 机器人 + 本地客户端）、
+    /// 登录前的预览世界、登录、每帧驱动网络/输入/画面/界面、自动退出和截图。
+    /// </summary>
+    public sealed class PartyGame : MonoBehaviour
+    {
+        /// <summary>资源目录（FlowLoad 载入后可用）。</summary>
+        public static PartyCatalog Catalog { get; private set; }
+        /// <summary>把资源目录交回（FlowLoad 载入后调用）。</summary>
+        public static void SetCatalog(PartyCatalog catalog) => Catalog = catalog;
+
+        readonly PartySession session = new PartySession();
+        IFsm<PartyGame> fsm;
+        FlowLogin flowLogin;
+        PartyInputSource inputSource;
+        IPartyInput inputDevice;
+        IPlatformProfile platform;
+        PartyShotDirector shotDirector;
+        PartyWorldView view;
+        PartyHud hud;
+        Camera fallbackCamera;
+
+        /// <summary>测试注入的输入（优先于键盘）。</summary>
+        public System.Func<PartyInput> InputOverride;
+        /// <summary>测试模式下即使给了 InputOverride 也让角色“表现先行”。</summary>
+        public bool LeadWithOverride;
+        double quitAfterSeconds;
+        bool started;
+        bool firstFrameLogged;
+        bool perfClock;
+        float clockTimer;
+        PartyInput localInput;
+
+        public PartyClient LocalClient => session.LocalClient;
+        public PartyWorldView View => view;
+        public PartyHud Hud => hud;
+        public PartySession Session => session;
+        public IPlatformProfile Platform => platform;
+        public IPartyInput InputDevice => inputDevice;
+
+        /// <summary>由 GameApp.Party 创建后调用：建流程状态机，从预载开始。</summary>
+        public void StartFlow()
+        {
+            flowLogin = new FlowLogin();
+            fsm = GameModule.Fsm.CreateFsm<PartyGame>("Party", this, new FlowLoad(), flowLogin, new FlowIsland());
+            fsm.Start<FlowLoad>();
+        }
+
+        /// <summary>测试注入的命令行（优先于真实的进程参数）。</summary>
+        public static string[] CommandLineOverride;
+
+        /// <summary>入口：解析命令行，起服务端和机器人，造预览世界，打开登录界面。</summary>
+        public void BeginLogin(string[] args)
+        {
+            if (CommandLineOverride != null) args = CommandLineOverride;
+            for (int i = 0; i < args.Length; i++)
+                if (args[i] == "--touch" || args[i] == "--shots-touch")
+                {
+                    PlatformProfiles.Override = PlatformProfiles.DesktopTouch();
+                    break;
+                }
+            platform = PlatformProfiles.Current;
+            PartySettings.Prefix = "PartyIslandTE.";
+            PartySettings.Load();
+            PartySettings.ApplyQuality();
+
+            inputSource = platform.CreateInputSource();
+            inputDevice = (inputSource as PartyInputAdapter)?.Device;
+            shotDirector = PartyShotDirector.Create(this);
+            PartyWeatherSource.Reset();
+            ApplyCommandLine(args);      // 含 --weather N（写入服务端 WeatherLock，经快照同步）
+
+            session.Start();
+            hud = new PartyHud(platform.CreateUIFont(), session);
+            hud.OnLogin = Login;
+            hud.OnChatSubmit = text => LocalClient?.SendChat(text);
+            hud.OnEmote = emote => inputSource.QueueEmote(emote);
+            hud.OnSound = sound => view?.PlayUi(sound);
+            hud.OnQuit = QuitGame;
+            hud.ShowLogin().Forget();
+
+            if (session.BotCount > 0) ShowPreview();
+            else
+            {
+                fallbackCamera = new GameObject("Fallback Camera").AddComponent<Camera>();
+                fallbackCamera.clearFlags = CameraClearFlags.SolidColor;
+                fallbackCamera.backgroundColor = new Color(0.36f, 0.66f, 0.97f);
+            }
+            started = true;
+        }
+
+        void ApplyCommandLine(string[] args)
+        {
+            session.ApplyCommandLine(args);
+            for (int i = 0; i < args.Length; i++)
+            {
+                bool hasValue = i + 1 < args.Length;
+                if (args[i] == "--perf") { shotDirector.EnablePerf(); perfClock = true; }
+                else if (args[i] == "--quit-after" && hasValue) quitAfterSeconds = double.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
+                else if (args[i] == "--shots" && hasValue) shotDirector.Enable(args[i + 1]);
+                else if (args[i] == "--shots-layout" && hasValue) shotDirector.EnableLayout(args[i + 1]);
+                else if (args[i] == "--shots-uplook" && hasValue) shotDirector.EnableUpLook(args[i + 1]);
+                else if (args[i] == "--shots-gameend" && hasValue) shotDirector.EnableGameEnd(args[i + 1]);
+                else if (args[i] == "--shots-weather" && hasValue) shotDirector.EnableWeather(args[i + 1]);
+                else if (args[i] == "--shots-weather-sync" && hasValue) shotDirector.EnableWeatherSync(args[i + 1]);
+                else if (args[i] == "--shots-park" && hasValue) shotDirector.EnablePark(args[i + 1]);
+                else if (args[i] == "--shots-touch" && hasValue) shotDirector.EnableTouch(args[i + 1]);
+                else if (args[i] == "--replay-hash" && hasValue)
+                {
+                    // 确定性回放：6000 帧固定输入每 100 帧一个状态指纹，写完退出（验证各端一致用）
+                    string replayPath = args[i + 1];
+                    PartyReplay.WriteFingerprints(replayPath);
+                    Debug.Log("[PartyIsland] 确定性回放指纹已写到 " + replayPath);
+                    Application.Quit();
+                }
+                else if (args[i] == "--dump-ui") DumpUI();
+            }
+        }
+
+        /// <summary>--dump-ui：6 秒后把每个 Canvas/Graphic 的状态打出来，查界面不显示的问题。</summary>
+        async void DumpUI()
+        {
+            await Cysharp.Threading.Tasks.UniTask.Delay(System.TimeSpan.FromSeconds(6));
+            foreach (Canvas c in Object.FindObjectsOfType<Canvas>(true))
+            {
+                RectTransform r = c.transform as RectTransform;
+                Debug.Log("[探针] canvas=" + Full(c.transform) + " root=" + c.isRootCanvas + " mode=" + c.renderMode +
+                          " cam=" + (c.worldCamera != null ? c.worldCamera.name : "null") + " order=" + c.sortingOrder +
+                          " layer=" + c.gameObject.layer + " scale=" + (r != null ? r.lossyScale.ToString() : "-") +
+                          " rect=" + (r != null ? r.rect.ToString() : "-") + " active=" + c.gameObject.activeInHierarchy + " enabled=" + c.enabled);
+            }
+            foreach (var g in Object.FindObjectsOfType<UnityEngine.UI.Graphic>(true))
+            {
+                RectTransform r = g.transform as RectTransform;
+                Debug.Log("[探针] graphic=" + Full(g.transform) + " rect=" + r.rect + " lossy=" + r.lossyScale +
+                          " active=" + g.gameObject.activeInHierarchy + " raycast=" + g.raycastTarget + " sprite=" + (g is UnityEngine.UI.Image im && im.sprite != null ? im.sprite.name : "-") + " font=" + (g is UnityEngine.UI.Text tx && tx.font != null ? tx.font.name : "null"));
+            }
+            string Full(Transform t) { string s = t.name; while (t.parent != null) { t = t.parent; s = t.name + "/" + s; } return s; }
+        }
+
+        /// <summary>登录前：用第一个机器人的视角慢慢绕着小岛看，当作登录界面的背景。</summary>
+        void ShowPreview()
+        {
+            view = new PartyWorldView(session.GetBotClient(0), Catalog)
+            {
+                OverviewPosition = new Vector3(4f, 24f, -36f),
+                OverviewTarget = new Vector3(4f, 0f, -1f),
+                MuteWorld = true
+            };
+            view.Camera.transform.position = view.OverviewPosition.Value;
+            view.Camera.transform.LookAt(view.OverviewTarget);
+        }
+
+        /// <summary>登录：创本地客户端，换上正式的画面层，从俯瞰全岛落到自己身后。</summary>
+        public void Login(string playerName) => Login(playerName, -1, -1);
+
+        public void Login(string playerName, int color, int look)
+        {
+            if (session.LocalClient != null) return;
+            Vector3 fromPosition = new Vector3(2f, 17f, -27f);
+            Quaternion fromRotation = Quaternion.LookRotation(new Vector3(0f, -17f, 26f));
+            if (view != null)
+            {
+                fromPosition = view.Camera.transform.position;
+                fromRotation = view.Camera.transform.rotation;
+                view.Dispose();
+            }
+            if (fallbackCamera != null) Destroy(fallbackCamera.gameObject);
+
+            PartyClient client = session.Login(playerName, color, look);
+            view = new PartyWorldView(client, Catalog) { InputDevice = inputDevice };
+            view.Camera.transform.SetPositionAndRotation(fromPosition, fromRotation);
+            view.Rig.BlendFrom(fromPosition, fromRotation, 2.4f);      // 开场运镜：从俯瞰全岛慢慢落到自己身后
+            view.OnEvent = (e, at) => hud.HandleWorldEvent(e, at, client, view);
+
+            flowLogin.GoIsland();
+            hud.ShowGame(inputDevice as TouchInput).Forget();
+            if (session.JoinedExisting) hud.AddSystemLine("已加入本机正在运行的小岛（先开的那个窗口是主机，关掉它这边会断线）。");
+            hud.AddSystemLine("欢迎来到派对小岛！沙地是“抢金币”场地，站进去 2 个人就开局。");
+            view.PlayUi("start");
+        }
+
+        PartyInput ReadLocalInput()
+        {
+            if (InputOverride != null) return InputOverride();
+            if (session.HasAutoPilot) return session.ReadLocalInput(inputSource, null, false);
+
+            // 键盘给的是“相对镜头”的方向，这里按相机的水平角换算成世界方向再发出去。
+            // 相机角度只在本机用，发给服务器的输入里没有它。
+            PartyInput input = inputSource.Read(hud.IsTyping || hud.MenuOpen);
+            PartyCameraRig.InputToWorld(input.X, input.Z, view.Rig.Yaw, out sbyte worldX, out sbyte worldZ);
+            input.X = worldX;
+            input.Z = worldZ;
+            return input;
+        }
+
+        void Update()
+        {
+            if (!started) return;
+            double dt = Time.unscaledDeltaTime;
+            if (!firstFrameLogged)
+            {
+                firstFrameLogged = true;
+                Debug.Log("[性能] 启动到界面可操作 " + Time.realtimeSinceStartup.ToString("0.00") + " 秒");
+            }
+
+            hud.HandleKeys();
+            if (inputDevice != null)
+            {
+                bool blocked = hud.IsTyping || hud.MenuOpen || hud.BigMapOpen;
+                inputDevice.Tick(Time.unscaledDeltaTime, blocked);
+                if (!hud.IsTyping && !hud.MenuOpen && inputDevice.OpenMapPressed) hud.ToggleBigMap();
+                if (!hud.MenuOpen && !hud.BigMapOpen && inputDevice.OpenChatPressed) hud.ToggleTouchChat();
+            }
+            session.Update(dt);
+
+            PartyClient client = session.LocalClient;
+            if (client != null)
+            {
+                if (client.Sync.State == SyncClientState.Running)
+                {
+                    PartyInput input = ReadLocalInput();
+                    client.Sync.SetLocalInput(input);
+                    bool manual = !session.HasAutoPilot && (InputOverride == null || LeadWithOverride);
+                    if (view != null)
+                    {
+                        view.LocalMoveHint = manual ? Vector2.ClampMagnitude(new Vector2(input.X, input.Z) / 127f, 1f) : Vector2.zero;
+                        view.LocalSprintHint = manual && input.Has(PartyInput.Sprint);
+                    }
+                }
+
+                if (view != null)
+                {
+                    view.CameraInputBlocked = hud.IsTyping || hud.MenuOpen || hud.BigMapOpen;
+                    if (view.Alive) view.Render((float)client.Sync.InterpolationAlpha, Time.unscaledDeltaTime);
+                }
+                hud.Refresh(client, view, session.Server != null ? session.Server.Sync.PlayerCount : 0);
+            }
+            else if (view != null && view.Alive && session.BotCount > 0)
+            {
+                // 登录界面的背景：镜头慢慢绕岛转
+                float angle = Time.unscaledTime * 0.07f;
+                view.OverviewPosition = new Vector3(4f + Mathf.Sin(angle) * 38f, 24f, -1f - Mathf.Cos(angle) * 36f);
+                view.Render((float)session.GetBotClient(0).Sync.InterpolationAlpha, Time.unscaledDeltaTime);
+            }
+
+            if (perfClock)
+            {
+                clockTimer += (float)dt;
+                if (clockTimer >= 5f)
+                {
+                    clockTimer = 0f;
+                    var serverWorld = session.Server?.Sync.GetLineWorld(1);
+                    var c = session.LocalClient;
+                    Debug.Log("[时钟] 真实 " + Time.realtimeSinceStartup.ToString("0.0") + " 秒" +
+                        (serverWorld != null ? "，服务端第 " + serverWorld.Frame + " 帧" : "") +
+                        (c != null ? "，客户端第 " + c.Sync.World.Frame + " 帧，应用 " + c.Sync.Stats.FramesApplied +
+                            "，追帧 " + c.Sync.Stats.CatchUpFrames + "，积压 " + c.Sync.Backlog +
+                            "，最大积压 " + c.Sync.Stats.MaxBacklog + "，卡顿 " + c.Sync.Stats.StallCount : ""));
+                }
+            }
+
+            if (quitAfterSeconds > 0 && Time.realtimeSinceStartupAsDouble > quitAfterSeconds) QuitGame();
+        }
+
+        /// <summary>退出游戏（编辑器里停播放，打包版退进程）。</summary>
+        void QuitGame()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        void OnDestroy()
+        {
+            if (fsm != null) { GameModule.Fsm.DestroyFsm<PartyGame>("Party"); fsm = null; }
+            hud?.Dispose();
+            GameModule.UI.CloseUI<PartyLoadingUI>();
+            view?.Dispose();
+            session.Stop();
+            if (Catalog != null)
+            {
+                GameModule.Resource.UnloadAsset(Catalog);  // 与 FlowLoad 的 LoadAssetAsync<PartyCatalog> 成对
+                Catalog = null;
+            }
+            PlatformProfiles.Override = null;
+        }
+
+        void OnApplicationFocus(bool focus)
+        {
+            AudioListener.volume = focus || !PartySettings.MuteOnFocusLoss ? 1f : 0f;
+        }
+    }
+}

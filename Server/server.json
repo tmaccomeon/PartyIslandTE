@@ -1,0 +1,30 @@
+{
+  // 业务通道（登录、聊天）和场景通道（帧同步）各用一个端口
+  "BusinessPort": 7800,
+  "ScenePort": 7801,
+  // 告诉客户端去哪里连场景服；业务服和场景服可以放在不同机器上
+  "AdvertisedSceneHost": "127.0.0.1",
+  "AdvertisedScenePort": 7801,
+  // 入场票签名密钥：正式使用前必须改掉
+  "TicketSecret": "lobbysync-demo-secret-change-me!",
+  "TicketTtlSeconds": 3600,
+  "Sync": {
+    "TickRate": 30,
+    "MaxPlayersPerLine": 40,
+    "MaxLines": 8,
+    "HashCheckInterval": 30,
+    "HistoryFrames": 600,
+    "ReconnectGraceSeconds": 20,
+    "SnapshotChunkBytes": 16384,
+    "MaxInputBytes": 64,
+    "MaxTicksPerUpdate": 10,
+    "CloseEmptyLines": true
+  },
+  "Rpc": {
+    "RetryIntervalSeconds": 1,
+    "MaxRetries": 20,
+    "DedupeWindow": 4096,
+    "SessionTimeoutSeconds": 120,
+    "ReconnectDelaySeconds": 1
+  }
+}

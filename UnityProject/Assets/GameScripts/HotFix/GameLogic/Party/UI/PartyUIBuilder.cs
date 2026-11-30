@@ -1,0 +1,652 @@
+using System;
+using LobbySync.Unity;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>
+    /// 按钮的手感：鼠标移上去放大一点并响一声，按下时缩一下。
+    /// </summary>
+    public class PartyButtonFx : MonoBehaviour, UnityEngine.EventSystems.IPointerEnterHandler, UnityEngine.EventSystems.IPointerExitHandler,
+        UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IPointerUpHandler
+    {
+        public static Action<string> Sound;
+        float target = 1f;
+        bool down;
+
+        public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData e) { target = 1.06f; Sound?.Invoke("hover"); }
+        public void OnPointerExit(UnityEngine.EventSystems.PointerEventData e) { target = 1f; down = false; }
+        public void OnPointerDown(UnityEngine.EventSystems.PointerEventData e) { down = true; }
+        public void OnPointerUp(UnityEngine.EventSystems.PointerEventData e) { down = false; }
+        void OnDisable() { transform.localScale = Vector3.one; target = 1f; down = false; }
+
+        void Update()
+        {
+            float goal = down ? 0.95f : target;
+            transform.localScale = Vector3.one * Mathf.Lerp(transform.localScale.x, goal, 1f - Mathf.Exp(-22f * Time.unscaledDeltaTime));
+        }
+    }
+
+    /// <summary>面板出现时的弹出动效：从小一点放大到正常大小，带一点回弹。</summary>
+    public class PartyPop : MonoBehaviour
+    {
+        public float Duration = 0.22f;
+        float time;
+
+        void OnEnable() { time = 0f; transform.localScale = Vector3.one * 0.85f; }
+
+        void Update()
+        {
+            if (time >= Duration) return;
+            time += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(time / Duration);
+            float back = 1f + 2.2f * Mathf.Pow(t - 1f, 3f) + 1.2f * Mathf.Pow(t - 1f, 2f);
+            transform.localScale = Vector3.one * Mathf.LerpUnclamped(0.85f, 1f, back);
+        }
+    }
+
+    /// <summary>
+    /// 界面布局：派对小岛所有窗口的层级和样式都写在这里。
+    /// 编辑器工具 PartyUIPrefabBuilder 调用这些方法生成带 m_ 前缀命名的 Prefab 存到 AssetRaw/UI；
+    /// 运行时 UIWindow 按同样的节点名绑定，名字牌、飘字等动态节点也由这里现造。
+    /// 布局以 1600×900 为基准，和存档版逐像素一致。
+    /// </summary>
+    public static class PartyUIBuilder
+    {
+        public const float ReferenceWidth = 1600f, ReferenceHeight = 900f;
+
+        public static readonly string[] EmoteLabels = { "点头", "摇头", "坐下", "挥手" };
+        public static readonly string[] EmoteMarks = { "好！", "不～", "zZ", "嗨！" };
+        public static readonly string[] LookNames = { "圆圆", "点点", "条条", "糖糖", "团团" };
+        public static readonly Color Ink = new Color(0.13f, 0.2f, 0.29f), InkSoft = new Color(0.42f, 0.49f, 0.58f);
+        public static readonly Color Gold = new Color(1f, 0.84f, 0.37f), Good = new Color(0.29f, 0.87f, 0.5f),
+            Warn = new Color(1f, 0.79f, 0.24f), Bad = new Color(1f, 0.42f, 0.5f);
+
+        public static readonly Vector2 TL = new Vector2(0f, 1f), TR = new Vector2(1f, 1f), BL = new Vector2(0f, 0f),
+            BR = new Vector2(1f, 0f), TC = new Vector2(0.5f, 1f), BC = new Vector2(0.5f, 0f), CC = new Vector2(0.5f, 0.5f);
+
+        public static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);
+
+        // ---- 搭界面的小工具 ----------------------------------------------
+
+        /// <summary>热更程序集里的脚本序列化不进 Prefab：编辑器生成 Prefab 时跳过，运行时才真挂。</summary>
+        static T Attach<T>(GameObject go) where T : Component
+        {
+            return Application.isPlaying ? go.AddComponent<T>() : null;
+        }
+
+        /// <summary>运行时给窗口里所有按钮补挂按钮动效（Prefab 里挂不了热更脚本）。</summary>
+        public static void AttachButtonFx(Transform root)
+        {
+            foreach (Button button in root.GetComponentsInChildren<Button>(true))
+                if (button.GetComponent<PartyButtonFx>() == null) button.gameObject.AddComponent<PartyButtonFx>();
+        }
+
+        /// <summary>Prefab 里烘的 PartyUIFont 是编辑器动态字体，打包后不可用；窗口绑定后统一换成运行时平台字体。</summary>
+        public static void ApplyRuntimeFont(Transform root)
+        {
+            Font font = PartyHud.UIFont;
+            if (font == null) return;
+            foreach (Text t in root.GetComponentsInChildren<Text>(true))
+                t.font = font;
+        }
+
+        /// <summary>运行时给指定节点补挂弹出动画。</summary>
+        public static void AttachPop(Transform root, string path, float duration = -1f)
+        {
+            Transform t = root.Find(path);
+            if (t == null) return;
+            var pop = t.gameObject.AddComponent<PartyPop>();
+            if (duration > 0f) pop.Duration = duration;
+        }
+
+        public static RectTransform Stretch(string name, Transform parent)
+        {
+            var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+            rect.SetParent(parent, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+            return rect;
+        }
+
+        /// <summary>按锚点和尺寸放一个矩形：anchor 是父物体上的参考点（0~1），pivot 是自身对齐点。</summary>
+        public static RectTransform Box(string name, Transform parent, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size)
+        {
+            var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+            rect.SetParent(parent, false);
+            rect.anchorMin = anchor;
+            rect.anchorMax = anchor;
+            rect.pivot = pivot;
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+            return rect;
+        }
+
+        public static Image Sprite(PartyCatalog assets, RectTransform rect, string sprite, Color color, bool sliced = true)
+        {
+            var image = rect.gameObject.AddComponent<Image>();
+            image.sprite = assets.GetSprite(sprite);
+            image.type = sliced ? Image.Type.Sliced : Image.Type.Simple;
+            image.color = color;
+            return image;
+        }
+
+        public static Image Icon(PartyCatalog assets, string name, Transform parent, string sprite, Vector2 anchor, Vector2 position, float size, Color color)
+        {
+            Image image = Sprite(assets, Box(name, parent, anchor, anchor, position, new Vector2(size, size)), sprite, color, false);
+            image.raycastTarget = false;
+            return image;
+        }
+
+        public static Text Label(Font font, string name, Transform parent, string text, int size, TextAnchor anchor, Color color, bool outline = false)
+        {
+            RectTransform rect = Stretch(name, parent);
+            rect.offsetMin = new Vector2(16f, 10f);
+            rect.offsetMax = new Vector2(-16f, -10f);
+            return MakeText(font, rect, text, size, anchor, color, outline);
+        }
+
+        public static Text LabelAt(Font font, string name, Transform parent, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size,
+            string text, int fontSize, TextAnchor align, Color color, bool outline = false) =>
+            MakeText(font, Box(name, parent, anchor, pivot, position, size), text, fontSize, align, color, outline);
+
+        public static Text MakeText(Font font, RectTransform rect, string text, int size, TextAnchor anchor, Color color, bool outline)
+        {
+            var label = rect.gameObject.AddComponent<Text>();
+            label.font = font;
+            label.fontSize = size;
+            label.alignment = anchor;
+            label.color = color;
+            label.text = text;
+            label.lineSpacing = 1.15f;
+            label.horizontalOverflow = HorizontalWrapMode.Wrap;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.raycastTarget = false;
+            if (outline)
+            {
+                var o = rect.gameObject.AddComponent<Outline>();
+                o.effectColor = new Color(0.04f, 0.1f, 0.2f, 0.9f);
+                o.effectDistance = new Vector2(1.5f, -1.5f);
+            }
+            return label;
+        }
+
+        /// <summary>带手感和音效的按钮。点击回调在运行时由窗口绑定（生成 Prefab 时只搭结构）。</summary>
+        public static Button MakeButton(PartyCatalog assets, RectTransform rect, string sprite, string text, int size, Font font)
+        {
+            Image image = Sprite(assets, rect, sprite, Color.white);
+            var button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            Sprite pressed = assets.GetSprite(sprite + "_pressed");
+            if (pressed != null)
+            {
+                button.transition = Selectable.Transition.SpriteSwap;
+                SpriteState state = button.spriteState;
+                state.pressedSprite = pressed;
+                button.spriteState = state;
+            }
+            Attach<PartyButtonFx>(rect.gameObject);
+            if (!string.IsNullOrEmpty(text))
+            {
+                Text label = Label(font, "m_text_Label", rect, text, size, TextAnchor.MiddleCenter, Color.white, true);
+                label.fontStyle = FontStyle.Bold;
+                label.rectTransform.offsetMin = new Vector2(6f, 12f);
+                label.rectTransform.offsetMax = new Vector2(-6f, -4f);
+            }
+            return button;
+        }
+
+        public static InputField MakeInput(PartyCatalog assets, Font font, RectTransform rect, string placeholder, int size, int limit)
+        {
+            Sprite(assets, rect, "input", Color.white);
+            var field = rect.gameObject.AddComponent<InputField>();
+            Text text = Label(font, "m_text_Text", rect, "", size, TextAnchor.MiddleLeft, Ink);
+            text.supportRichText = false;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            Text hint = Label(font, "m_text_Placeholder", rect, placeholder, size, TextAnchor.MiddleLeft, new Color(0.55f, 0.62f, 0.72f));
+            field.textComponent = text;
+            field.placeholder = hint;
+            field.characterLimit = limit;
+            field.lineType = InputField.LineType.SingleLine;
+            return field;
+        }
+
+        /// <summary>全屏打底 + 居中卡片的骨架，返回卡片本身。</summary>
+        public static RectTransform Card(PartyCatalog assets, Font font, Transform parent, Vector2 size, string title, bool dim)
+        {
+            if (dim)
+            {
+                RectTransform shadeRect = Stretch("m_img_Dim", parent);
+                var shade = shadeRect.gameObject.AddComponent<Image>();
+                shade.color = new Color(0.04f, 0.1f, 0.2f, 0.45f);
+            }
+            RectTransform card = Box("m_rect_Card", parent, CC, CC, new Vector2(0f, 10f), size);
+            Sprite(assets, card, "panel_light", Color.white);
+            Attach<PartyPop>(card.gameObject);
+            if (!string.IsNullOrEmpty(title))
+            {
+                Text heading = LabelAt(font, "m_text_Title", card, TC, TC, new Vector2(0f, -26f), new Vector2(size.x - 60f, 60f), title, 40, TextAnchor.MiddleCenter, Ink);
+                heading.fontStyle = FontStyle.Bold;
+            }
+            return card;
+        }
+
+        // ---- 各窗口的完整布局 ---------------------------------------------
+
+        /// <summary>登录窗口：启动画面、名字、颜色、造型、进入按钮。</summary>
+        public static void BuildLogin(Transform parent, PartyCatalog assets, Font font)
+        {
+            RectTransform dim = Stretch("m_img_Dim", parent);
+            dim.gameObject.AddComponent<Image>().color = new Color(0.04f, 0.1f, 0.2f, 0.45f);
+            RectTransform card = Box("m_rect_Card", parent, CC, CC, new Vector2(0f, 10f), new Vector2(700f, 640f));
+            Sprite(assets, card, "panel_light", Color.white);
+            Attach<PartyPop>(card.gameObject);
+
+            Text heading = LabelAt(font, "m_text_Title", card, TC, TC, new Vector2(0f, -34f), new Vector2(640f, 96f), "派对小岛", 72, TextAnchor.MiddleCenter, new Color(0.17f, 0.5f, 0.93f));
+            heading.fontStyle = FontStyle.Bold;
+            LabelAt(font, "m_text_Subtitle", card, TC, TC, new Vector2(0f, -128f), new Vector2(640f, 34f), "和朋友们在小岛上跑跳、推挤、抢金币", 24, TextAnchor.MiddleCenter, InkSoft);
+
+            MakeInput(assets, font, Box("m_input_Name", card, TC, TC, new Vector2(0f, -184f), new Vector2(480f, 70f)), "给自己起个名字", 30, 8);
+
+            LabelAt(font, "m_text_ColorLabel", card, TC, TC, new Vector2(0f, -274f), new Vector2(480f, 30f), "选一个颜色", 22, TextAnchor.MiddleLeft, InkSoft);
+            for (int i = 0; i < 8; i++)
+            {
+                RectTransform slot = Box("m_btn_Color" + i, card, TC, CC, new Vector2(-210f + i * 60f, -338f), new Vector2(52f, 52f));
+                Image ring = Sprite(assets, slot, "round", Ink, false);
+                var button = slot.gameObject.AddComponent<Button>();
+                button.targetGraphic = ring;
+                Attach<PartyButtonFx>(slot.gameObject);
+                Icon(assets, "m_img_Fill", slot, "round", CC, Vector2.zero, 42f, PartyWorldView.PlayerColors[i]);
+            }
+
+            LabelAt(font, "m_text_LookLabel", card, TC, TC, new Vector2(0f, -384f), new Vector2(480f, 30f), "选一个造型", 22, TextAnchor.MiddleLeft, InkSoft);
+            for (int i = 0; i < 5; i++)
+                MakeButton(assets, Box("m_btn_Look" + i, card, TC, CC, new Vector2(-196f + i * 98f, -446f), new Vector2(90f, 56f)), "button_grey", LookNames[i], 22, font);
+
+            MakeButton(assets, Box("m_btn_Enter", card, BC, BC, new Vector2(0f, 62f), new Vector2(480f, 84f)), "button_green", "进入小岛", 34, font);
+            LabelAt(font, "m_text_Tip", card, BC, BC, new Vector2(0f, 22f), new Vector2(600f, 30f), "回车也可以进入 · 不选颜色和造型就随机分配", 20, TextAnchor.MiddleCenter, InkSoft);
+
+            // 启动画面最后建：渲染顺序在最上层（登岛前盖住登录卡片，自己淡出）
+            RectTransform splashRect = Stretch("m_go_Splash", parent);
+            var back = splashRect.gameObject.AddComponent<Image>();
+            back.color = new Color(0.24f, 0.55f, 0.94f);
+            splashRect.gameObject.AddComponent<CanvasGroup>();
+            Image logo = Icon(assets, "m_img_Logo", splashRect, "app_icon", CC, new Vector2(0f, 70f), 220f, Color.white);
+            var logoPop = Attach<PartyPop>(logo.gameObject);
+            if (logoPop != null) logoPop.Duration = 0.5f;
+            Text title = LabelAt(font, "m_text_SplashTitle", splashRect, CC, CC, new Vector2(0f, -110f), new Vector2(900f, 110f), "派对小岛", 84, TextAnchor.MiddleCenter, Color.white, true);
+            title.fontStyle = FontStyle.Bold;
+            LabelAt(font, "m_text_SplashSub", splashRect, CC, CC, new Vector2(0f, -190f), new Vector2(900f, 40f), "LobbySync 多人同步演示", 26, TextAnchor.MiddleCenter, new Color(0.86f, 0.94f, 1f));
+        }
+
+        /// <summary>主城 HUD：状态、玩家列表、聊天、表情栏、动作徽标、操作提示。</summary>
+        public static void BuildHud(Transform hud, PartyCatalog assets, Font font)
+        {
+            RectTransform status = Box("m_go_StatusPanel", hud, TL, TL, new Vector2(24f, -24f), new Vector2(340f, 104f));
+            Sprite(assets, status, "panel", Color.white);
+            Icon(assets, "m_img_PeopleIcon", status, "icon_people", TL, new Vector2(22f, -18f), 30f, Color.white);
+            Icon(assets, "m_img_PingIcon", status, "icon_ping", TL, new Vector2(22f, -54f), 30f, Color.white);
+            Text statusText = LabelAt(font, "m_text_Status", status, TL, TL, new Vector2(62f, -14f), new Vector2(262f, 80f), "", 23, TextAnchor.UpperLeft, Color.white);
+            statusText.lineSpacing = 1.3f;
+            Icon(assets, "m_img_StallDot", status, "round", TR, new Vector2(-34f, -18f), 18f, Good);
+
+            RectTransform gear = Box("m_btn_Gear", hud, TR, TR, new Vector2(-24f, -24f), new Vector2(72f, 66f));
+            MakeButton(assets, gear, "button", "", 20, font);
+            Icon(assets, "m_img_Icon", gear, "icon_gear", CC, new Vector2(0f, 4f), 38f, Color.white);
+
+            RectTransform roster = Box("m_go_RosterPanel", hud, TR, TR, new Vector2(-24f, -102f), new Vector2(290f, 312f));
+            Sprite(assets, roster, "panel", Color.white);
+            Text rosterText = Label(font, "m_text_Roster", roster, "", 22, TextAnchor.UpperLeft, Color.white);
+            rosterText.lineSpacing = 1.25f;
+
+            RectTransform chat = Box("m_go_ChatPanel", hud, BL, BL, new Vector2(24f, 24f), new Vector2(480f, 244f));
+            Sprite(assets, chat, "panel", Color.white);
+            Text chatText = Label(font, "m_text_Chat", chat, "", 21, TextAnchor.LowerLeft, Color.white);
+            chatText.rectTransform.offsetMin = new Vector2(18f, 74f);
+            MakeInput(assets, font, Box("m_input_Chat", chat, BL, BL, new Vector2(12f, 12f), new Vector2(346f, 52f)), "按回车聊天", 22, 40);
+            MakeButton(assets, Box("m_btn_ChatSend", chat, BR, BR, new Vector2(-12f, 10f), new Vector2(104f, 56f)), "button", "发送", 22, font);
+
+            RectTransform actions = Box("m_go_EmoteBar", hud, BR, BR, new Vector2(-24f, 24f), new Vector2(470f, 216f));
+            for (int i = 0; i < EmoteLabels.Length; i++)
+            {
+                byte emote = (byte)(i + 1);
+                MakeButton(assets, Box("m_btn_Emote" + emote, actions, BR, BR, new Vector2(-(3 - i) * 116f, 62f), new Vector2(110f, 62f)), "button_yellow", emote + " " + EmoteLabels[i], 21, font);
+            }
+            RectTransform dash = Box("m_go_DashBadge", actions, BR, BR, new Vector2(-106f, 134f), new Vector2(82f, 82f));
+            Sprite(assets, dash, "badge", Color.white, false).raycastTarget = false;
+            Icon(assets, "m_img_DashIcon", dash, "icon_dash", CC, Vector2.zero, 44f, Color.white);
+            Image dashFill = Icon(assets, "m_img_DashCooldown", dash, "round", CC, Vector2.zero, 74f, new Color(0.03f, 0.08f, 0.16f, 0.72f));
+            dashFill.type = Image.Type.Filled;
+            dashFill.fillMethod = Image.FillMethod.Radial360;
+            dashFill.fillOrigin = (int)Image.Origin360.Top;
+            dashFill.fillAmount = 0f;
+            LabelAt(font, "m_text_DashKey", dash, BC, TC, new Vector2(0f, 8f), new Vector2(120f, 26f), "J 翻滚", 18, TextAnchor.MiddleCenter, Color.white, true);
+            RectTransform grab = Box("m_go_GrabBadge", actions, BR, BR, new Vector2(-6f, 134f), new Vector2(82f, 82f));
+            Sprite(assets, grab, "badge", Color.white, false).raycastTarget = false;
+            Icon(assets, "m_img_GrabIcon", grab, "icon_grab", CC, Vector2.zero, 44f, Color.white);
+            LabelAt(font, "m_text_GrabKey", grab, BC, TC, new Vector2(0f, 8f), new Vector2(120f, 26f), "K 抓举", 18, TextAnchor.MiddleCenter, Color.white, true);
+            LabelAt(font, "m_text_Hint", actions, BR, BR, new Vector2(-2f, 0f), new Vector2(468f, 52f), "WASD 移动 · 空格 跳 · Shift 跑 · 右键拖动转视角\n滚轮缩放 · 回车聊天 · Esc 菜单", 18, TextAnchor.LowerRight, Color.white, true);
+        }
+
+        /// <summary>小游戏窗口：横幅、计时条、比分、中间倒计时大字。</summary>
+        public static void BuildMiniGame(Transform hud, PartyCatalog assets, Font font)
+        {
+            RectTransform bannerRect = Box("m_go_GameBanner", hud, TC, TC, new Vector2(0f, -24f), new Vector2(560f, 92f));
+            Sprite(assets, bannerRect, "panel_banner", Color.white);
+            Attach<PartyPop>(bannerRect.gameObject);
+            Icon(assets, "m_img_Trophy", bannerRect, "icon_trophy", new Vector2(0f, 0.5f), new Vector2(46f, 4f), 44f, Color.white);
+            Text bannerText = LabelAt(font, "m_text_Banner", bannerRect, CC, CC, new Vector2(16f, 12f), new Vector2(460f, 44f), "", 30, TextAnchor.MiddleCenter, Color.white, true);
+            bannerText.fontStyle = FontStyle.Bold;
+            RectTransform timerBar = Box("m_go_TimerBar", bannerRect, BC, BC, new Vector2(16f, 16f), new Vector2(420f, 14f));
+            Sprite(assets, timerBar, "bar_back", Color.white).raycastTarget = false;
+            RectTransform fill = Box("m_img_TimerFill", timerBar, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(420f, 14f));
+            Sprite(assets, fill, "bar_fill", Color.white).raycastTarget = false;
+
+            RectTransform scoreRect = Box("m_text_Score", hud, TC, TC, new Vector2(0f, -122f), new Vector2(560f, 40f));
+            MakeText(font, scoreRect, "", 24, TextAnchor.MiddleCenter, Color.white, true);
+
+            RectTransform count = Box("m_go_Countdown", hud, CC, CC, new Vector2(0f, 110f), new Vector2(600f, 240f));
+            Text countdownText = MakeText(font, count, "", 200, TextAnchor.MiddleCenter, Color.white, true);
+            countdownText.fontStyle = FontStyle.Bold;
+            countdownText.GetComponent<Outline>().effectDistance = new Vector2(5f, -5f);
+        }
+
+        /// <summary>结算窗口：领奖台 + 名次列表。</summary>
+        public static void BuildResult(Transform parent, PartyCatalog assets, Font font)
+        {
+            RectTransform rect = Box("m_rect_Card", parent, CC, CC, new Vector2(0f, 96f), new Vector2(700f, 500f));
+            Sprite(assets, rect, "panel_light", Color.white);
+            Attach<PartyPop>(rect.gameObject);
+            Icon(assets, "m_img_Trophy", rect, "icon_trophy", TC, new Vector2(-150f, -52f), 46f, new Color(0.96f, 0.7f, 0.12f));
+            Text resultTitle = LabelAt(font, "m_text_ResultTitle", rect, TC, TC, new Vector2(10f, -24f), new Vector2(400f, 56f), "本局排名", 40, TextAnchor.MiddleCenter, Ink);
+            resultTitle.fontStyle = FontStyle.Bold;
+
+            float[] xs = { 0f, -190f, 190f };          // 第 1 名在中间，第 2 名在左，第 3 名在右
+            float[] heights = { 170f, 120f, 84f };
+            for (int i = 0; i < 3; i++)
+            {
+                RectTransform bar = Box("m_go_Podium" + (i + 1), rect, BC, BC, new Vector2(xs[i], 132f), new Vector2(170f, heights[i]));
+                Sprite(assets, bar, "bar_fill", Color.white);
+                Text place = Label(font, "m_text_Place", bar, (i + 1).ToString(), 54, TextAnchor.MiddleCenter, Color.white, true);
+                place.fontStyle = FontStyle.Bold;
+                Text name = LabelAt(font, "m_text_Name", bar, TC, BC, new Vector2(0f, 40f), new Vector2(220f, 34f), "", 26, TextAnchor.MiddleCenter, Ink);
+                name.fontStyle = FontStyle.Bold;
+                LabelAt(font, "m_text_Score", bar, TC, BC, new Vector2(0f, 8f), new Vector2(220f, 30f), "", 22, TextAnchor.MiddleCenter, InkSoft);
+            }
+            LabelAt(font, "m_text_ResultList", rect, BC, BC, new Vector2(0f, 62f), new Vector2(640f, 80f), "", 22, TextAnchor.UpperCenter, Ink);
+            LabelAt(font, "m_text_ResultFooter", rect, BC, BC, new Vector2(0f, 20f), new Vector2(640f, 30f), "", 20, TextAnchor.MiddleCenter, InkSoft);
+        }
+
+        /// <summary>设置窗口：音量、镜头、画质、分辨率、按键说明。</summary>
+        public static void BuildSettings(Transform parent, PartyCatalog assets, Font font)
+        {
+            RectTransform card = Card(assets, font, parent, new Vector2(820f, 760f), "设置", true);
+            RectTransform close = Box("m_btn_Close", card, TR, TR, new Vector2(-18f, -18f), new Vector2(64f, 60f));
+            MakeButton(assets, close, "button_red", "", 20, font);
+            Icon(assets, "m_img_Icon", close, "icon_close", CC, new Vector2(0f, 4f), 30f, Color.white);
+
+            float y = -104f;
+            void Row(string label, string icon)
+            {
+                if (icon != null) Icon(assets, "m_img_RowIcon", card, icon, TL, new Vector2(52f, y - 6f), 34f, new Color(0.24f, 0.55f, 0.94f));
+                LabelAt(font, "m_text_RowLabel", card, TL, TL, new Vector2(100f, y), new Vector2(230f, 46f), label, 24, TextAnchor.MiddleLeft, Ink);
+            }
+
+            Row("音乐音量", "icon_music");
+            MakeSlider(assets, font, card, "m_slider_Music", new Vector2(340f, y - 3f), 400f);
+            y -= 62f;
+            Row("音效音量", "icon_sound");
+            MakeSlider(assets, font, card, "m_slider_Sfx", new Vector2(340f, y - 3f), 400f);
+            y -= 62f;
+            Row("镜头灵敏度", "icon_gear");
+            MakeSlider(assets, font, card, "m_slider_Sensitivity", new Vector2(340f, y - 3f), 400f);
+            y -= 66f;
+            Row("镜头上下反向", null);
+            MakeToggle(assets, font, card, "m_toggle_Invert", new Vector2(340f, y + 4f));
+            LabelAt(font, "m_text_ShakeLabel", card, TL, TL, new Vector2(486f, y), new Vector2(150f, 46f), "撞击震动", 24, TextAnchor.MiddleLeft, Ink);
+            MakeToggle(assets, font, card, "m_toggle_Shake", new Vector2(632f, y + 4f));
+            y -= 66f;
+            Row("切到后台时静音", null);
+            MakeToggle(assets, font, card, "m_toggle_Mute", new Vector2(340f, y + 4f));
+            LabelAt(font, "m_text_FullscreenLabel", card, TL, TL, new Vector2(486f, y), new Vector2(150f, 46f), "全屏", 24, TextAnchor.MiddleLeft, Ink);
+            MakeToggle(assets, font, card, "m_toggle_Fullscreen", new Vector2(632f, y + 4f));
+            y -= 66f;
+
+            Row("画质", null);
+            for (int i = 0; i < 3; i++)
+            {
+                Button button = MakeButton(assets, Box("m_btn_Quality" + i, card, TL, TL, new Vector2(340f + i * 136f, y + 4f), new Vector2(128f, 54f)), "button_grey", PartySettings.QualityNames[i], 22, font);
+                button.transition = Selectable.Transition.None;
+            }
+            y -= 66f;
+
+            Row("窗口大小", null);
+            MakeButton(assets, Box("m_btn_Resolution", card, TL, TL, new Vector2(340f, y + 4f), new Vector2(264f, 54f)), "button", "1600 × 900", 22, font);
+            y -= 70f;
+
+            RectTransform help = Box("m_go_KeyHelp", card, TL, TL, new Vector2(48f, y), new Vector2(724f, 150f));
+            Sprite(assets, help, "input", Color.white);
+            Label(font, "m_text_KeyHelp", help, "<b>按键说明</b>\nWASD / 方向键 移动　空格 跳　Shift 跑　J 翻滚冲撞　K 抓举 / 投掷\n1~4 表情　回车 聊天　Esc 菜单\n鼠标右键拖动 或 Q / E 转视角　滚轮 缩放", 20, TextAnchor.UpperLeft, Ink).lineSpacing = 1.3f;
+        }
+
+        static void MakeSlider(PartyCatalog assets, Font font, Transform parent, string name, Vector2 position, float width)
+        {
+            RectTransform root = Box(name, parent, TL, TL, position, new Vector2(width, 40f));
+            RectTransform back = Box("Back", root, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(width, 14f));
+            Sprite(assets, back, "bar_back", new Color(0.55f, 0.65f, 0.78f, 0.6f));
+            RectTransform fillArea = Stretch("FillArea", root);
+            fillArea.offsetMin = new Vector2(0f, 13f);
+            fillArea.offsetMax = new Vector2(0f, -13f);
+            RectTransform fill = Stretch("Fill", fillArea);
+            Sprite(assets, fill, "bar_fill", new Color(0.24f, 0.55f, 0.94f));
+            RectTransform handleArea = Stretch("HandleArea", root);
+            handleArea.offsetMin = new Vector2(14f, 0f);
+            handleArea.offsetMax = new Vector2(-14f, 0f);
+            RectTransform handle = Box("Handle", handleArea, new Vector2(0f, 0.5f), CC, Vector2.zero, new Vector2(34f, 34f));
+            Image knob = Sprite(assets, handle, "round", Color.white, false);
+            Icon(assets, "Dot", handle, "round", CC, Vector2.zero, 20f, new Color(0.24f, 0.55f, 0.94f));
+            var slider = root.gameObject.AddComponent<Slider>();
+            slider.fillRect = fill;
+            slider.handleRect = handle;
+            slider.targetGraphic = knob;
+        }
+
+        /// <summary>开/关切换按钮：运行时窗口绑定取值/设值，结构上就是一个按钮加文字。</summary>
+        static void MakeToggle(PartyCatalog assets, Font font, Transform parent, string name, Vector2 position)
+        {
+            RectTransform rect = Box(name, parent, TL, TL, position, new Vector2(110f, 54f));
+            Button button = MakeButton(assets, rect, "button_grey", "关", 22, font);
+            button.transition = Selectable.Transition.None;
+        }
+
+        /// <summary>暂停菜单窗口。</summary>
+        public static void BuildPause(Transform parent, PartyCatalog assets, Font font)
+        {
+            RectTransform card = Card(assets, font, parent, new Vector2(460f, 440f), "菜单", true);
+            MakeButton(assets, Box("m_btn_Resume", card, TC, TC, new Vector2(0f, -110f), new Vector2(340f, 78f)), "button_green", "继续游戏", 28, font);
+            MakeButton(assets, Box("m_btn_Settings", card, TC, TC, new Vector2(0f, -204f), new Vector2(340f, 78f)), "button", "设置", 28, font);
+            MakeButton(assets, Box("m_btn_Quit", card, TC, TC, new Vector2(0f, -298f), new Vector2(340f, 78f)), "button_red", "退出游戏", 28, font);
+            LabelAt(font, "m_text_Note", card, BC, BC, new Vector2(0f, 22f), new Vector2(420f, 28f), "打开菜单时游戏不会暂停，其他人还在动", 18, TextAnchor.MiddleCenter, InkSoft);
+        }
+
+        /// <summary>断线遮罩窗口。</summary>
+        public static void BuildOverlay(Transform parent, PartyCatalog assets, Font font)
+        {
+            RectTransform card = Card(assets, font, parent, new Vector2(620f, 220f), "", true);
+            Label(font, "m_text_Overlay", card, "", 28, TextAnchor.MiddleCenter, Ink);
+        }
+
+        /// <summary>顶部提示条窗口。</summary>
+        public static void BuildToast(Transform parent, PartyCatalog assets, Font font)
+        {
+            RectTransform toast = Box("m_go_Toast", parent, TC, TC, new Vector2(0f, -176f), new Vector2(520f, 54f));
+            Sprite(assets, toast, "panel", Color.white).raycastTarget = false;
+            Label(font, "m_text_Toast", toast, "", 22, TextAnchor.MiddleCenter, Color.white);
+            var group = toast.gameObject.AddComponent<CanvasGroup>();
+            group.blocksRaycasts = false;
+        }
+
+        /// <summary>加载窗口：全屏蓝底 + 进度条 + 百分比。</summary>
+        public static void BuildLoading(Transform parent, PartyCatalog assets, Font font)
+        {
+            RectTransform rect = Stretch("m_img_Back", parent);
+            rect.gameObject.AddComponent<Image>().color = new Color(0.24f, 0.55f, 0.94f);
+            LabelAt(font, "m_text_Title", rect, CC, CC, new Vector2(0f, 120f), new Vector2(900f, 100f), "派对小岛", 72, TextAnchor.MiddleCenter, Color.white, true).fontStyle = FontStyle.Bold;
+            RectTransform bar = Box("m_go_BarBack", rect, CC, CC, new Vector2(0f, -40f), new Vector2(560f, 26f));
+            Sprite(assets, bar, "bar_back", Color.white).raycastTarget = false;
+            RectTransform fill = Box("m_img_BarFill", bar, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(560f, 26f));
+            Sprite(assets, fill, "bar_fill", Color.white).raycastTarget = false;
+            LabelAt(font, "m_text_Progress", rect, CC, CC, new Vector2(0f, -90f), new Vector2(560f, 40f), "0%", 24, TextAnchor.MiddleCenter, Color.white);
+        }
+
+        /// <summary>名字牌层：所有名字牌、聊天气泡、飘字都造在这两个容器下。</summary>
+        public static void BuildNameplates(Transform parent)
+        {
+            Stretch("m_go_Plates", parent);
+            Stretch("m_go_Popups", parent);
+        }
+
+        /// <summary>单个名字牌（运行时动态创建）。</summary>
+        public static void BuildPlate(PartyCatalog assets, Font font, RectTransform plate, int id)
+        {
+            Text name = MakeText(font, Stretch("m_text_Name", plate), "", 22, TextAnchor.MiddleCenter, Color.white, true);
+            name.horizontalOverflow = HorizontalWrapMode.Overflow;
+            name.fontStyle = FontStyle.Bold;
+            Icon(assets, "m_img_Dot", plate, "round", CC, Vector2.zero, 16f, Color.white);
+            LabelAt(font, "m_text_Me", plate, TC, BC, new Vector2(0f, -4f), new Vector2(80f, 24f), "▼", 20, TextAnchor.MiddleCenter, Gold, true);
+            RectTransform bubble = Box("m_go_Bubble", plate, TC, BC, new Vector2(0f, 26f), new Vector2(300f, 58f));
+            Sprite(assets, bubble, "bubble", Color.white).raycastTarget = false;
+            var bubblePop = Attach<PartyPop>(bubble.gameObject);
+            if (bubblePop != null) bubblePop.Duration = 0.18f;
+            Label(font, "m_text_BubbleText", bubble, "", 21, TextAnchor.MiddleCenter, Ink);
+            bubble.gameObject.SetActive(false);
+        }
+
+        static readonly (int group, string sprite)[] MinimapIcons =
+        {
+            (ParkGroup.Gate, "park_mapicon_gate"),
+            (ParkGroup.Market, "park_mapicon_shop"),
+            (ParkGroup.House, "park_mapicon_house"),
+            (ParkGroup.Cafe, "park_mapicon_cafe"),
+            (ParkGroup.Rockery, "park_mapicon_rockery"),
+            (ParkGroup.Slide, "park_mapicon_slide"),
+            (ParkGroup.Trampoline, "park_mapicon_trampoline"),
+            (ParkGroup.Swing, "park_mapicon_swing"),
+            (ParkGroup.Coaster, "park_mapicon_coaster"),
+            (ParkGroup.WaterPark, "park_mapicon_waterpark"),
+            (ParkGroup.GlassWalk, "park_mapicon_glasswalk")
+        };
+
+        /// <summary>角落小地图与 M 键大地图窗口。</summary>
+        public static void BuildMinimap(Transform parent, PartyCatalog assets, Font font)
+        {
+            const float miniW = 220f, miniH = 140f;
+            const float viewW = 208f, viewH = 128f;
+            const float miniMapW = 440f, miniMapH = 220f;
+
+            RectTransform mini = Box("m_go_MiniPanel", parent, TL, TL, new Vector2(24f, -140f), new Vector2(miniW, miniH));
+            Image miniBg = Sprite(assets, mini, "panel", Color.white);
+            var miniBtn = mini.gameObject.AddComponent<Button>();
+            miniBtn.targetGraphic = miniBg;
+            Attach<PartyButtonFx>(mini.gameObject);
+
+            RectTransform viewport = Box("m_go_MiniViewport", mini, CC, CC, Vector2.zero, new Vector2(viewW, viewH));
+            viewport.gameObject.AddComponent<RectMask2D>();
+            RectTransform miniMap = Box("m_go_MiniMap", viewport, CC, CC, Vector2.zero, new Vector2(miniMapW, miniMapH));
+            RectTransform miniBaseRect = Box("m_img_MiniBase", miniMap, CC, CC, Vector2.zero, new Vector2(miniMapW, miniMapH));
+            Sprite(assets, miniBaseRect, ParkAssetList.MinimapBase, Color.white, false).raycastTarget = false;
+            for (int i = 0; i < MinimapIcons.Length; i++)
+            {
+                ParkFacility f = PartyParkLevel.Facilities[MinimapIcons[i].group];
+                ParkMinimapMath.WorldToMap(f.Center.X.ToFloat(), f.Center.Z.ToFloat(), miniMapW, out float ix, out float iy);
+                Icon(assets, "Icon_" + i, miniMap, MinimapIcons[i].sprite, CC, new Vector2(ix, iy), 16f, Color.white);
+            }
+            Stretch("m_go_MiniDots", miniMap);
+            Icon(assets, "m_img_MiniArrow", miniMap, ParkAssetList.MinimapArrow, CC, Vector2.zero, 18f, Color.white);
+            LabelAt(font, "m_text_MiniHint", mini, BR, BR, new Vector2(-8f, 4f), new Vector2(88f, 22f), "M 地图", 14, TextAnchor.LowerRight, Color.white, true);
+
+            // 全岛大地图（默认关闭）
+            RectTransform bigPanel = Stretch("m_go_BigPanel", parent);
+            RectTransform bigDim = Stretch("m_img_BigDim", bigPanel);
+            var dimImg = bigDim.gameObject.AddComponent<Image>();
+            dimImg.color = new Color(0.04f, 0.1f, 0.2f, 0.55f);
+            bigDim.gameObject.AddComponent<Button>().targetGraphic = dimImg;
+
+            RectTransform card = Box("m_rect_Card", bigPanel, CC, CC, Vector2.zero, new Vector2(980f, 560f));
+            Sprite(assets, card, "panel_light", Color.white);
+            Attach<PartyPop>(card.gameObject);
+            Text title = LabelAt(font, "m_text_Title", card, TC, TC, new Vector2(-24f, -14f), new Vector2(800f, 44f), "派对小岛 · 全岛地图（按 M 或点空白处关闭）", 26, TextAnchor.MiddleLeft, Ink);
+            title.fontStyle = FontStyle.Bold;
+
+            RectTransform closeRect = Box("m_btn_BigClose", card, TR, TR, new Vector2(-18f, -14f), new Vector2(44f, 44f));
+            MakeButton(assets, closeRect, "button_red", "", 18, font);
+            Icon(assets, "m_img_Icon", closeRect, "icon_close", CC, new Vector2(0f, 2f), 22f, Color.white);
+
+            const float bigMapW = 920f, bigMapH = 460f;
+            RectTransform bigMap = Box("m_go_BigMap", card, BC, BC, new Vector2(0f, 22f), new Vector2(bigMapW, bigMapH));
+            RectTransform bigBase = Box("m_img_BigBase", bigMap, CC, CC, Vector2.zero, new Vector2(bigMapW, bigMapH));
+            Sprite(assets, bigBase, ParkAssetList.MinimapBase, Color.white, false).raycastTarget = false;
+            for (int i = 0; i < MinimapIcons.Length; i++)
+            {
+                ParkFacility f = PartyParkLevel.Facilities[MinimapIcons[i].group];
+                ParkMinimapMath.WorldToMap(f.Center.X.ToFloat(), f.Center.Z.ToFloat(), bigMapW, out float ix, out float iy);
+                Icon(assets, "BigIcon_" + i, bigMap, MinimapIcons[i].sprite, CC, new Vector2(ix, iy), 26f, Color.white);
+                Text lbl = LabelAt(font, "BigLabel_" + i, bigMap, CC, TC, new Vector2(ix, iy - 13f), new Vector2(110f, 22f), f.Name, 14, TextAnchor.UpperCenter, Color.white, true);
+                lbl.fontStyle = FontStyle.Bold;
+            }
+            for (int i = 0; i < ParkMinimapMath.MainNames.Length; i++)
+            {
+                ParkMinimapMath.WorldToMap(ParkMinimapMath.MainSpots[i, 0], ParkMinimapMath.MainSpots[i, 1], bigMapW, out float mx, out float my);
+                Text mlbl = LabelAt(font, "MainLabel_" + i, bigMap, CC, CC, new Vector2(mx, my), new Vector2(120f, 24f), ParkMinimapMath.MainNames[i], 15, TextAnchor.MiddleCenter, Color.white, true);
+                mlbl.fontStyle = FontStyle.Bold;
+            }
+            Stretch("m_go_BigDots", bigMap);
+            Icon(assets, "m_img_BigArrow", bigMap, ParkAssetList.MinimapArrow, CC, Vector2.zero, 28f, Color.white);
+            bigPanel.gameObject.SetActive(false);
+        }
+
+        /// <summary>触屏控件窗口（TouchControlsUI）：左下摇杆、右下动作与表情盘、右上聊天与地图按钮。</summary>
+        public static void BuildTouchControls(Transform root, PartyCatalog assets, Font font)
+        {
+            RectTransform safe = Stretch("m_rect_SafeArea", root);
+
+            RectTransform stick = Box("m_rect_Stick", safe, BL, CC,
+                new Vector2(TouchControlsUI.Margin + TouchControlsUI.DesignStick * 0.5f, TouchControlsUI.Margin + TouchControlsUI.DesignStick * 0.5f),
+                new Vector2(TouchControlsUI.DesignStick, TouchControlsUI.DesignStick));
+            Sprite(assets, Stretch("m_img_StickBase", stick), "round", new Color(1f, 1f, 1f, 0.28f), false);
+            float knobSize = TouchControlsUI.DesignStick * TouchControlsUI.KnobScale;
+            Sprite(assets, Box("m_img_StickKnob", stick, CC, CC, Vector2.zero, new Vector2(knobSize, knobSize)), "round", new Color(1f, 1f, 1f, 0.8f), false).raycastTarget = false;
+
+            RectTransform actions = Box("m_go_Actions", safe, BR, BR, Vector2.zero, Vector2.zero);
+            TouchRoundButton(assets, font, "m_btn_Jump", actions, "跳", new Color(0.45f, 0.9f, 0.55f, 0.75f));
+            TouchRoundButton(assets, font, "m_btn_Dash", actions, "翻滚", new Color(1f, 1f, 1f, 0.55f));
+            TouchRoundButton(assets, font, "m_btn_Grab", actions, "抓举", new Color(1f, 1f, 1f, 0.55f));
+            TouchRoundButton(assets, font, "m_btn_Emote", actions, "表情", new Color(1f, 1f, 1f, 0.55f));
+
+            RectTransform tray = Box("m_go_EmoteTray", actions, CC, CC, Vector2.zero, Vector2.zero);
+            for (int i = 0; i < EmoteLabels.Length; i++)
+                TouchRoundButton(assets, font, "m_btn_Emote" + (i + 1), tray, EmoteLabels[i], new Color(1f, 1f, 1f, 0.55f));
+            tray.gameObject.SetActive(false);
+
+            RectTransform topRight = Box("m_go_TopRight", safe, TR, TR, Vector2.zero, Vector2.zero);
+            TouchRoundButton(assets, font, "m_btn_Chat", topRight, "聊天", new Color(1f, 1f, 1f, 0.55f));
+            TouchRoundButton(assets, font, "m_btn_Map", topRight, "地图", new Color(1f, 1f, 1f, 0.55f));
+        }
+
+        static void TouchRoundButton(PartyCatalog assets, Font font, string name, Transform parent, string label, Color tint)
+        {
+            RectTransform rect = Box(name, parent, CC, CC, Vector2.zero, new Vector2(TouchControlsUI.DesignButton, TouchControlsUI.DesignButton));
+            Image image = Sprite(assets, rect, "round", tint, false);
+            var button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.transition = Selectable.Transition.None;
+            Text text = Label(font, "m_text_Label", rect, label, 24, TextAnchor.MiddleCenter, Color.white, true);
+            text.fontStyle = FontStyle.Bold;
+            text.rectTransform.offsetMin = Vector2.zero;
+            text.rectTransform.offsetMax = Vector2.zero;
+        }
+    }
+}

@@ -1,0 +1,137 @@
+using System.Collections.Generic;
+using GameLogic;
+using LobbySync.Physics;
+using LobbySync.Unity;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>
+    /// 角落小地图与全岛大地图（M 键或点击切换）。只读逻辑位置和世界朝向。
+    /// </summary>
+    [Window(UILayer.UI, "MinimapUI")]
+    public class MinimapUI : UIWindow
+    {
+        public const float MiniViewportW = 208f;
+        public const float MiniViewportH = 128f;
+        public const float MiniMapW = 440f;
+        public const float BigMapW = 920f;
+
+        RectTransform _miniPanel, _miniMap, _miniArrow, _miniDots;
+        RectTransform _bigPanel, _bigMap, _bigArrow, _bigDots;
+        readonly List<Image> _miniDotPool = new List<Image>();
+        readonly List<Image> _bigDotPool = new List<Image>();
+
+        public RectTransform LayoutPanel => _miniPanel;
+        public bool BigMapOpen => _bigPanel != null && _bigPanel.gameObject.activeSelf;
+
+        protected override void ScriptGenerator()
+        {
+            PartyUIBuilder.ApplyRuntimeFont(rectTransform);
+            _miniPanel = (RectTransform)FindChild("m_go_MiniPanel");
+            _miniMap = (RectTransform)FindChild("m_go_MiniPanel/m_go_MiniViewport/m_go_MiniMap");
+            _miniDots = (RectTransform)FindChild("m_go_MiniPanel/m_go_MiniViewport/m_go_MiniMap/m_go_MiniDots");
+            _miniArrow = (RectTransform)FindChild("m_go_MiniPanel/m_go_MiniViewport/m_go_MiniMap/m_img_MiniArrow");
+
+            _bigPanel = (RectTransform)FindChild("m_go_BigPanel");
+            _bigMap = (RectTransform)FindChild("m_go_BigPanel/m_rect_Card/m_go_BigMap");
+            _bigDots = (RectTransform)FindChild("m_go_BigPanel/m_rect_Card/m_go_BigMap/m_go_BigDots");
+            _bigArrow = (RectTransform)FindChild("m_go_BigPanel/m_rect_Card/m_go_BigMap/m_img_BigArrow");
+            PartyUIBuilder.AttachPop(rectTransform, "m_go_BigPanel/m_rect_Card");
+            PartyUIBuilder.AttachButtonFx(rectTransform);
+        }
+
+        protected override void OnCreate()
+        {
+            if (_bigPanel != null) _bigPanel.gameObject.SetActive(false);
+            if (PlatformProfiles.Current.UseTouchControls && gameObject.GetComponent<SafeAreaFitter>() == null)
+                gameObject.AddComponent<SafeAreaFitter>();
+        }
+
+        protected override void RegisterEvent()
+        {
+            Button miniBtn = FindChildComponent<Button>("m_go_MiniPanel");
+            if (miniBtn != null) miniBtn.onClick.AddListener(() => { PartyHud.PlaySound("click"); ToggleBigMap(); });
+            Button bigBg = FindChildComponent<Button>("m_go_BigPanel/m_img_BigDim");
+            if (bigBg != null) bigBg.onClick.AddListener(() => { PartyHud.PlaySound("close"); SetBigMap(false); });
+            Button bigClose = FindChildComponent<Button>("m_go_BigPanel/m_rect_Card/m_btn_BigClose");
+            if (bigClose != null) bigClose.onClick.AddListener(() => { PartyHud.PlaySound("close"); SetBigMap(false); });
+        }
+
+        public void ToggleBigMap() => SetBigMap(!BigMapOpen);
+
+        public void SetBigMap(bool open)
+        {
+            if (_bigPanel != null && _bigPanel.gameObject.activeSelf != open)
+                _bigPanel.gameObject.SetActive(open);
+        }
+
+        public void Refresh(PartyClient client, PartyWorldView view)
+        {
+            if (client == null || view == null || _miniMap == null) return;
+            PartySim sim = client.Sim;
+            if (!view.TryGetActorPosition(client.PlayerId, out Vector3 me)) me = Vector3.zero;
+
+            ParkMinimapMath.MiniMapOffset(me.x, me.z, MiniMapW, MiniViewportW, MiniViewportH, out float ox, out float oy);
+            _miniMap.anchoredPosition = new Vector2(ox, oy);
+
+            PartyPlayer local = sim.GetPlayer(client.PlayerId);
+            float yaw = 0f;
+            if (local != null)
+            {
+                float fx = local.FacingX.ToFloat();
+                float fz = local.FacingZ.ToFloat();
+                if (fx * fx + fz * fz > 1e-6f) yaw = Mathf.Atan2(fx, fz) * Mathf.Rad2Deg;
+            }
+            float rot = ParkMinimapMath.ArrowRotation(yaw);
+
+            ParkMinimapMath.WorldToMap(me.x, me.z, MiniMapW, out float ax, out float ay);
+            _miniArrow.anchoredPosition = new Vector2(ax, ay);
+            _miniArrow.localEulerAngles = new Vector3(0f, 0f, rot);
+
+            bool showBig = BigMapOpen;
+            if (showBig && _bigArrow != null)
+            {
+                ParkMinimapMath.WorldToMap(me.x, me.z, BigMapW, out float bx, out float by);
+                _bigArrow.anchoredPosition = new Vector2(bx, by);
+                _bigArrow.localEulerAngles = new Vector3(0f, 0f, rot);
+            }
+
+            UpdateDots(_miniDots, _miniDotPool, MiniMapW, 8f, sim, view, client.PlayerId);
+            if (showBig && _bigDots != null) UpdateDots(_bigDots, _bigDotPool, BigMapW, 13f, sim, view, client.PlayerId);
+        }
+
+        static void UpdateDots(RectTransform layer, List<Image> pool, float mapW, float size, PartySim sim, PartyWorldView view, int localId)
+        {
+            if (layer == null) return;
+            int used = 0;
+            IReadOnlyList<PartyPlayer> players = sim.Players;
+            for (int i = 0; i < players.Count; i++)
+            {
+                PartyPlayer p = players[i];
+                if (p.Id == localId) continue;
+                FixBody body = sim.Physics.GetBody(p.Id);
+                if (body == null) continue;
+                Image dot = EnsureDot(layer, pool, used, size);
+                used++;
+                ParkMinimapMath.WorldToMap(body.Position.X.ToFloat(), body.Position.Z.ToFloat(), mapW, out float dx, out float dy);
+                dot.rectTransform.anchoredPosition = new Vector2(dx, dy);
+                dot.color = view.ColorFor(p.Id);
+                dot.gameObject.SetActive(true);
+            }
+            for (int i = used; i < pool.Count; i++)
+                pool[i].gameObject.SetActive(false);
+        }
+
+        static Image EnsureDot(Transform layer, List<Image> pool, int index, float size)
+        {
+            while (pool.Count <= index)
+            {
+                Image img = PartyUIBuilder.Icon(PartyHud.Catalog, "Dot_" + pool.Count, layer, "round", PartyUIBuilder.CC, Vector2.zero, size, Color.white);
+                pool.Add(img);
+            }
+            return pool[index];
+        }
+    }
+}

@@ -1,0 +1,58 @@
+<module name="party">
+    <enum name="WeatherKind" group="c,s">
+        <var name="Sunny" alias="晴" />
+        <var name="Cloudy" alias="多云" />
+        <var name="LightRain" alias="小雨" />
+        <var name="Thunderstorm" alias="雷阵雨" />
+        <var name="Rainbow" alias="雨后彩虹" />
+    </enum>
+
+    <bean name="Tuning" group="c,s">
+        <var name="walk_speed_mmps" type="int" />
+        <var name="run_speed_mmps" type="int" />
+        <var name="carry_speed_mmps" type="int" />
+        <var name="gravity_mmps2" type="int" />
+        <var name="jump_speed_mmps" type="int" />
+        <var name="spring_speed_mmps" type="int" />
+        <var name="dash_speed_mmps" type="int" />
+        <var name="dash_frames" type="int" />
+        <var name="dash_cooldown_frames" type="int" />
+        <var name="knock_forward_mmps" type="int" />
+        <var name="knock_up_mmps" type="int" />
+        <var name="stun_frames" type="int" />
+        <var name="thrown_stun_frames" type="int" />
+        <var name="getup_frames" type="int" />
+        <var name="coyote_frames" type="int" />
+        <var name="jump_buffer_frames" type="int" />
+        <var name="bot_pause_scale_permil" type="int" />
+        <var name="conveyor_speed_mmps" type="int" />
+    </bean>
+    <table name="TbTuning" value="party.Tuning" mode="one" input="party/tuning.json" group="c,s" />
+
+    <bean name="MiniGame" group="c,s">
+        <var name="countdown_frames" type="int" />
+        <var name="play_frames" type="int" />
+        <var name="result_frames" type="int" />
+        <var name="idle_cooldown_frames" type="int" />
+        <var name="min_players" type="int" />
+        <var name="max_coins" type="int" />
+        <var name="coin_spawn_interval_frames" type="int" />
+        <var name="show_results" type="bool" />
+    </bean>
+    <table name="TbMiniGame" value="party.MiniGame" mode="one" input="party/minigame.json" group="c,s" />
+
+    <bean name="Weather" group="c,s">
+        <var name="order" type="int" />
+        <var name="kind" type="party.WeatherKind" />
+        <var name="duration_frames" type="int" />
+        <var name="transition_frames" type="int" />
+    </bean>
+    <table name="TbWeather" value="party.Weather" index="order" mode="list" input="party/*@weather.json" group="c,s" />
+
+    <bean name="Facility" group="c,s">
+        <var name="id" type="string" />
+        <var name="value" type="int" />
+        <var name="desc" type="string" />
+    </bean>
+    <table name="TbFacility" value="party.Facility" index="id" mode="map" input="party/*@facility.json" group="c,s" />
+</module>

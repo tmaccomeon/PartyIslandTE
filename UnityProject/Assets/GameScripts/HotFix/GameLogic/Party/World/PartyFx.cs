@@ -1,0 +1,128 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>特效：用粒子系统加几张贴图拼出来的扬尘、撞击星星、金币闪光、弹跳圈、重生光、彩带。</summary>
+    public sealed class PartyFx
+    {
+        readonly Transform root;
+        readonly PartyCatalog assets;
+        readonly Dictionary<string, ParticleSystem> systems = new Dictionary<string, ParticleSystem>();
+
+        public PartyFx(Transform parent, PartyCatalog assets)
+        {
+            this.assets = assets;
+            root = new GameObject("Fx").transform;
+            root.SetParent(parent, false);
+
+            Make("dust", "fx_smoke", 0.55f, 1.6f, 0.9f, -0.05f, new Color(0.93f, 0.88f, 0.75f, 0.75f), new Color(0.93f, 0.88f, 0.75f, 0.75f), 0.25f);
+            Make("dash", "fx_smoke", 0.4f, 0.6f, 1.1f, 0f, new Color(1f, 1f, 1f, 0.6f), new Color(1f, 1f, 1f, 0.6f), 0.15f);
+            Make("hit", "fx_star", 0.6f, 6f, 0.7f, 0.8f, new Color(1f, 0.92f, 0.25f), new Color(1f, 0.55f, 0.15f), 0.2f);
+            Make("spark", "fx_spark", 0.35f, 7f, 0.5f, 0f, Color.white, new Color(1f, 0.9f, 0.5f), 0.1f);
+            Make("coin", "fx_star", 0.7f, 3.5f, 0.45f, 0.4f, new Color(1f, 0.85f, 0.2f), new Color(1f, 1f, 0.7f), 0.15f);
+            Make("ring", "fx_circle", 0.5f, 0.2f, 2.4f, 0f, new Color(0.5f, 1f, 0.9f, 0.9f), new Color(1f, 1f, 1f, 0.9f), 0.05f);
+            Make("magic", "fx_magic", 0.9f, 1.2f, 1.2f, -0.3f, new Color(0.6f, 0.8f, 1f), new Color(0.9f, 0.6f, 1f), 0.4f);
+            Make("confetti", "fx_confetti", 2.6f, 9f, 0.28f, 1.1f, new Color(1f, 0.3f, 0.4f), new Color(0.3f, 0.8f, 1f), 1.5f);
+            Make("confetti2", "fx_confetti", 2.6f, 9f, 0.28f, 1.1f, new Color(1f, 0.9f, 0.2f), new Color(0.5f, 1f, 0.4f), 1.5f);
+            Make("splash", "fx_circle", 0.55f, 3.6f, 0.5f, 1.2f, new Color(0.85f, 0.96f, 1f, 0.9f), new Color(0.45f, 0.85f, 1f, 0.85f), 0.3f);
+            Make("fountain", "fx_spark", 0.9f, 4.8f, 0.42f, 0.9f, new Color(0.88f, 0.98f, 1f, 0.9f), new Color(0.52f, 0.88f, 1f, 0.85f), 0.25f);
+        }
+
+        void Make(string name, string material, float life, float speed, float size, float gravity, Color colorA, Color colorB, float radius)
+        {
+            var go = new GameObject("fx_" + name);
+            go.transform.SetParent(root, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(life * 0.6f, life);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speed * 0.35f, speed);
+            main.startSize = new ParticleSystem.MinMaxCurve(size * 0.6f, size);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = new ParticleSystem.MinMaxGradient(colorA, colorB);
+            main.gravityModifier = gravity;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = PlatformProfiles.Current.Quality.GetTier(PartySettings.Quality).MaxParticles;
+
+            ParticleSystem.EmissionModule emission = ps.emission;
+            emission.enabled = false;
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.shapeType = name == "dust" || name == "ring" ? ParticleSystemShapeType.Circle : ParticleSystemShapeType.Sphere;
+            if (name == "dust" || name == "ring") shape.rotation = new Vector3(-90f, 0f, 0f);
+            shape.radius = radius;
+
+            ParticleSystem.ColorOverLifetimeModule fade = ps.colorOverLifetime;
+            fade.enabled = true;
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.6f), new GradientAlphaKey(0f, 1f) });
+            fade.color = gradient;
+
+            ParticleSystem.SizeOverLifetimeModule grow = ps.sizeOverLifetime;
+            grow.enabled = true;
+            bool shrinks = name == "hit" || name == "coin" || name == "spark" || name.StartsWith("confetti");
+            grow.size = new ParticleSystem.MinMaxCurve(1f, shrinks ? AnimationCurve.Linear(0f, 1f, 1f, 0.3f) : AnimationCurve.Linear(0f, 0.5f, 1f, 1.5f));
+
+            if (name.StartsWith("confetti"))
+            {
+                ParticleSystem.RotationOverLifetimeModule spin = ps.rotationOverLifetime;
+                spin.enabled = true;
+                spin.z = new ParticleSystem.MinMaxCurve(-6f, 6f);
+                ParticleSystem.LimitVelocityOverLifetimeModule drag = ps.limitVelocityOverLifetime;
+                drag.enabled = true;
+                drag.dampen = 0.08f;
+                drag.limit = 3f;
+            }
+
+            var renderer = go.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = assets.GetMaterial(material);
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            systems[name] = ps;
+        }
+
+        public void Emit(string name, Vector3 position, int count)
+        {
+            if (!systems.TryGetValue(name, out ParticleSystem ps)) return;
+            ps.transform.position = position;
+            ps.Emit(count);
+        }
+
+        public void Dust(Vector3 position, int count = 8) => Emit("dust", position + Vector3.up * 0.1f, count);
+
+        public void Hit(Vector3 position)
+        {
+            Emit("hit", position + Vector3.up * 0.6f, 14);
+            Emit("spark", position + Vector3.up * 0.6f, 10);
+        }
+
+        public void Coin(Vector3 position) => Emit("coin", position, 12);
+
+        public void Spring(Vector3 position)
+        {
+            Emit("ring", position + Vector3.up * 0.3f, 3);
+            Emit("dust", position + Vector3.up * 0.3f, 6);
+        }
+
+        public void Respawn(Vector3 position) => Emit("magic", position + Vector3.up * 0.6f, 16);
+
+        public void Confetti(Vector3 position)
+        {
+            Emit("confetti", position + Vector3.up * 1.5f, 90);
+            Emit("confetti2", position + Vector3.up * 1.5f, 90);
+        }
+
+        public void WaterSplash(Vector3 position, int count = 12)
+        {
+            Emit("splash", position + Vector3.up * 0.12f, count);
+            Emit("ring", position + Vector3.up * 0.05f, 2);
+        }
+
+        public void FountainJet(Vector3 position, int count = 3)
+        {
+            Emit("fountain", position + Vector3.up * 0.35f, count);
+        }
+    }
+}

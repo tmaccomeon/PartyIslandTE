@@ -1,0 +1,549 @@
+using System.Collections.Generic;
+using LobbySync.Physics;
+using LobbySync.Unity;
+using UnityEngine;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>
+    /// 游乐园画面层搭建：桥、大门、引导路、招牌、指路牌、10 种设施静态几何与装饰物。
+    /// 全部位置来自 PartyParkLevel 和 ParkDecorPlan，不改动逻辑。
+    /// </summary>
+    public sealed partial class PartyWorldView
+    {
+        sealed class FadeTarget
+        {
+            public int Group;
+            public int BlockIndex;
+            public Renderer Renderer;
+            public Material Material;
+            public Color BaseColor;
+            public float Alpha = 1f;
+        }
+
+        sealed class DoorVisual
+        {
+            public Vector3 Center;
+            public Transform Hinge;
+            public float Angle;
+            public bool Open;
+        }
+
+        sealed class TrampolineVisual
+        {
+            public Vector3 Center;
+            public TrampolineBed Bed;
+            public float BounceTimer;
+            public float BounceStrength;
+        }
+
+        sealed class SwingVisual
+        {
+            public Transform Pivot;
+            public float PrevAngle;
+            public float CurrAngle;
+        }
+
+        Transform parkRoot;
+        readonly List<FadeTarget> parkFadeTargets = new List<FadeTarget>();
+        readonly List<DoorVisual> parkDoors = new List<DoorVisual>();
+        readonly List<TrampolineVisual> parkTrampolines = new List<TrampolineVisual>();
+        readonly List<SwingVisual> parkSwings = new List<SwingVisual>();
+        readonly List<Transform> parkCoasterCars = new List<Transform>();
+        readonly List<Transform> parkBuoys = new List<Transform>();
+        readonly List<Vector3> parkBuoyOrigins = new List<Vector3>();
+        readonly List<Vector3> parkFountains = new List<Vector3>();
+        readonly List<Vector3> parkWaterfalls = new List<Vector3>();
+        Material parkWaterfallMat, parkPoolWaterMat;
+        ParkPolyline parkCoasterTrack;
+        float prevCoasterS, currCoasterS;
+        OccluderBox[] parkOccluders;
+        readonly List<int> occluderHits = new List<int>();
+        readonly Dictionary<int, GameObject> actorHeldItems = new Dictionary<int, GameObject>();
+        readonly Dictionary<int, int> actorHeldCodes = new Dictionary<int, int>();
+
+        void BuildPark()
+        {
+            parkRoot = new GameObject("ThemePark").transform;
+            parkRoot.SetParent(root, false);
+            parkOccluders = ParkOcclusionMath.BuildOccluders();
+
+            BuildParkBlocks();
+            BuildParkGateAndSigns();
+            BuildParkRoadsAndWayposts();
+            BuildParkRidesGeometry();
+            BuildParkInteriors();
+            BuildParkDecor();
+        }
+
+        GameObject ParkMesh(string name, Mesh mesh, Vector3 pos, string materialName, Transform parent = null, bool shadows = true)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent != null ? parent : parkRoot, false);
+            go.transform.localPosition = pos;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            Material mat = assets.GetMaterial(materialName);
+            r.sharedMaterial = mat != null ? mat : assets.GetMaterial("white");
+            if (!shadows)
+            {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+            return go;
+        }
+
+        Material CloneFadeMaterial(string baseMatName, Color fallback)
+        {
+            Material src = assets.GetMaterial(baseMatName);
+            if (src != null) return new Material(src);
+            var m = new Material(assets.GetMaterial("white")) { color = fallback };
+            return m;
+        }
+
+        void RegisterFadeRenderer(int group, int blockIndex, Renderer r, string fadeMatName, Color fallback)
+        {
+            Material mat = CloneFadeMaterial(fadeMatName, fallback);
+            r.sharedMaterial = mat;
+            parkFadeTargets.Add(new FadeTarget
+            {
+                Group = group,
+                BlockIndex = blockIndex,
+                Renderer = r,
+                Material = mat,
+                BaseColor = mat.color,
+                Alpha = 1f
+            });
+        }
+
+        Transform SpawnParkModel(string modelName, Vector3 bottomCenter, float yaw, Vector3? fitSize, float uniformScale = 1f, Transform parent = null)
+        {
+            var holder = new GameObject(modelName).transform;
+            holder.SetParent(parent != null ? parent : parkRoot, false);
+            holder.localPosition = bottomCenter;
+            holder.localRotation = Quaternion.Euler(0f, yaw, 0f);
+
+            GameObject prefab = assets.GetModel(modelName);
+            if (prefab == null)
+            {
+                Vector3 boxSize = fitSize ?? new Vector3(0.6f, 0.8f, 0.6f) * uniformScale;
+                ParkMesh("fallback-" + modelName, ParkMeshes.RoundedBox(boxSize, 0.05f), Vector3.up * (boxSize.y * 0.5f), "coral", holder);
+                return holder;
+            }
+
+            GameObject inst = Object.Instantiate(prefab, holder, false);
+            foreach (Collider c in inst.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            inst.transform.localScale = Vector3.one;
+
+            Bounds b = default;
+            bool hasBounds = false;
+            foreach (Renderer r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!hasBounds) { b = r.bounds; hasBounds = true; }
+                else b.Encapsulate(r.bounds);
+            }
+            if (!hasBounds) return holder;
+
+            // r.bounds 在 holder 下当前处于世界对齐状态，减去 holder.position 得到局部包围盒
+            Vector3 localCenter = holder.InverseTransformPoint(b.center);
+            Vector3 localMin = holder.InverseTransformPoint(b.min);
+            Vector3 rawSize = new Vector3(Mathf.Max(0.01f, b.size.x), Mathf.Max(0.01f, b.size.y), Mathf.Max(0.01f, b.size.z));
+            // 由于 holder 可能有 yaw 旋转，先重置旋转量局部包围盒更稳
+            holder.localRotation = Quaternion.identity;
+            b = default; hasBounds = false;
+            foreach (Renderer r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!hasBounds) { b = r.bounds; hasBounds = true; }
+                else b.Encapsulate(r.bounds);
+            }
+            localCenter = b.center - holder.position;
+            localMin = b.min - holder.position;
+            rawSize = new Vector3(Mathf.Max(0.01f, b.size.x), Mathf.Max(0.01f, b.size.y), Mathf.Max(0.01f, b.size.z));
+
+            Vector3 scale;
+            if (fitSize.HasValue)
+            {
+                Vector3 target = fitSize.Value;
+                scale = new Vector3(target.x / rawSize.x, target.y / rawSize.y, target.z / rawSize.z);
+            }
+            else
+            {
+                ParkModelAsset meta = FindModelMeta(modelName);
+                float k = meta != null && meta.SizeY > 0.01f ? (meta.SizeY * uniformScale) / rawSize.y : uniformScale;
+                scale = Vector3.one * k;
+            }
+            inst.transform.localScale = scale;
+            inst.transform.localPosition = new Vector3(-localCenter.x * scale.x, -localMin.y * scale.y, -localCenter.z * scale.z);
+            holder.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            return holder;
+        }
+
+        void BuildParkBlocks()
+        {
+            // 游乐园草岛底座（x 34~74, z -20~20；东南角 x 56~74, z -20~-4 是水池，不铺草地）
+            Island(new Vector3(34f, -1f, -4f), new Vector3(74f, 0f, 20f));
+            Island(new Vector3(34f, -1f, -20f), new Vector3(56f, 0f, -4f));
+
+            // 大桥（x 16~34, z 6~10）
+            var bridgeCenter = new Vector3(25f, -0.35f, 8f);
+            GameObject bridgeDeck = ParkMesh("park-bridge-deck", PartyMeshes.Box(new Vector3(18f, 0.7f, 4f), 2f), bridgeCenter, "park_bridge_planks");
+            bridgeDeck.GetComponent<Renderer>().material.mainTextureScale = new Vector2(2f, 9f);
+            ParkMesh("park-bridge-rail-n", ParkMeshes.Railing(18f, 0.42f, 1.5f), new Vector3(25f, 0f, 9.9f), ParkAssetList.Metal);
+            ParkMesh("park-bridge-rail-s", ParkMeshes.Railing(18f, 0.42f, 1.5f), new Vector3(25f, 0f, 6.1f), ParkAssetList.Metal);
+
+            ParkBlock[] blocks = PartyParkLevel.Blocks;
+            for (int i = 0; i < blocks.Length; i++)
+            {
+                ParkBlock b = blocks[i];
+                Vector3 min = b.Box.Min.ToVector3(), max = b.Box.Max.ToVector3();
+                Vector3 center = (min + max) * 0.5f, size = max - min;
+                switch (b.Kind)
+                {
+                    case ParkBlockKind.Gate:
+                        ParkMesh("park-gate-" + i, ParkMeshes.RoundedBox(size, 0.08f), center, i % 2 == 0 ? "coral" : "gold");
+                        break;
+                    case ParkBlockKind.Wall:
+                    case ParkBlockKind.Roof:
+                        {
+                            string prefix = b.Kind == ParkBlockKind.Roof ? ParkAssetList.RoofPrefix : ParkAssetList.WallPrefix;
+                            string fadeName = prefix + b.Group + ParkAssetList.FadeSuffix;
+                            GameObject go = ParkMesh("park-shell-" + i, PartyMeshes.Box(size, 2f), center, fadeName);
+                            RegisterFadeRenderer(b.Group, i, go.GetComponent<Renderer>(), fadeName, Color.white);
+                            if (b.Kind == ParkBlockKind.Roof)
+                            {
+                                bool alongX = size.x >= size.z;
+                                GameObject gable = ParkMesh("park-gable-" + i, ParkMeshes.GableRoof(size.x, size.z, 1.25f, 0.35f, 0.2f, alongX),
+                                    new Vector3(center.x, max.y - 0.02f, center.z), fadeName);
+                                RegisterFadeRenderer(b.Group, i, gable.GetComponent<Renderer>(), fadeName, Color.white);
+                            }
+                        }
+                        break;
+                    case ParkBlockKind.Floor:
+                        ParkMesh("park-floor-" + i, PartyMeshes.Box(new Vector3(size.x, 0.04f, size.z), 2f),
+                            new Vector3(center.x, 0.015f, center.z), b.Group == ParkGroup.Market ? ParkAssetList.FloorTile : ParkAssetList.FloorWood, null, false);
+                        break;
+                    case ParkBlockKind.Rock:
+                        {
+                            GameObject rock = ParkMesh("park-rock-" + i, ParkMeshes.RoundedBox(size, 0.1f, 3f), center, "park_rock");
+                            rock.GetComponent<Renderer>().material.mainTextureScale = new Vector2(Mathf.Max(1f, size.x / 3f), Mathf.Max(1f, size.z / 3f));
+                        }
+                        break;
+                    case ParkBlockKind.PoolFloor:
+                        {
+                            GameObject pf = ParkMesh("park-pool-floor-" + i, PartyMeshes.Box(size, 2f), center, ParkAssetList.PoolTile);
+                            pf.GetComponent<Renderer>().material.mainTextureScale = new Vector2(size.x / 2f, size.z / 2f);
+                        }
+                        break;
+                    case ParkBlockKind.PoolWall:
+                        ParkMesh("park-pool-wall-" + i, PartyMeshes.Box(size, 2f), center + Vector3.up * 0.02f, ParkAssetList.PoolEdge);
+                        break;
+                    case ParkBlockKind.Stair:
+                        ParkMesh("park-stair-" + i, ParkMeshes.RoundedBox(size, 0.04f), center, b.Group == ParkGroup.WaterPark ? "mint" : "stone_top");
+                        break;
+                    case ParkBlockKind.Tower:
+                        ParkMesh("park-tower-" + i, ParkMeshes.RoundedBox(size, 0.08f), center, b.Group == ParkGroup.GlassWalk ? ParkAssetList.Metal : "stone");
+                        break;
+                    case ParkBlockKind.Deck:
+                        ParkMesh("park-deck-" + i, ParkMeshes.RoundedBox(size, 0.05f), center, "wood");
+                        break;
+                    case ParkBlockKind.Glass:
+                        ParkMesh("park-glass-panel-" + i, ParkMeshes.GlassPanel(size), center, ParkAssetList.Glass, null, false);
+                        ParkMesh("park-glass-frame-" + i, ParkMeshes.GlassFrame(size), center, ParkAssetList.Metal);
+                        break;
+                    case ParkBlockKind.Rail:
+                        if (b.Group != ParkGroup.Bridge)
+                            ParkMesh("park-rail-" + i, PartyMeshes.Box(size), center, ParkAssetList.Metal);
+                        break;
+                }
+            }
+        }
+
+        void BuildParkGateAndSigns()
+        {
+            // 大门顶部彩虹拱门（朝向东西，放在 (35, 3.85, 8)）
+            Mesh archMesh = ParkMeshes.RainbowArch(2.0f, 2.75f, 0.45f, 14, ParkMeshes.RainbowColors.Length);
+            var archGo = new GameObject("park-gate-rainbow");
+            archGo.transform.SetParent(parkRoot, false);
+            archGo.transform.localPosition = new Vector3(35f, 3.85f, 8f);
+            archGo.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            archGo.AddComponent<MeshFilter>().sharedMesh = archMesh;
+            var archRenderer = archGo.AddComponent<MeshRenderer>();
+            var archMats = new Material[ParkMeshes.RainbowColors.Length];
+            for (int b = 0; b < archMats.Length; b++)
+            {
+                Color32 c = ParkMeshes.RainbowColors[b];
+                archMats[b] = ColorMaterial(new Color(c.r / 255f, c.g / 255f, c.b / 255f, 1f));
+            }
+            archRenderer.sharedMaterials = archMats;
+
+            foreach (ParkSignSpot spot in ParkDecorPlan.Signs)
+            {
+                string matName = SignMaterialForGroup(spot.Group);
+                bool banner = spot.Group == ParkGroup.Gate;
+                float w = banner ? 3.8f : 2.1f, h = banner ? 0.95f : 0.78f;
+                var signHolder = new GameObject("park-sign-" + spot.Group).transform;
+                signHolder.SetParent(parkRoot, false);
+                signHolder.localPosition = new Vector3(spot.X, spot.Standing ? spot.Y + 1.35f : spot.Y, spot.Z);
+                signHolder.localRotation = Quaternion.Euler(0f, spot.Yaw, 0f);
+
+                if (spot.Standing)
+                {
+                    ParkMesh("post-l", PartyMeshes.Box(new Vector3(0.12f, 1.4f, 0.12f)), new Vector3(-w * 0.35f, -0.7f, 0f), "wood", signHolder);
+                    ParkMesh("post-r", PartyMeshes.Box(new Vector3(0.12f, 1.4f, 0.12f)), new Vector3(w * 0.35f, -0.7f, 0f), "wood", signHolder);
+                }
+                ParkMesh("board", ParkMeshes.SignBoard(w, h, 0.09f, 0.12f), Vector3.zero, ParkAssetList.Trim, signHolder);
+                MakeSignFace("face-front", w * 0.95f, h * 0.92f, new Vector3(0f, 0f, -0.052f), Quaternion.identity, matName, signHolder);
+                if (spot.Standing)
+                    MakeSignFace("face-back", w * 0.95f, h * 0.92f, new Vector3(0f, 0f, 0.052f), Quaternion.Euler(0f, 180f, 0f), matName, signHolder);
+            }
+
+            // 主城桥头路牌（去游乐园）和游乐园西口路牌（回广场）
+            SpawnDirectionalSign("park-sign-to-park", new Vector3(15.2f, 1.15f, 5.2f), 25f, "park_sign_to_park");
+            SpawnDirectionalSign("park-sign-to-plaza", new Vector3(36.4f, 1.15f, 10.9f), -25f, "park_sign_to_plaza");
+        }
+
+        void SpawnDirectionalSign(string name, Vector3 pos, float yaw, string matName)
+        {
+            var holder = new GameObject(name).transform;
+            holder.SetParent(parkRoot, false);
+            holder.localPosition = pos;
+            holder.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            ParkMesh("post", PartyMeshes.Box(new Vector3(0.14f, 1.4f, 0.14f)), new Vector3(0f, -0.55f, 0f), "wood", holder);
+            ParkMesh("board", ParkMeshes.SignBoard(1.8f, 0.68f, 0.08f, 0.1f), Vector3.zero, ParkAssetList.Trim, holder);
+            MakeSignFace("face", 1.72f, 0.62f, new Vector3(0f, 0f, -0.048f), Quaternion.identity, matName, holder);
+        }
+
+        void MakeSignFace(string name, float w, float h, Vector3 localPos, Quaternion rot, string matName, Transform parent)
+        {
+            GameObject face = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Object.Destroy(face.GetComponent<Collider>());
+            face.name = name;
+            face.transform.SetParent(parent, false);
+            face.transform.localPosition = localPos;
+            face.transform.localRotation = rot;
+            face.transform.localScale = new Vector3(w, h, 1f);
+            Material mat = assets.GetMaterial(matName);
+            face.GetComponent<Renderer>().sharedMaterial = mat != null ? mat : assets.GetMaterial("white");
+        }
+
+        static string SignMaterialForGroup(int group)
+        {
+            switch (group)
+            {
+                case ParkGroup.Gate: return "park_sign_banner";
+                case ParkGroup.Market: return "park_sign_shop";
+                case ParkGroup.House: return "park_sign_house";
+                case ParkGroup.Cafe: return "park_sign_cafe";
+                case ParkGroup.Rockery: return "park_sign_rockery";
+                case ParkGroup.Slide: return "park_sign_slide";
+                case ParkGroup.Trampoline: return "park_sign_trampoline";
+                case ParkGroup.Swing: return "park_sign_swing";
+                case ParkGroup.Coaster: return "park_sign_coaster";
+                case ParkGroup.WaterPark: return "park_sign_waterpark";
+                case ParkGroup.GlassWalk: return "park_sign_glasswalk";
+                default: return "park_sign_banner";
+            }
+        }
+
+        void BuildParkRoadsAndWayposts()
+        {
+            for (int i = 0; i < ParkDecorPlan.Roads.GetLength(0); i++)
+            {
+                float x0 = ParkDecorPlan.Roads[i, 0], z0 = ParkDecorPlan.Roads[i, 1];
+                float x1 = ParkDecorPlan.Roads[i, 2], z1 = ParkDecorPlan.Roads[i, 3];
+                var size = new Vector3(x1 - x0, 0.03f, z1 - z0);
+                ParkMesh("park-road-" + i, PartyMeshes.Box(size, 2f), new Vector3((x0 + x1) * 0.5f, 0.015f, (z0 + z1) * 0.5f), "path", null, false);
+            }
+
+            foreach (ParkWaypost wp in ParkDecorPlan.Wayposts)
+            {
+                var post = new GameObject("park-waypost").transform;
+                post.SetParent(parkRoot, false);
+                post.localPosition = new Vector3(wp.X, 0f, wp.Z);
+                ParkMesh("pole", PartyMeshes.Box(new Vector3(0.14f, 2.3f, 0.14f)), new Vector3(0f, 1.15f, 0f), "wood", post);
+                for (int k = 0; k < wp.Lines.Length; k++)
+                {
+                    float y = 2.0f - k * 0.42f;
+                    ParkMesh("plank-" + k, ParkMeshes.ArrowBoard(1.75f, 0.34f, 0.07f), new Vector3(0f, y, 0f), k % 2 == 0 ? "gold" : "mint", post);
+                    var labelGo = new GameObject("label-" + k);
+                    labelGo.transform.SetParent(post, false);
+                    labelGo.transform.localPosition = new Vector3(-0.08f, y, -0.042f);
+                    labelGo.transform.localScale = Vector3.one * 0.03f;
+                    var tm = labelGo.AddComponent<TextMesh>();
+                    tm.text = wp.Lines[k];
+                    tm.font = PartyHud.UIFont;
+                    tm.fontSize = 48;
+                    tm.anchor = TextAnchor.MiddleCenter;
+                    tm.alignment = TextAlignment.Center;
+                    tm.color = PartyUIBuilder.Ink;
+                }
+            }
+        }
+
+        void BuildParkRidesGeometry()
+        {
+            // 滑梯与水滑梯滑道
+            var slidePts = new List<Vector3>();
+            foreach (FixVec3 p in PartyParkLevel.SlidePath) slidePts.Add(p.ToVector3());
+            ParkMesh("park-slide-chute", ParkMeshes.Chute(slidePts, 1.1f, 0.42f), Vector3.zero, "coral");
+            ParkMesh("park-slide-mat", PartyMeshes.Box(new Vector3(2.4f, 0.04f, 2.2f), 2f), new Vector3(38f, 0.02f, -10.5f), "park_soft_mat", null, false);
+
+            var waterPts = new List<Vector3>();
+            foreach (FixVec3 p in PartyParkLevel.WaterSlidePath) waterPts.Add(p.ToVector3());
+            ParkMesh("park-waterslide-chute", ParkMeshes.Chute(waterPts, 1.1f, 0.45f), Vector3.zero, "mint");
+
+            // 秋千架 + 双座摆臂
+            ParkMesh("park-swing-frame", ParkMeshes.SwingFrame(5.2f, 3.05f, 1.4f), new Vector3(51f, 0f, -7f), ParkAssetList.Metal);
+            ParkMesh("park-swing-mat", PartyMeshes.Box(new Vector3(4.6f, 0.03f, 3.0f), 2f), new Vector3(51f, 0.018f, -7f), "park_soft_mat", null, false);
+            for (int i = 0; i < PartyParkLevel.Swings.Length; i++)
+            {
+                ParkSwing s = PartyParkLevel.Swings[i];
+                float len = s.RopeLength.ToFloat();
+                var pivot = new GameObject("park-swing-pivot-" + i).transform;
+                pivot.SetParent(parkRoot, false);
+                pivot.localPosition = s.Pivot.ToVector3();
+                pivot.localRotation = Quaternion.Euler(0f, s.YawDeg, 0f);
+                var ropeL = ParkMesh("rope-l", ParkMeshes.Rope(), new Vector3(-0.26f, 0f, 0f), ParkAssetList.Rope, pivot);
+                ropeL.transform.localScale = new Vector3(1f, len, 1f);
+                var ropeR = ParkMesh("rope-r", ParkMeshes.Rope(), new Vector3(0.26f, 0f, 0f), ParkAssetList.Rope, pivot);
+                ropeR.transform.localScale = new Vector3(1f, len, 1f);
+                ParkMesh("seat", ParkMeshes.SwingSeat(), new Vector3(0f, -len, 0f), "coral", pivot);
+                parkSwings.Add(new SwingVisual { Pivot = pivot });
+            }
+
+            // 过山车轨道 + 4 节车厢
+            var loop = new List<Vector3>();
+            foreach (FixVec3 p in PartyParkLevel.CoasterTrack) loop.Add(p.ToVector3());
+            parkCoasterTrack = new ParkPolyline(PartyParkLevel.CoasterTrack, true);
+            CoasterTrackMeshes coasterMeshes = ParkMeshes.CoasterTrack(loop);
+            ParkMesh("park-coaster-rails", coasterMeshes.Rails, Vector3.zero, "coral");
+            ParkMesh("park-coaster-ties", coasterMeshes.Ties, Vector3.zero, "wood");
+            ParkMesh("park-coaster-supports", coasterMeshes.Supports, Vector3.zero, ParkAssetList.Metal);
+            for (int c = 0; c < PartyParkLevel.CoasterCars; c++)
+            {
+                string model = c == 0 ? ParkAssetList.CoasterFront : ParkAssetList.CoasterCar;
+                Transform car = SpawnParkModel(model, Vector3.zero, 0f, new Vector3(1.05f, 0.78f, c == 0 ? 1.42f : 1.28f));
+                car.name = "park-coaster-car-" + c;
+                parkCoasterCars.Add(car);
+            }
+            currCoasterS = prevCoasterS = sim.Coaster.HeadS.ToFloat();
+
+            // 蹦床（2 张）
+            for (int i = 0; i < PartyParkLevel.Trampolines.Length; i++)
+            {
+                FixBox box = PartyParkLevel.Trampolines[i];
+                Vector3 c = ((box.Min + box.Max) * Fix64.Half).ToVector3();
+                Vector3 sz = (box.Max - box.Min).ToVector3();
+                var holder = new GameObject("park-trampoline-" + i).transform;
+                holder.SetParent(parkRoot, false);
+                holder.localPosition = new Vector3(c.x, 0f, c.z);
+                ParkMesh("mat", PartyMeshes.Box(new Vector3(sz.x + 0.6f, 0.03f, sz.z + 0.6f), 2f), new Vector3(0f, 0.015f, 0f), "park_soft_mat", holder, false);
+                ParkMesh("frame", ParkMeshes.TrampolineFrame(sz.x, sz.z, 0.34f), Vector3.zero, i == 0 ? "coral" : "gold", holder);
+                TrampolineBed bed = ParkMeshes.TrampolineBed(sz.x - 0.36f, sz.z - 0.36f);
+                ParkMesh("bed", bed.Mesh, new Vector3(0f, 0.33f, 0f), ParkAssetList.Rubber, holder);
+                parkTrampolines.Add(new TrampolineVisual { Center = new Vector3(c.x, 0.33f, c.z), Bed = bed });
+            }
+
+            // 泳池水面（浅/深合并覆盖 x 57~73, z -19~-5）+ 喷泉 + 假山瀑布
+            GameObject poolWater = ParkMesh("park-pool-water", ParkMeshes.PoolWater(16f, 14f, 1f), new Vector3(65f, -0.04f, -12f), ParkAssetList.PoolWater, null, false);
+            parkPoolWaterMat = poolWater.GetComponent<Renderer>().material;
+            for (int i = 0; i < PartyParkLevel.Fountains.Length; i++)
+            {
+                FixBox f = PartyParkLevel.Fountains[i];
+                Vector3 fc = ((f.Min + f.Max) * Fix64.Half).ToVector3();
+                var basePos = new Vector3(fc.x, -0.55f, fc.z);
+                ParkMesh("park-fountain-base-" + i, ParkMeshes.Cone(0.65f, 0.45f, 0.65f, 10), basePos, ParkAssetList.PoolEdge);
+                parkFountains.Add(new Vector3(fc.x, 0.05f, fc.z));
+            }
+            // 假山小瀑布：从顶侧东面滑向水池边缘
+            var wfPos = new Vector3(67.2f, 2.5f, 5.6f);
+            GameObject wf = ParkMesh("park-waterfall", PartyMeshes.Box(new Vector3(1.5f, 5.0f, 0.2f), 2f), wfPos, ParkAssetList.PoolWater, null, false);
+            parkWaterfallMat = wf.GetComponent<Renderer>().material;
+            parkWaterfalls.Add(new Vector3(67.2f, 0.1f, 5.6f));
+        }
+
+        void BuildParkInteriors()
+        {
+            // 开合门板
+            for (int i = 0; i < PartyParkLevel.Doors.Length; i++)
+            {
+                ParkDoor d = PartyParkLevel.Doors[i];
+                Vector3 min = d.Opening.Min.ToVector3(), max = d.Opening.Max.ToVector3();
+                Vector3 center = new Vector3((min.x + max.x) * 0.5f, 0f, (min.z + max.z) * 0.5f);
+                var hinge = new GameObject("park-door-" + i).transform;
+                hinge.SetParent(parkRoot, false);
+                hinge.localPosition = new Vector3(min.x + 0.05f, 0f, center.z);
+                float width = max.x - min.x - 0.1f;
+                ParkMesh("leaf", ParkMeshes.RoundedBox(new Vector3(width, 1.92f, 0.12f), 0.02f), new Vector3(width * 0.5f, 0.96f, 0f), "wood", hinge);
+                parkDoors.Add(new DoorVisual { Center = center, Hinge = hinge });
+            }
+
+            // 小房子家具 (x 36~44, z -20~-13)
+            SpawnParkModel(ParkAssetList.Bed, new Vector3(37.4f, 0f, -18.9f), 90f, new Vector3(1.4f, 0.52f, 2.0f));
+            SpawnParkModel(ParkAssetList.Table, new Vector3(41.6f, 0f, -17.9f), 0f, new Vector3(1.2f, 0.75f, 1.2f));
+
+            // 咖啡厅柜台、咖啡机、桌椅 (x 46~54, z -20~-13)
+            for (int i = 0; i < 5; i++)
+                SpawnParkModel(ParkAssetList.Bar, new Vector3(48.0f + i * 1.0f, 0f, -18.65f), 0f, new Vector3(1.0f, 1.0f, 0.7f));
+            SpawnParkModel(ParkAssetList.CoffeeMachine, new Vector3(49.5f, 1.0f, -18.65f), 0f, null, 2f);
+            SpawnParkModel(ParkAssetList.CoffeeMachine, new Vector3(51.2f, 1.0f, -18.65f), 0f, null, 2f);
+            float[,] cafeTables = { { 47.5f, -14.6f }, { 47.5f, -16.3f }, { 52.5f, -14.6f }, { 52.5f, -16.3f } };
+            for (int i = 0; i < 4; i++)
+                SpawnParkModel(ParkAssetList.Table, new Vector3(cafeTables[i, 0], 0f, cafeTables[i, 1]), 0f, new Vector3(0.8f, 0.75f, 0.8f));
+
+            // 全部椅子按 PartyParkLevel.Seats 摆
+            for (int i = 0; i < PartyParkLevel.Seats.Length; i++)
+            {
+                ParkSeat s = PartyParkLevel.Seats[i];
+                SpawnParkModel(ParkAssetList.Chair, new Vector3(s.Position.X.ToFloat(), 0f, s.Position.Z.ToFloat()), s.YawDeg, null, 2f);
+            }
+
+            // 小超市货架、收银台 (x 35~42, z 12~19)
+            for (int i = 0; i < 4; i++)
+                SpawnParkModel(i % 2 == 0 ? ParkAssetList.ShelfBoxes : ParkAssetList.ShelfBags, new Vector3(36.6f + i * 1.25f, 0f, 18.45f), 0f, new Vector3(1.25f, 1.8f, 0.6f));
+            for (int i = 0; i < 3; i++)
+                SpawnParkModel(i % 2 == 0 ? ParkAssetList.ShelfBags : ParkAssetList.ShelfBoxes, new Vector3(35.55f, 0f, 14.6f + i * 1.15f), 90f, new Vector3(1.15f, 1.8f, 0.6f));
+            for (int i = 0; i < 2; i++)
+                SpawnParkModel(i % 2 == 0 ? ParkAssetList.ShelfBoxes : ParkAssetList.ShelfBags, new Vector3(38.6f + i * 1.25f, 0f, 15.5f), 0f, new Vector3(1.25f, 1.4f, 0.6f));
+            SpawnParkModel(ParkAssetList.CashRegister, new Vector3(40.8f, 0f, 13.6f), 180f, new Vector3(1.0f, 1.0f, 1.4f));
+        }
+
+        void BuildParkDecor()
+        {
+            foreach (ParkDecorItem d in ParkDecorPlan.Decor)
+            {
+                ParkModelAsset meta = FindModelMeta(d.Model);
+                float scale = meta != null && !meta.Fit ? meta.Scale : 1.5f;
+                SpawnParkModel(d.Model, new Vector3(d.X, 0f, d.Z), d.Yaw, null, scale);
+            }
+            for (int i = 0; i < ParkDecorPlan.Buoys.GetLength(0); i++)
+            {
+                var pos = new Vector3(ParkDecorPlan.Buoys[i, 0], -0.15f, ParkDecorPlan.Buoys[i, 1]);
+                Transform buoy = SpawnParkModel(ParkAssetList.Buoy, pos, i * 45f, null, 0.55f);
+                parkBuoys.Add(buoy);
+                parkBuoyOrigins.Add(pos);
+            }
+            string[] bColors = { "coral", "gold", "mint" };
+            for (int i = 0; i < ParkDecorPlan.Balloons.GetLength(0); i++)
+            {
+                var basePos = new Vector3(ParkDecorPlan.Balloons[i, 0], ParkDecorPlan.Balloons[i, 1], ParkDecorPlan.Balloons[i, 2]);
+                for (int k = 0; k < 3; k++)
+                {
+                    var offset = new Vector3((k - 1) * 0.35f, 1.4f + (k % 2) * 0.45f, (k == 1 ? 0.2f : -0.15f));
+                    ParkMesh("park-balloon-rope", ParkMeshes.Rope(0.015f), basePos + offset, ParkAssetList.Rope, null, false)
+                        .transform.localScale = new Vector3(1f, offset.y, 1f);
+                    ParkMesh("park-balloon", ParkMeshes.Ball(0.32f, 10, 6), basePos + offset, bColors[(i + k) % bColors.Length]);
+                }
+            }
+        }
+
+        static ParkModelAsset FindModelMeta(string name)
+        {
+            for (int i = 0; i < ParkAssetList.Models.Length; i++)
+                if (ParkAssetList.Models[i].Name == name) return ParkAssetList.Models[i];
+            return null;
+        }
+    }
+}
