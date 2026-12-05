@@ -76,7 +76,7 @@ namespace LobbySync.Demo.PartyIsland
             ResolutionIndex = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "resolution", ResolutionIndex), 0, Resolutions.GetLength(0) - 1);
             PlayerName = PlayerPrefs.GetString(Prefix + "name", "");
             ColorIndex = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "color", -1), -1, 7);
-            LookIndex = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "look", -1), -1, 4);
+            LookIndex = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "look", -1), -1, PartyLook.Count - 1);
             ApplyToAudioModule();
             Changed?.Invoke();
             GameEvent.Get<ISettingsEvent>()?.OnSettingsChanged();

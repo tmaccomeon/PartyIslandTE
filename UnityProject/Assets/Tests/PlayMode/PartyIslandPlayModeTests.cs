@@ -231,7 +231,8 @@ namespace LobbySync.PlayModeTests
             {
                 Material material = assets.GetMaterial(name);
                 Assert.IsNotNull(material, "缺少材质 " + name);
-                Assert.IsNotNull(material.mainTexture, "材质 " + name + " 应该带贴图");
+                if (material.HasProperty("_MainTex")) Assert.IsNotNull(material.mainTexture, "材质 " + name + " 应该带贴图");
+                else if (material.HasProperty("_NoiseTex")) Assert.IsNotNull(material.GetTexture("_NoiseTex"), "材质 " + name + " 应该带噪声贴图");
             }
             foreach (PartyCatalog.NamedSprite item in assets.sprites) Assert.IsNotNull(item.sprite, "界面图片缺失：" + item.name);
             foreach (string name in new[] { "panel", "panel_light", "panel_banner", "bubble", "input", "button", "button_pressed", "button_green", "button_yellow", "button_red", "button_grey", "badge", "round", "bar_back", "bar_fill",

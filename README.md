@@ -107,8 +107,8 @@ dotnet build Server -c Release
    - 正式 Windows IL2CPP + HybridCLR 一键打包：`PartyIslandBuilder.BuildWindowsFormalHybrid`，输出至 `Builds/Windows/PartyIslandTE.exe`（本地打包目录在 `.gitignore` 中忽略）。
 3. 命令行运行 Unity 自动化测试：
    ```powershell
-   # EditMode 测试（62 项）
-   Unity.exe -batchmode -quit -nographics -projectPath UnityProject -runTests -testPlatform EditMode -testResults editmode.xml -logFile editmode.log
+   # EditMode 测试（62 项；不要加 -quit，否则初始化后直接退出、不会真正执行测试）
+   Unity.exe -batchmode -nographics -projectPath UnityProject -runTests -testPlatform EditMode -testResults editmode.xml -logFile editmode.log
 
    # PlayMode 测试（10 项：9 通过 + 1 手动辅助 Explicit 跳过；注意 PlayMode 不要加 -quit）
    Unity.exe -batchmode -projectPath UnityProject -runTests -testPlatform PlayMode -testResults playmode.xml -logFile playmode.log

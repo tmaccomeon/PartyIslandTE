@@ -62,6 +62,27 @@ namespace LobbySync.Demo.PartyIsland
 
         Transform Spawn(string model, Vector3 position, float yaw = 0f, float scale = 1f) => Spawn(model, position, yaw, Vector3.one * scale);
 
+        /// <summary>按包围盒把第三方模型缩放到目标尺寸，并把底面中心对齐到 position；找不到模型时返回 null，调用方可回退到程序几何体。</summary>
+        Transform SpawnFit(string model, Vector3 position, float yaw, Vector3 targetSize, bool alignBottom = true)
+        {
+            GameObject prefab = assets.GetModel(model);
+            if (prefab == null) return null;
+            GameObject item = Object.Instantiate(prefab, root, false);
+            item.name = model;
+            foreach (Collider collider in item.GetComponentsInChildren<Collider>(true)) Object.Destroy(collider);
+            item.transform.localPosition = Vector3.zero;
+            item.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            if (!TryRenderBounds(item.transform, out Bounds bounds)) return item.transform;
+            float scale = Mathf.Min(targetSize.x / Mathf.Max(0.001f, bounds.size.x),
+                Mathf.Min(targetSize.y / Mathf.Max(0.001f, bounds.size.y), targetSize.z / Mathf.Max(0.001f, bounds.size.z)));
+            if (float.IsFinite(scale) && scale > 0.0001f) item.transform.localScale *= scale;
+            if (!TryRenderBounds(item.transform, out bounds)) return item.transform;
+            Vector3 correction = position - bounds.center;
+            if (alignBottom) correction.y = position.y - bounds.min.y;
+            item.transform.localPosition += correction;
+            return item.transform;
+        }
+
         void Slab(FixBox box, string body, string top, float lip)
         {
             Vector3 min = box.Min.ToVector3(), max = box.Max.ToVector3();
@@ -97,10 +118,18 @@ namespace LobbySync.Demo.PartyIsland
             Decal("arena-line-n", x0, z1 - 0.35f, x1, z1, "arena_line", 0.05f);
             Decal("arena-line-w", x0, z0, x0 + 0.35f, z1, "arena_line", 0.05f);
             float gate = (x0 + x1) * 0.5f;
-            Cube("gate-post-l", new Vector3(gate - 2.2f, 1.6f, z1 + 0.2f), new Vector3(0.45f, 3.2f, 0.45f), "coral");
-            Cube("gate-post-r", new Vector3(gate + 2.2f, 1.6f, z1 + 0.2f), new Vector3(0.45f, 3.2f, 0.45f), "coral");
-            Cube("gate-beam", new Vector3(gate, 3.35f, z1 + 0.2f), new Vector3(5.3f, 0.7f, 0.55f), "gold");
-            Cube("gate-stripe", new Vector3(gate, 3.35f, z1 + 0.2f), new Vector3(4.6f, 0.3f, 0.62f), "white");
+            Transform arenaArch = SpawnFit("prop_arch_red", new Vector3(gate, 0f, z1 + 0.2f), 0f, new Vector3(5.4f, 3.9f, 1.5f));
+            if (arenaArch == null)
+            {
+                Cube("gate-post-l", new Vector3(gate - 2.2f, 1.6f, z1 + 0.2f), new Vector3(0.45f, 3.2f, 0.45f), "coral");
+                Cube("gate-post-r", new Vector3(gate + 2.2f, 1.6f, z1 + 0.2f), new Vector3(0.45f, 3.2f, 0.45f), "coral");
+                Cube("gate-beam", new Vector3(gate, 3.35f, z1 + 0.2f), new Vector3(5.3f, 0.7f, 0.55f), "gold");
+                Cube("gate-stripe", new Vector3(gate, 3.35f, z1 + 0.2f), new Vector3(4.6f, 0.3f, 0.62f), "white");
+            }
+            else
+            {
+                SpawnFit("prop_banner_1", new Vector3(gate, 3.15f, z1 + 0.05f), 0f, new Vector3(3.8f, 0.85f, 0.25f), false);
+            }
             Spawn("coin-gold", new Vector3(gate, 4.0f, z1 + 0.2f), 0f, 3.2f);
             Spawn("star", new Vector3(gate - 2.2f, 3.3f, z1 + 0.2f), 0f, 2f);
             Spawn("star", new Vector3(gate + 2.2f, 3.3f, z1 + 0.2f), 0f, 2f);
@@ -127,18 +156,28 @@ namespace LobbySync.Demo.PartyIsland
             {
                 float s = isles[i, 2];
                 var at = new Vector3(isles[i, 0], -3f, isles[i, 1]);
+                bool detailed = i == 1 || i == 4;
+                if (detailed && SpawnFit("prop_floating_island", at, i * 37f, new Vector3(s, s * 0.55f, s * 0.8f)) != null) continue;
                 MeshObject("far-isle", PartyMeshes.Frustum(new Vector3(s, s * 0.35f, s * 0.8f), new Vector2(0.6f, 0.6f)), at + Vector3.up * s * 0.17f, "far_island", false).transform.localRotation = Quaternion.Euler(0f, i * 37f, 0f);
                 MeshObject("far-isle-top", PartyMeshes.Frustum(new Vector3(s * 0.55f, s * 0.3f, s * 0.45f), new Vector2(1.5f, 1.5f)), at + Vector3.up * s * 0.5f, "far_island", false).transform.localRotation = Quaternion.Euler(0f, i * 37f + 20f, 0f);
             }
             string[] colors = { "coral", "gold", "mint" };
+            string[] balloonModels = { "prop_balloons_bundle_00", "prop_balloons_bundle_01", "prop_balloons_pink", "prop_balloons_blue" };
             for (int i = 0; i < 7; i++)
             {
+                float angle = i * 51f * Mathf.Deg2Rad;
+                Vector3 at = new Vector3(Mathf.Cos(angle) * (38f + i * 5f), 9f + i % 3 * 4f, Mathf.Sin(angle) * (34f + i * 4f));
+                Transform fitted = SpawnFit(balloonModels[i % balloonModels.Length], at, i * 31f, new Vector3(2.5f, 3.3f, 2.5f));
+                if (fitted != null)
+                {
+                    balloons.Add(fitted);
+                    continue;
+                }
                 GameObject balloon = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 Object.Destroy(balloon.GetComponent<Collider>());
                 balloon.name = "balloon";
                 balloon.transform.SetParent(root, false);
-                float angle = i * 51f * Mathf.Deg2Rad;
-                balloon.transform.localPosition = new Vector3(Mathf.Cos(angle) * (38f + i * 5f), 9f + i % 3 * 4f, Mathf.Sin(angle) * (34f + i * 4f));
+                balloon.transform.localPosition = at;
                 balloon.transform.localScale = new Vector3(2.2f, 2.7f, 2.2f);
                 var renderer = balloon.GetComponent<Renderer>();
                 renderer.sharedMaterial = assets.GetMaterial(colors[i % colors.Length]);
@@ -204,7 +243,7 @@ namespace LobbySync.Demo.PartyIsland
             sun.transform.rotation = Quaternion.Euler(46f, 38f, 0f);
             QualitySettings.shadowDistance = 60f;
 
-            MeshObject("water", PartyMeshes.Grid(520f, 130), new Vector3(0f, -3.1f, 0f), "water", false);
+            MeshObject("water", PartyMeshes.LowPolyWaterGrid(520f, 110), new Vector3(0f, -3.1f, 0f), "water", false);
             BuildFarScenery();
             BuildPathsAndLandmarks();
 

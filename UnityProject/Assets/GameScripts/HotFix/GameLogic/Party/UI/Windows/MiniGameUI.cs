@@ -127,6 +127,8 @@ namespace LobbySync.Demo.PartyIsland
                 _countdownPulse = Mathf.MoveTowards(_countdownPulse, 0f, dt * 2.2f);
                 bool go = countdownNumber <= 0;
                 _countdownText.text = go ? "开始！" : countdownNumber.ToString();
+                Font numberFont = PartyHud.Catalog != null ? PartyHud.Catalog.numberFont : null;
+                _countdownText.font = !go && numberFont != null ? numberFont : PartyHud.UIFont;
                 _countdownText.fontSize = go ? 150 : 200;
                 _countdownText.color = go ? PartyUIBuilder.Gold : (countdownNumber <= 3 ? new Color(1f, 0.6f, 0.4f) : Color.white);
                 _countdownObject.transform.localScale = Vector3.one * (1f + _countdownPulse * 0.6f);

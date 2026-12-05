@@ -15,7 +15,7 @@ namespace LobbySync.Demo.PartyIsland
     public class IslandHudUI : UIWindow
     {
         Text _statusText, _rosterText, _chatText, _grabLabel;
-        Image _stallDot, _dashFill, _grabIcon;
+        Image _stallDot, _dashFill, _grabIcon, _weatherIcon;
         InputField _chatField;
         RectTransform _rosterPanel, _chatPanel;
         GameObject _emoteBar;
@@ -34,6 +34,7 @@ namespace LobbySync.Demo.PartyIsland
             PartyUIBuilder.ApplyRuntimeFont(rectTransform);
             _statusText = FindChildComponent<Text>("m_go_StatusPanel/m_text_Status");
             _stallDot = FindChildComponent<Image>("m_go_StatusPanel/m_img_StallDot");
+            _weatherIcon = FindChildComponent<Image>("m_go_StatusPanel/m_img_WeatherIcon");
             _rosterPanel = (RectTransform)FindChild("m_go_RosterPanel");
             _rosterText = FindChildComponent<Text>("m_go_RosterPanel/m_text_Roster");
             _chatPanel = (RectTransform)FindChild("m_go_ChatPanel");
@@ -171,6 +172,35 @@ namespace LobbySync.Demo.PartyIsland
             }
 
             RefreshActions(client);
+            RefreshWeatherIcon(view);
+        }
+
+        void RefreshWeatherIcon(PartyWorldView view)
+        {
+            if (_weatherIcon == null || view?.Weather == null) return;
+            string spriteName = "weather_sunny";
+            Color tint = Color.white;
+            switch (view.Weather.Sample.Dominant)
+            {
+                case WeatherKind.Cloudy:
+                    spriteName = "weather_cloudy";
+                    tint = new Color(1f, 1f, 1f, 0.92f);
+                    break;
+                case WeatherKind.LightRain:
+                    spriteName = "weather_rain";
+                    tint = new Color(0.72f, 0.9f, 1f, 1f);
+                    break;
+                case WeatherKind.Thunderstorm:
+                    spriteName = "weather_thunder";
+                    tint = new Color(1f, 0.94f, 0.58f, 1f);
+                    break;
+                case WeatherKind.Rainbow:
+                    spriteName = "weather_rainbow";
+                    break;
+            }
+            Sprite sprite = view.Assets.GetSprite(spriteName);
+            if (sprite != null) _weatherIcon.sprite = sprite;
+            _weatherIcon.color = tint;
         }
 
         void RefreshActions(PartyClient client)

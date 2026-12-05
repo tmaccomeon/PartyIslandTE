@@ -21,6 +21,9 @@ namespace LobbySync.Demo.PartyIsland
         public List<Sound> sounds = new List<Sound>();
         public List<NamedSprite> sprites = new List<NamedSprite>();
         public List<NamedMaterial> materials = new List<NamedMaterial>();
+        /// <summary>内置中文界面字体（站酷快乐体），不依赖操作系统字体；缺失时平台层回退到动态字体。</summary>
+        public Font uiFont;
+        /// <summary>数字/倒计时字体（Acme，拉丁数字清晰圆润）。</summary>
         public Font numberFont;
 
         public GameObject GetModel(string name)

@@ -19,6 +19,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
     public static class PartyIslandBuilder
     {
         const string Kenney = "Assets/ThirdParty/Kenney/";
+        const string Gms = "Assets/ThirdParty/GmsAssets/";
         const string Art = "Assets/AssetRaw/";
         const string Generated = "Assets/AssetRaw/";
         const string ScenePath = "Assets/AssetRaw/Scenes/PartyIsland.unity";
@@ -34,6 +35,58 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             "flag", "sign", "chest", "coin-gold", "ladder", "barrel", "star", "jewel", "hedge", "poles", "rocks", "flowers", "flowers-tall", "grass",
             "mushrooms", "plant", "crate", "crate-strong", "crate-item", "barrel"
         };
+
+        // gmsassets 精选资源：Avatar 配饰和场景道具都用 FBX 模型本身：FBX 自带骨骼绑定，避免 auto_*.prefab 跨文件引用骨骼在热更包中失效。
+        static readonly string[,] GmsModels =
+        {
+            { "hat_viking", "Avatar/Hat/Hat_48_PartyViking/Hat_48_PartyViking.fbx" },
+            { "hat_sun", "Avatar/Hat/Hat_SunHat/Hat_SunHat.fbx" },
+            { "hat_bear", "Avatar/Hat/Hat_Bear_Girl/Hat_Bear_Girl.fbx" },
+            { "hat_cat", "Avatar/Hat/Hat_Cat/Hat_Cat.fbx" },
+            { "hat_penguin", "Avatar/Hat/Hat_Penguin/Hat_Penguin.fbx" },
+            { "hat_headphones", "Avatar/Hat/Headphones_Apple/Headphones_Apple.fbx" },
+            { "glasses_round", "Avatar/Glasses/Glasses_00/Glasses_00.fbx" },
+            { "glasses_sport", "Avatar/Glasses/Glasses_01/Glasses_01.fbx" },
+            { "glasses_ski", "Avatar/Glasses/Glasses_Ski/Glasses_Ski.fbx" },
+            { "back_bag", "Avatar/Back/Bag_00/Bag_00.fbx" },
+            { "back_cat", "Avatar/Back/Bag_Cat/Bag_Cat.fbx" },
+            { "back_penguin", "Avatar/Back/Bag_Penguin/Bag_Penguin.fbx" },
+            { "back_shell", "Avatar/Back/Bag_TurtleShell/Bag_TurtleShell.fbx" },
+            { "scarf_striped", "Avatar/Accessory/Accessory_Striped/Accessory_Striped_Scarf.fbx" },
+            { "prop_balloons_bundle_00", "Props/Prop-Balloons_Bundle_00.fbx" },
+            { "prop_balloons_bundle_01", "Props/Prop-Balloons_Bundle_01.fbx" },
+            { "prop_balloons_pink", "Props/Prop-Balloons_Pink.fbx" },
+            { "prop_balloons_blue", "Props/Prop-Balloons_Blue.fbx" },
+            { "prop_arch_blue", "Props/Arch_Blue.fbx" },
+            { "prop_arch_red", "Props/Arch_Red.fbx" },
+            { "prop_arch_recess", "Props/Arch_Recess.fbx" },
+            { "prop_banner_1", "Props/Heroic_Holidays_Banner_v1.fbx" },
+            { "prop_banner_2", "Props/Heroic_Holidays_Banner_v2.fbx" },
+            { "prop_carnival_tent_1", "Props/Carnival_Tent_1.fbx" },
+            { "prop_carnival_tent_2", "Props/Carnival_Tent_2.fbx" },
+            { "prop_carnival_tent_3", "Props/Carnival_Tent_3.fbx" },
+            { "prop_treehouse", "Props/FT_Treehouse.fbx" },
+            { "prop_floating_island", "Props/FloatingIsland.fbx" }
+        };
+
+        // 真实录音替换表：资源名 -> GmsAssets/Audio 下的 mp3（不含扩展名）。同名会覆盖合成/Kenney 版本。
+        static readonly string[,] RealSounds =
+        {
+            { "music_lobby", "Audio/Music/Music-festival" }, { "music_game", "Audio/Music/BGM-gritster_race" }, { "music_results", "Audio/Music/Muisc-voxel_playground" },
+            { "ambience", "Audio/Environment/SFX-Meadow" },
+            { "weather_rain_light", "Audio/Environment/amb2_rain" }, { "weather_rain_heavy", "Audio/Environment/XXrain2" },
+            { "weather_birds", "Audio/Environment/01_birds" }, { "weather_wind", "Audio/Environment/sfx05_wind" },
+            { "click", "Audio/UI/UI-Accept" }, { "hover", "Audio/UI/UI-Hover_Mouse" }, { "open", "Audio/UI/UI-Green_Button_Positive" },
+            { "close", "Audio/UI/UI-Close" }, { "chat", "Audio/UI/UI-Tech_rollover" }, { "toast", "Audio/UI/UI-Reward" },
+            { "coin", "Audio/Interaction/SFX-Coin_Pick_Up" }, { "hit", "Audio/Interaction/SFX-Poof" },
+            { "spring", "Audio/Interaction/SFX-Sparkle_Burst" }, { "respawn", "Audio/Interaction/SFX-Sparkle_Burst" },
+            { "land", "Audio/Interaction/SFX-Box_Placed" }, { "start", "Audio/Interaction/SFX-Reward1" },
+            { "go", "Audio/Interaction/SFX-Reward2" }, { "end", "Audio/Interaction/SFX-Reward3" }
+        };
+
+        // 脚步声顺序是地表编码：0 草地、1 木头、2 石头、3 泥/沙。PartyWorldView 按脚下地表选变体。
+        static readonly string[] RealFootsteps = { "footstep-grass", "footstep-wood", "footstep-rock", "footstep-dirt" };
+        static readonly string[] RealThunder = { "SFX-Thunder", "SFX-Thunder2", "SFX-Thunder" };
 
         // 音效名 -> 文件（不带序号的前缀会把同名的几个变体都收进来）
         static readonly string[,] Sounds =
@@ -283,6 +336,52 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             return AssetDatabase.LoadAssetAtPath<AudioClip>(path);
         }
 
+        static AudioClip LoadGmsAudio(string relative, AudioClipLoadType loadType, AudioCompressionFormat format, float quality = 0.65f)
+        {
+            string path = Gms + relative + ".mp3";
+            var importer = AssetImporter.GetAtPath(path) as AudioImporter;
+            if (importer == null) { Debug.LogError("[派对小岛] 缺少 gmsassets 声音 " + path); return null; }
+            AudioImporterSampleSettings s = importer.defaultSampleSettings;
+            if (s.loadType != loadType || s.compressionFormat != format)
+            {
+                s.loadType = loadType;
+                s.compressionFormat = format;
+                s.quality = quality;
+                importer.defaultSampleSettings = s;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+        }
+
+        static void PutSound(PartyCatalog catalog, string name, IList<AudioClip> clips)
+        {
+            if (clips == null || clips.Count == 0) return;
+            catalog.sounds.RemoveAll(x => x.name == name);
+            catalog.sounds.Add(new PartyCatalog.Sound { name = name, clips = new List<AudioClip>(clips).ToArray() });
+        }
+
+        static Sprite GmsSprite(string relative, int maxSize = 256)
+        {
+            string path = Gms + relative + ".png";
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer == null) { Debug.LogError("[派对小岛] 缺少 gmsassets 图片 " + path); return null; }
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteBorder = Vector4.zero;
+            importer.mipmapEnabled = false;
+            importer.alphaIsTransparency = true;
+            importer.wrapMode = TextureWrapMode.Clamp;
+            importer.maxTextureSize = maxSize;
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        static void PutSprite(PartyCatalog catalog, string name, Sprite sprite)
+        {
+            if (sprite == null) return;
+            catalog.sprites.RemoveAll(x => x.name == name);
+            catalog.sprites.Add(new PartyCatalog.NamedSprite { name = name, sprite = sprite });
+        }
+
         static Material Particle(string name, string texture, Color tint)
         {
             var material = new Material(Shader.Find("Legacy Shaders/Particles/Alpha Blended"));
@@ -345,6 +444,14 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 catalog.models.Add(new PartyCatalog.Model { name = pm.Name, prefab = prefab });
             }
 
+            for (int i = 0; i < GmsModels.GetLength(0); i++)
+            {
+                string path = Gms + GmsModels[i, 1];
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (prefab == null) { Debug.LogError("[派对小岛] 缺少 gmsassets 模型 " + path); missing++; continue; }
+                catalog.models.Add(new PartyCatalog.Model { name = GmsModels[i, 0], prefab = prefab });
+            }
+
             for (int i = 0; i < Sounds.GetLength(0); i++)
             {
                 string prefix = Kenney + "Audio/" + Sounds[i, 1];
@@ -376,6 +483,37 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 catalog.sounds.Add(new PartyCatalog.Sound { name = GeneratedSounds[i, 0], clips = new[] { clip } });
             }
 
+            // 真实录音覆盖程序合成/Kenney 槽位：音乐和环境声 Streaming+Vorbis，短反馈 DecompressOnLoad+ADPCM。
+            for (int i = 0; i < RealSounds.GetLength(0); i++)
+            {
+                string name = RealSounds[i, 0];
+                bool longLoop = name.StartsWith("music") || name.StartsWith("weather_") || name == "ambience";
+                AudioClip clip = LoadGmsAudio(RealSounds[i, 1], longLoop ? AudioClipLoadType.Streaming : AudioClipLoadType.DecompressOnLoad,
+                    longLoop ? AudioCompressionFormat.Vorbis : AudioCompressionFormat.ADPCM, longLoop ? 0.62f : 0.45f);
+                if (clip == null) { missing++; continue; }
+                PutSound(catalog, name, new[] { clip });
+            }
+
+            // 脚步：固定变体顺序对应地表（草地/木头/石头/泥沙滩），画面层按脚下地表选。
+            var realSteps = new List<AudioClip>();
+            foreach (string file in RealFootsteps)
+            {
+                AudioClip clip = LoadGmsAudio("Audio/Footsteps/" + file, AudioClipLoadType.DecompressOnLoad, AudioCompressionFormat.ADPCM, 0.45f);
+                if (clip == null) missing++;
+                else realSteps.Add(clip);
+            }
+            if (realSteps.Count == RealFootsteps.Length) PutSound(catalog, "step", realSteps);
+
+            // 雷声换成真实录音；保留 3 个槽位（近/中/远），远景复用较柔和的第二声。
+            var realThunder = new List<AudioClip>();
+            foreach (string file in RealThunder)
+            {
+                AudioClip clip = LoadGmsAudio("Audio/Environment/" + file, AudioClipLoadType.DecompressOnLoad, AudioCompressionFormat.ADPCM, 0.5f);
+                if (clip == null) missing++;
+                else realThunder.Add(clip);
+            }
+            if (realThunder.Count == RealThunder.Length) PutSound(catalog, "weather_thunder", realThunder);
+
             // 雷声：3 个变体放在同一个名字下（短音效，Decompress On Load 即默认设置）。
             var thunder = new List<AudioClip>();
             foreach (string file in WeatherThunder)
@@ -384,7 +522,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 if (clip == null) { Debug.LogError("[派对小岛] 缺少雷声 " + file + "，先运行 Tools/gen_weather_audio.py"); missing++; continue; }
                 thunder.Add(clip);
             }
-            catalog.sounds.Add(new PartyCatalog.Sound { name = "weather_thunder", clips = thunder.ToArray() });
+            if (!catalog.sounds.Exists(x => x.name == "weather_thunder"))
+                catalog.sounds.Add(new PartyCatalog.Sound { name = "weather_thunder", clips = thunder.ToArray() });
 
             // 游乐园音效（Staging/ParkArt）：音乐 Streaming+Vorbis，循环与短音效 DecompressOnLoad+ADPCM
             foreach (string m in ParkMusic)
@@ -466,15 +605,76 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 catalog.sprites.Add(new PartyCatalog.NamedSprite { name = mapSprite, sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path) });
             }
 
-            catalog.numberFont = AssetDatabase.LoadAssetAtPath<Font>(Kenney + "Fonts/Kenney Future.ttf");
+            // gmsassets 卡通表情、天气图标、名次奖牌和徽章。
+            PutSprite(catalog, "emote_1", GmsSprite("UI/Emojis/Emoji-Body_Thumbs_Up"));
+            PutSprite(catalog, "emote_2", GmsSprite("UI/Emojis/Emoji-Body_Thumbs_Down"));
+            PutSprite(catalog, "emote_3", GmsSprite("UI/Emojis/Emoji-Face_Celebrate"));
+            PutSprite(catalog, "emote_4", GmsSprite("UI/Emojis/Emoji-Body_Hand_Wave"));
+            PutSprite(catalog, "emote_party", GmsSprite("UI/Emojis/Emoji-Object_Party_Popper"));
+            PutSprite(catalog, "weather_sunny", GmsSprite("UI/Icons/Icn_Emoji-sun"));
+            PutSprite(catalog, "weather_cloudy", GmsSprite("UI/Icons/Cloud_Puff"));
+            PutSprite(catalog, "weather_rain", GmsSprite("UI/Icons/Icn_Emoji-cloud-storm"));
+            PutSprite(catalog, "weather_windy", GmsSprite("UI/Icons/Emoji-Nature_Water_Wave"));
+            PutSprite(catalog, "weather_thunder", GmsSprite("UI/Icons/Emoji-Symbols_Lightning"));
+            PutSprite(catalog, "weather_rainbow", GmsSprite("UI/Icons/Emoji-Nature_Rainbow"));
+            PutSprite(catalog, "rank_1", GmsSprite("UI/Ranking/rank_1"));
+            PutSprite(catalog, "rank_2", GmsSprite("UI/Ranking/rank_2"));
+            PutSprite(catalog, "rank_3", GmsSprite("UI/Ranking/rank_3"));
+            PutSprite(catalog, "badge_gold", GmsSprite("UI/Badges/HeroBadge-Gold"));
+            PutSprite(catalog, "badge_amethyst", GmsSprite("UI/Badges/HeroBadge-Amethyst"));
+
+            catalog.uiFont = AssetDatabase.LoadAssetAtPath<Font>(Gms + "Fonts/ZhanKuKuaiLeTi2016.ttf");
+            if (catalog.uiFont == null) { Debug.LogError("[派对小岛] 缺少内置中文字体 " + Gms + "Fonts/ZhanKuKuaiLeTi2016.ttf"); missing++; }
+            catalog.numberFont = AssetDatabase.LoadAssetAtPath<Font>(Gms + "Fonts/Acme-Regular.ttf");
+            if (catalog.numberFont == null) { Debug.LogError("[派对小岛] 缺少数字字体 " + Gms + "Fonts/Acme-Regular.ttf"); missing++; }
 
             var sky = new Material(Shader.Find("Skybox/Panoramic"));
             sky.SetTexture("_MainTex", ArtTexture("sky_panorama"));
             sky.SetFloat("_Exposure", 1f);
             sky.SetColor("_Tint", new Color(0.5f, 0.5f, 0.5f, 1f));
 
-            var water = new Material(Shader.Find("PartyIsland/Water"));
-            water.mainTexture = ArtTexture("water");
+            // 海面优先试验 gmsassets 的 LowPolyWaterV2 移动端材质；缺失时回退到自写 PartyIsland/Water。
+            Material water;
+            Material lowPolyWater = AssetDatabase.LoadAssetAtPath<Material>(Gms + "LowPolyWaterV2/Materials/LPWaterMobile.mat");
+            if (lowPolyWater != null)
+            {
+                water = new Material(lowPolyWater);
+                if (water.HasProperty("_Color")) water.SetColor("_Color", new Color(0.02f, 0.58f, 0.78f, 1f));
+                if (water.HasProperty("_DeepColor")) water.SetColor("_DeepColor", new Color(0f, 0.24f, 0.48f, 1f));
+                if (water.HasProperty("_ShoreColor")) water.SetColor("_ShoreColor", new Color(0.82f, 0.97f, 1f, 1f));
+                // 移动端材质默认关波浪；PartyMeshes.LowPolyWaterGrid 会生成 LPW 专用剖分网格，
+                // 这里开低质量顶点波并把隐藏参数按变换缩放 1 重新计算（源材质是给约 2 倍缩放 prefab 调的）。
+                if (water.HasProperty("_Waves")) water.SetFloat("_Waves", 1f);
+                if (water.HasProperty("_Height")) water.SetFloat("_Height", 0.14f);
+                if (water.HasProperty("_Length")) water.SetFloat("_Length", 13f);
+                if (water.HasProperty("_Stretch")) water.SetFloat("_Stretch", 16f);
+                if (water.HasProperty("_Speed")) water.SetFloat("_Speed", 0.32f);
+                if (water.HasProperty("_Steepness")) water.SetFloat("_Steepness", 0.06f);
+                if (water.HasProperty("_RHeight")) water.SetFloat("_RHeight", 0.12f);
+                if (water.HasProperty("_RSpeed")) water.SetFloat("_RSpeed", 0.45f);
+                if (water.HasProperty("_Scale_")) water.SetFloat("_Scale_", 1f);
+                if (water.HasProperty("_TransformScale_")) water.SetFloat("_TransformScale_", 1f);
+                if (water.HasProperty("_Height_")) water.SetFloat("_Height_", water.GetFloat("_Height"));
+                if (water.HasProperty("_Speed_")) water.SetFloat("_Speed_", water.GetFloat("_Speed"));
+                if (water.HasProperty("_RHeight_")) water.SetFloat("_RHeight_", water.GetFloat("_RHeight"));
+                if (water.HasProperty("_RSpeed_")) water.SetFloat("_RSpeed_", water.GetFloat("_RSpeed"));
+                if (water.HasProperty("_Direction_"))
+                {
+                    float angle = water.GetFloat("_Direction") * Mathf.Deg2Rad;
+                    float cos = Mathf.Cos(angle), sin = Mathf.Sin(angle);
+                    float steepness = water.GetFloat("_Steepness") * water.GetFloat("_Length");
+                    water.SetVector("_Direction_", new Vector4(cos, sin, cos * steepness, sin * steepness));
+                }
+                Texture noiseTexture = water.HasProperty("_NoiseTex") ? water.GetTexture("_NoiseTex") : null;
+                if (noiseTexture != null && water.HasProperty("_TexSize_")) water.SetFloat("_TexSize_", noiseTexture.height);
+                water.DisableKeyword("_WAVES_OFF");
+                water.DisableKeyword("_WAVES_HIGHQUALITY");
+            }
+            else
+            {
+                water = new Material(Shader.Find("PartyIsland/Water"));
+                water.mainTexture = ArtTexture("water");
+            }
 
             string particles = Kenney + "Particles/";
             var materials = new Dictionary<string, Material>
@@ -513,6 +713,20 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 { "fx_magic", Particle("fx_magic", particles + "magic_03.png", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
                 { "fx_confetti", Particle("fx_confetti", WhiteTexture(), new Color(0.5f, 0.5f, 0.5f, 0.5f)) }
             };
+            // Hovl Studio 与金币拾取特效材质（直接引用源材质资产，shader/贴图依赖会随 AssetBundle 一起收集）。
+            void AddExternalMaterial(string key, string relative)
+            {
+                Material material = AssetDatabase.LoadAssetAtPath<Material>(Gms + relative);
+                if (material == null) { Debug.LogError("[派对小岛] 缺少特效材质 " + Gms + relative); missing++; return; }
+                materials[key] = material;
+            }
+            AddExternalMaterial("fx_circle_rainbow", "Hovl/Resources/Materials/CircleRainbow15cg.mat");
+            AddExternalMaterial("fx_star_hovl", "Hovl/Resources/Materials/Star12bcg.mat");
+            AddExternalMaterial("fx_flash", "Hovl/Resources/Materials/Flash30bcg.mat");
+            AddExternalMaterial("fx_trail", "Hovl/Resources/Materials/Trail55bcg.mat");
+            AddExternalMaterial("fx_glow", "Hovl/Resources/Materials/Glow1cg.mat");
+            AddExternalMaterial("fx_coin_sparkle", "CoinPickup/Mat_Sparkle.mat");
+
             // 天气（着色器在 AssetRaw/Shaders，随材质进 AssetBundle）。
             materials["weather_sky"] = WeatherMaterial("weather_sky", "PartyIsland/WeatherSky", "_CloudTex", WeatherTexture("weather_cloud_noise", true, true, true));
             materials["weather_rain"] = WeatherMaterial("weather_rain", "PartyIsland/Rain", "_MainTex", WeatherTexture("weather_rain_streak", false, false, true));

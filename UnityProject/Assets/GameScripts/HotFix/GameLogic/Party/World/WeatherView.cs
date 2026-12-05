@@ -92,6 +92,8 @@ namespace LobbySync.Demo.PartyIsland
         static readonly int DeepId = Shader.PropertyToID("_Deep");
         static readonly int ShallowId = Shader.PropertyToID("_Shallow");
         static readonly int FoamId = Shader.PropertyToID("_Foam");
+        static readonly int LowPolyDeepColorId = Shader.PropertyToID("_DeepColor");
+        static readonly int LowPolyShoreColorId = Shader.PropertyToID("_ShoreColor");
         static readonly string[] WetMaterialNames = { "grass", "path", "sand", "stone", "stone_top", "dirt" };
 
         struct WetMaterial
@@ -121,6 +123,7 @@ namespace LobbySync.Demo.PartyIsland
         // 海面（PartyIsland/Water，不受光照）：按天气把三种颜色乘一个倍数，Dispose 时还原
         readonly Material water;
         readonly Color waterDeep, waterShallow, waterFoam;
+        readonly bool lowPolyWater;
         readonly List<PendingThunder> pendingThunder = new List<PendingThunder>();
 
         int lastFrame = int.MinValue;
@@ -174,6 +177,16 @@ namespace LobbySync.Demo.PartyIsland
                 waterDeep = water.GetColor(DeepId);
                 waterShallow = water.GetColor(ShallowId);
                 waterFoam = water.GetColor(FoamId);
+            }
+            else if (waterAsset != null && waterAsset.HasProperty(ColorId) && waterAsset.HasProperty(LowPolyShoreColorId))
+            {
+                // LowPolyWaterV2 移动端材质：没有自写着色器的 _Deep/_Shallow/_Foam  Trio，
+                // 用 _Color 作浅水色、_DeepColor（若 shader 暴露）或变暗的 _Color 作深水色、_ShoreColor 作岸边泡沫色。
+                water = waterAsset;
+                lowPolyWater = true;
+                waterShallow = water.GetColor(ColorId);
+                waterDeep = water.HasProperty(LowPolyDeepColorId) ? water.GetColor(LowPolyDeepColorId) : waterShallow * 0.55f;
+                waterFoam = water.GetColor(LowPolyShoreColorId);
             }
 
             for (int i = 0; i < WetMaterialNames.Length; i++)
@@ -265,9 +278,18 @@ namespace LobbySync.Demo.PartyIsland
             if (water != null)
             {
                 Color tint = Color.Lerp(look.WaterTint, Color.white, flash * 0.5f);
-                water.SetColor(DeepId, Tinted(waterDeep, tint));
-                water.SetColor(ShallowId, Tinted(waterShallow, tint));
-                water.SetColor(FoamId, Tinted(waterFoam, Color.Lerp(tint, Color.white, 0.5f)));
+                if (lowPolyWater)
+                {
+                    water.SetColor(ColorId, Tinted(waterShallow, tint));
+                    if (water.HasProperty(LowPolyDeepColorId)) water.SetColor(LowPolyDeepColorId, Tinted(waterDeep, tint));
+                    water.SetColor(LowPolyShoreColorId, Tinted(waterFoam, Color.Lerp(tint, Color.white, 0.5f)));
+                }
+                else
+                {
+                    water.SetColor(DeepId, Tinted(waterDeep, tint));
+                    water.SetColor(ShallowId, Tinted(waterShallow, tint));
+                    water.SetColor(FoamId, Tinted(waterFoam, Color.Lerp(tint, Color.white, 0.5f)));
+                }
             }
 
             UpdateRain(look, camera, dt);
@@ -304,9 +326,18 @@ namespace LobbySync.Demo.PartyIsland
             }
             if (water != null)
             {
-                water.SetColor(DeepId, waterDeep);
-                water.SetColor(ShallowId, waterShallow);
-                water.SetColor(FoamId, waterFoam);
+                if (lowPolyWater)
+                {
+                    water.SetColor(ColorId, waterShallow);
+                    if (water.HasProperty(LowPolyDeepColorId)) water.SetColor(LowPolyDeepColorId, waterDeep);
+                    water.SetColor(LowPolyShoreColorId, waterFoam);
+                }
+                else
+                {
+                    water.SetColor(DeepId, waterDeep);
+                    water.SetColor(ShallowId, waterShallow);
+                    water.SetColor(FoamId, waterFoam);
+                }
             }
             Shader.SetGlobalFloat(WetnessGlobalId, 0f);
             if (audio != null) audio.SetWeather(0f, 0f, 0f, 0f, 0f);

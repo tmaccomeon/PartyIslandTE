@@ -34,11 +34,14 @@ namespace LobbySync.Demo.PartyIsland
             public float PrevVelY, Freeze, ScrapeTimer;
             public float AnimSpeed = 1f;
             public bool PrevGrounded = true;
+            public TrailRenderer DashTrail;
         }
 
         readonly PartyClient client;
         readonly PartySim sim;
         readonly PartyCatalog assets;
+        /// <summary>资源目录只读暴露给 HUD/名牌层取贴图；写入和实例化仍由世界层统一负责。</summary>
+        public PartyCatalog Assets => assets;
         readonly Transform root;
         readonly PartyFx fx;
         readonly Dictionary<int, Actor> actors = new Dictionary<int, Actor>();

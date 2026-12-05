@@ -27,6 +27,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             public RectTransform Root;
             public Text Label;
+            public CanvasGroup Group;
             public Vector3 World;
             public float Age, Life;
             public Color Color;
@@ -62,8 +63,21 @@ namespace LobbySync.Demo.PartyIsland
         void AddPopup(string text, Vector3 world, Color color, int size, float life)
         {
             var popup = new Popup { Root = PartyUIBuilder.Box("Popup", _popupLayer, PartyUIBuilder.BL, PartyUIBuilder.CC, Vector2.zero, new Vector2(200f, 60f)), World = world, Life = life, Color = color };
+            popup.Group = popup.Root.gameObject.AddComponent<CanvasGroup>();
             popup.Label = PartyUIBuilder.MakeText(PartyHud.UIFont, PartyUIBuilder.Stretch("Text", popup.Root), text, size, TextAnchor.MiddleCenter, color, true);
             popup.Label.fontStyle = FontStyle.Bold;
+            _popups.Add(popup);
+        }
+
+        /// <summary>用导入的表情贴图做头顶表情弹泡，表情本体保持清晰，文字符号只作旧资源缺失时的兜底。</summary>
+        void AddSpritePopup(string spriteName, Vector3 world, float life)
+        {
+            var popup = new Popup { Root = PartyUIBuilder.Box("EmotePopup", _popupLayer, PartyUIBuilder.BL, PartyUIBuilder.CC, Vector2.zero, new Vector2(96f, 96f)), World = world, Life = life, Color = Color.white };
+            popup.Group = popup.Root.gameObject.AddComponent<CanvasGroup>();
+            Image back = PartyUIBuilder.Sprite(PartyHud.Catalog, popup.Root, "round", new Color(1f, 1f, 1f, 0.88f), false);
+            back.raycastTarget = false;
+            RectTransform iconRect = PartyUIBuilder.Box("Icon", popup.Root, PartyUIBuilder.CC, PartyUIBuilder.CC, Vector2.zero, new Vector2(82f, 82f));
+            PartyUIBuilder.Icon(PartyHud.Catalog, "m_img_Emote", iconRect, spriteName, PartyUIBuilder.CC, Vector2.zero, 78f, Color.white);
             _popups.Add(popup);
         }
 
@@ -90,7 +104,13 @@ namespace LobbySync.Demo.PartyIsland
                 }
             }
             else if (e.Kind == PartyEventKind.Emote && e.B >= 1 && e.B <= PartyUIBuilder.EmoteMarks.Length)
-                AddPopup(PartyUIBuilder.EmoteMarks[e.B - 1], at + Vector3.up * 2.1f, Color.white, 34, 1.3f);
+            {
+                string spriteName = "emote_" + e.B;
+                if (view.Assets.GetSprite(spriteName) != null)
+                    AddSpritePopup(spriteName, at + Vector3.up * 2.1f, 1.3f);
+                else
+                    AddPopup(PartyUIBuilder.EmoteMarks[e.B - 1], at + Vector3.up * 2.1f, Color.white, 34, 1.3f);
+            }
             else if (e.Kind == PartyEventKind.Hit && (e.A == client.PlayerId || e.B == client.PlayerId))
                 AddPopup(e.A == client.PlayerId ? "撞到了！" : "哎哟！", at + Vector3.up * 1.8f, e.A == client.PlayerId ? PartyUIBuilder.Gold : PartyUIBuilder.Bad, 30, 0.9f);
             else if (e.Kind == PartyEventKind.GameStart)
@@ -184,9 +204,14 @@ namespace LobbySync.Demo.PartyIsland
                 if (popup.Root.gameObject.activeSelf != visible) popup.Root.gameObject.SetActive(visible);
                 popup.Root.position = new Vector3(screen.x, screen.y, 0f);
                 popup.Root.localScale = Vector3.one * (t < 0.15f ? Mathf.Lerp(0.4f, 1.25f, t / 0.15f) : Mathf.Lerp(1.25f, 1f, Mathf.Clamp01((t - 0.15f) / 0.2f)));
-                Color c = popup.Color;
-                c.a = 1f - Mathf.Clamp01((t - 0.6f) / 0.4f);
-                popup.Label.color = c;
+                float alpha = 1f - Mathf.Clamp01((t - 0.6f) / 0.4f);
+                if (popup.Group != null) popup.Group.alpha = alpha;
+                if (popup.Label != null)
+                {
+                    Color c = popup.Color;
+                    c.a = alpha;
+                    popup.Label.color = c;
+                }
             }
         }
     }

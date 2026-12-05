@@ -58,7 +58,7 @@ namespace LobbySync.Demo.PartyIsland
 
         public static readonly string[] EmoteLabels = { "点头", "摇头", "坐下", "挥手" };
         public static readonly string[] EmoteMarks = { "好！", "不～", "zZ", "嗨！" };
-        public static readonly string[] LookNames = { "圆圆", "点点", "条条", "糖糖", "团团" };
+        public static readonly string[] LookNames = PartyLook.Names;
         public static readonly Color Ink = new Color(0.13f, 0.2f, 0.29f), InkSoft = new Color(0.42f, 0.49f, 0.58f);
         public static readonly Color Gold = new Color(1f, 0.84f, 0.37f), Good = new Color(0.29f, 0.87f, 0.5f),
             Warn = new Color(1f, 0.79f, 0.24f), Bad = new Color(1f, 0.42f, 0.5f);
@@ -263,10 +263,13 @@ namespace LobbySync.Demo.PartyIsland
             }
 
             LabelAt(font, "m_text_LookLabel", card, TC, TC, new Vector2(0f, -384f), new Vector2(480f, 30f), "选一个造型", 22, TextAnchor.MiddleLeft, InkSoft);
-            for (int i = 0; i < 5; i++)
-                MakeButton(assets, Box("m_btn_Look" + i, card, TC, CC, new Vector2(-196f + i * 98f, -446f), new Vector2(90f, 56f)), "button_grey", LookNames[i], 22, font);
+            for (int i = 0; i < PartyLook.Count; i++)
+            {
+                int col = i % 6, row = i / 6;
+                MakeButton(assets, Box("m_btn_Look" + i, card, TC, CC, new Vector2(-245f + col * 98f, -438f - row * 62f), new Vector2(90f, 54f)), "button_grey", LookNames[i], 21, font);
+            }
 
-            MakeButton(assets, Box("m_btn_Enter", card, BC, BC, new Vector2(0f, 62f), new Vector2(480f, 84f)), "button_green", "进入小岛", 34, font);
+            MakeButton(assets, Box("m_btn_Enter", card, BC, BC, new Vector2(0f, 38f), new Vector2(480f, 84f)), "button_green", "进入小岛", 34, font);
             LabelAt(font, "m_text_Tip", card, BC, BC, new Vector2(0f, 22f), new Vector2(600f, 30f), "回车也可以进入 · 不选颜色和造型就随机分配", 20, TextAnchor.MiddleCenter, InkSoft);
 
             // 启动画面最后建：渲染顺序在最上层（登岛前盖住登录卡片，自己淡出）
@@ -292,6 +295,7 @@ namespace LobbySync.Demo.PartyIsland
             Text statusText = LabelAt(font, "m_text_Status", status, TL, TL, new Vector2(62f, -14f), new Vector2(262f, 80f), "", 23, TextAnchor.UpperLeft, Color.white);
             statusText.lineSpacing = 1.3f;
             Icon(assets, "m_img_StallDot", status, "round", TR, new Vector2(-34f, -18f), 18f, Good);
+            Icon(assets, "m_img_WeatherIcon", status, "weather_sunny", TR, new Vector2(-34f, -56f), 30f, Color.white);
 
             RectTransform gear = Box("m_btn_Gear", hud, TR, TR, new Vector2(-24f, -24f), new Vector2(72f, 66f));
             MakeButton(assets, gear, "button", "", 20, font);
@@ -313,7 +317,10 @@ namespace LobbySync.Demo.PartyIsland
             for (int i = 0; i < EmoteLabels.Length; i++)
             {
                 byte emote = (byte)(i + 1);
-                MakeButton(assets, Box("m_btn_Emote" + emote, actions, BR, BR, new Vector2(-(3 - i) * 116f, 62f), new Vector2(110f, 62f)), "button_yellow", emote + " " + EmoteLabels[i], 21, font);
+                RectTransform emoteRect = Box("m_btn_Emote" + emote, actions, BR, BR, new Vector2(-(3 - i) * 116f, 62f), new Vector2(110f, 62f));
+                MakeButton(assets, emoteRect, "button_yellow", "", 21, font);
+                Icon(assets, "m_img_EmoteIcon", emoteRect, "emote_" + emote, CC, new Vector2(-22f, 3f), 38f, Color.white);
+                LabelAt(font, "m_text_EmoteLabel", emoteRect, CC, CC, new Vector2(18f, -2f), new Vector2(58f, 44f), emote + "\n" + EmoteLabels[i], 17, TextAnchor.MiddleCenter, Color.white, true);
             }
             RectTransform dash = Box("m_go_DashBadge", actions, BR, BR, new Vector2(-106f, 134f), new Vector2(82f, 82f));
             Sprite(assets, dash, "badge", Color.white, false).raycastTarget = false;
@@ -370,6 +377,7 @@ namespace LobbySync.Demo.PartyIsland
             {
                 RectTransform bar = Box("m_go_Podium" + (i + 1), rect, BC, BC, new Vector2(xs[i], 132f), new Vector2(170f, heights[i]));
                 Sprite(assets, bar, "bar_fill", Color.white);
+                Icon(assets, "m_img_Rank" + (i + 1), bar, "rank_" + (i + 1), TC, new Vector2(0f, 24f), 52f, Color.white);
                 Text place = Label(font, "m_text_Place", bar, (i + 1).ToString(), 54, TextAnchor.MiddleCenter, Color.white, true);
                 place.fontStyle = FontStyle.Bold;
                 Text name = LabelAt(font, "m_text_Name", bar, TC, BC, new Vector2(0f, 40f), new Vector2(220f, 34f), "", 26, TextAnchor.MiddleCenter, Ink);
@@ -628,7 +636,7 @@ namespace LobbySync.Demo.PartyIsland
 
             RectTransform tray = Box("m_go_EmoteTray", actions, CC, CC, Vector2.zero, Vector2.zero);
             for (int i = 0; i < EmoteLabels.Length; i++)
-                TouchRoundButton(assets, font, "m_btn_Emote" + (i + 1), tray, EmoteLabels[i], new Color(1f, 1f, 1f, 0.55f));
+                TouchRoundButton(assets, font, "m_btn_Emote" + (i + 1), tray, EmoteLabels[i], new Color(1f, 1f, 1f, 0.55f), "emote_" + (i + 1));
             tray.gameObject.SetActive(false);
 
             RectTransform topRight = Box("m_go_TopRight", safe, TR, TR, Vector2.zero, Vector2.zero);
@@ -636,14 +644,20 @@ namespace LobbySync.Demo.PartyIsland
             TouchRoundButton(assets, font, "m_btn_Map", topRight, "地图", new Color(1f, 1f, 1f, 0.55f));
         }
 
-        static void TouchRoundButton(PartyCatalog assets, Font font, string name, Transform parent, string label, Color tint)
+        static void TouchRoundButton(PartyCatalog assets, Font font, string name, Transform parent, string label, Color tint, string iconSprite = null)
         {
             RectTransform rect = Box(name, parent, CC, CC, Vector2.zero, new Vector2(TouchControlsUI.DesignButton, TouchControlsUI.DesignButton));
             Image image = Sprite(assets, rect, "round", tint, false);
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
             button.transition = Selectable.Transition.None;
-            Text text = Label(font, "m_text_Label", rect, label, 24, TextAnchor.MiddleCenter, Color.white, true);
+            if (iconSprite != null) Icon(assets, "m_img_Icon", rect, iconSprite, CC, new Vector2(0f, 10f), 42f, Color.white);
+            Text text = Label(font, "m_text_Label", rect, label, iconSprite != null ? 15 : 24, TextAnchor.MiddleCenter, Color.white, true);
+            if (iconSprite != null)
+            {
+                text.rectTransform.offsetMin = new Vector2(4f, 4f);
+                text.rectTransform.offsetMax = new Vector2(-4f, -48f);
+            }
             text.fontStyle = FontStyle.Bold;
             text.rectTransform.offsetMin = Vector2.zero;
             text.rectTransform.offsetMax = Vector2.zero;

@@ -18,11 +18,11 @@ namespace LobbySync.Demo.PartyIsland
 
             Make("dust", "fx_smoke", 0.55f, 1.6f, 0.9f, -0.05f, new Color(0.93f, 0.88f, 0.75f, 0.75f), new Color(0.93f, 0.88f, 0.75f, 0.75f), 0.25f);
             Make("dash", "fx_smoke", 0.4f, 0.6f, 1.1f, 0f, new Color(1f, 1f, 1f, 0.6f), new Color(1f, 1f, 1f, 0.6f), 0.15f);
-            Make("hit", "fx_star", 0.6f, 6f, 0.7f, 0.8f, new Color(1f, 0.92f, 0.25f), new Color(1f, 0.55f, 0.15f), 0.2f);
-            Make("spark", "fx_spark", 0.35f, 7f, 0.5f, 0f, Color.white, new Color(1f, 0.9f, 0.5f), 0.1f);
-            Make("coin", "fx_star", 0.7f, 3.5f, 0.45f, 0.4f, new Color(1f, 0.85f, 0.2f), new Color(1f, 1f, 0.7f), 0.15f);
-            Make("ring", "fx_circle", 0.5f, 0.2f, 2.4f, 0f, new Color(0.5f, 1f, 0.9f, 0.9f), new Color(1f, 1f, 1f, 0.9f), 0.05f);
-            Make("magic", "fx_magic", 0.9f, 1.2f, 1.2f, -0.3f, new Color(0.6f, 0.8f, 1f), new Color(0.9f, 0.6f, 1f), 0.4f);
+            Make("hit", "fx_flash", 0.6f, 6f, 0.7f, 0.8f, new Color(1f, 0.92f, 0.25f), new Color(1f, 0.55f, 0.15f), 0.2f);
+            Make("spark", "fx_glow", 0.35f, 7f, 0.5f, 0f, Color.white, new Color(1f, 0.9f, 0.5f), 0.1f);
+            Make("coin", "fx_coin_sparkle", 0.7f, 3.5f, 0.45f, 0.4f, new Color(1f, 0.85f, 0.2f), new Color(1f, 1f, 0.7f), 0.15f);
+            Make("ring", "fx_circle_rainbow", 0.5f, 0.2f, 2.4f, 0f, new Color(0.5f, 1f, 0.9f, 0.9f), new Color(1f, 1f, 1f, 0.9f), 0.05f);
+            Make("magic", "fx_glow", 0.9f, 1.2f, 1.2f, -0.3f, new Color(0.6f, 0.8f, 1f), new Color(0.9f, 0.6f, 1f), 0.4f);
             Make("confetti", "fx_confetti", 2.6f, 9f, 0.28f, 1.1f, new Color(1f, 0.3f, 0.4f), new Color(0.3f, 0.8f, 1f), 1.5f);
             Make("confetti2", "fx_confetti", 2.6f, 9f, 0.28f, 1.1f, new Color(1f, 0.9f, 0.2f), new Color(0.5f, 1f, 0.4f), 1.5f);
             Make("splash", "fx_circle", 0.55f, 3.6f, 0.5f, 1.2f, new Color(0.85f, 0.96f, 1f, 0.9f), new Color(0.45f, 0.85f, 1f, 0.85f), 0.3f);
@@ -78,7 +78,7 @@ namespace LobbySync.Demo.PartyIsland
             }
 
             var renderer = go.GetComponent<ParticleSystemRenderer>();
-            renderer.sharedMaterial = assets.GetMaterial(material);
+            renderer.sharedMaterial = assets.GetMaterial(material) ?? assets.GetMaterial("fx_star");
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             systems[name] = ps;
         }
@@ -98,7 +98,11 @@ namespace LobbySync.Demo.PartyIsland
             Emit("spark", position + Vector3.up * 0.6f, 10);
         }
 
-        public void Coin(Vector3 position) => Emit("coin", position, 12);
+        public void Coin(Vector3 position)
+        {
+            Emit("coin", position, 14);
+            Emit("spark", position + Vector3.up * 0.15f, 6);
+        }
 
         public void Spring(Vector3 position)
         {
@@ -106,7 +110,12 @@ namespace LobbySync.Demo.PartyIsland
             Emit("dust", position + Vector3.up * 0.3f, 6);
         }
 
-        public void Respawn(Vector3 position) => Emit("magic", position + Vector3.up * 0.6f, 16);
+        public void Respawn(Vector3 position)
+        {
+            Emit("magic", position + Vector3.up * 0.6f, 20);
+            Emit("ring", position + Vector3.up * 0.2f, 4);
+            Emit("spark", position + Vector3.up * 0.9f, 8);
+        }
 
         public void Confetti(Vector3 position)
         {

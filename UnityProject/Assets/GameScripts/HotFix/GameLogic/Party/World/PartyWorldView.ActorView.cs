@@ -10,50 +10,112 @@ namespace LobbySync.Demo.PartyIsland
     /// </summary>
     public sealed partial class PartyWorldView
     {
-        /// <summary>给角色戴上主色的帽子和围巾环，远看也能分清谁是谁。帽子有 4 种样式。</summary>
+        /// <summary>给角色换上 gmsassets 的真实配饰；外观整数由 PartyLook 确定性解释，颜色胸针继续承担队伍色识别。</summary>
         void Dress(Transform model, int playerId)
         {
             Material main = ColorMaterial(ColorFor(playerId));
-            GameObject scarf = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Object.Destroy(scarf.GetComponent<Collider>());
-            scarf.name = "scarf";
-            scarf.transform.SetParent(model, false);
-            scarf.transform.localPosition = new Vector3(0f, 0.28f, 0f);
-            scarf.transform.localScale = new Vector3(0.6f, 0.03f, 0.6f);
-            scarf.GetComponent<Renderer>().sharedMaterial = main;
+            GameObject badge = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Object.Destroy(badge.GetComponent<Collider>());
+            badge.name = "color-badge";
+            badge.transform.SetParent(model, false);
+            badge.transform.localPosition = new Vector3(0f, 0.52f, 0.39f);
+            badge.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            badge.transform.localScale = new Vector3(0.17f, 0.012f, 0.17f);
+            badge.GetComponent<Renderer>().sharedMaterial = main;
 
-            int style = client.LookOf(playerId) % 4;
-            PrimitiveType shape = style == 1 ? PrimitiveType.Sphere : PrimitiveType.Cylinder;
-            GameObject hat = GameObject.CreatePrimitive(shape);
-            Object.Destroy(hat.GetComponent<Collider>());
-            hat.name = "hat";
-            hat.transform.SetParent(model, false);
-            hat.GetComponent<Renderer>().sharedMaterial = main;
-            switch (style)
+            int look = client.LookOf(playerId);
+            string[] hats = { "hat_viking", "hat_sun", "hat_bear", "hat_cat", "hat_penguin", "hat_headphones" };
+            string[] glasses = { "glasses_round", "glasses_sport", "glasses_ski" };
+            string[] backs = { "back_bag", "back_cat", "back_penguin", "back_shell" };
+
+            int hat = PartyLook.Hat(look);
+            if (hat >= 0 && hat < hats.Length)
+                AttachAccessory(model, hats[hat], new Vector3(0f, 0.79f, 0.01f), new Vector3(0.66f, 0.42f, 0.66f), true);
+            int glassesIndex = PartyLook.GlassesIndex(look);
+            if (glassesIndex >= 0 && glassesIndex < glasses.Length)
+                AttachAccessory(model, glasses[glassesIndex], new Vector3(0f, 0.65f, 0.35f), new Vector3(0.52f, 0.2f, 0.2f), false);
+            int back = PartyLook.Back(look);
+            if (back >= 0 && back < backs.Length)
+                AttachAccessory(model, backs[back], new Vector3(0f, 0.5f, -0.34f), new Vector3(0.58f, 0.56f, 0.28f), false);
+            if (PartyLook.Scarf(look))
+                AttachAccessory(model, "scarf_striped", new Vector3(0f, 0.37f, 0f), new Vector3(0.66f, 0.25f, 0.66f), false);
+        }
+
+        /// <summary>
+        /// 挂一个 Avatar 配饰并归一化到角色尺寸。Avatar FBX 是 SkinnedMesh，原始绑定空间和水滴角色不同，
+        /// 所以不信赖 pivot：按渲染包围盒统一缩放，再把包围盒中心（帽子是底面中心）对齐到挂点。
+        /// </summary>
+        Transform AttachAccessory(Transform model, string modelName, Vector3 anchor, Vector3 targetSize, bool alignBottom)
+        {
+            GameObject prefab = assets.GetModel(modelName);
+            if (prefab == null) return null;
+            GameObject item = Object.Instantiate(prefab, model, false);
+            item.name = modelName;
+            foreach (Collider collider in item.GetComponentsInChildren<Collider>(true)) Object.Destroy(collider);
+            foreach (Animator animator in item.GetComponentsInChildren<Animator>(true)) animator.enabled = false;
+            item.transform.localPosition = Vector3.zero;
+            item.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);   // Avatar 资源的前方约为 -X，水滴角色前方是 +Z
+
+            if (!TryRenderBounds(item.transform, out Bounds bounds)) return item.transform;
+            float sx = targetSize.x / Mathf.Max(0.001f, bounds.size.x);
+            float sy = targetSize.y / Mathf.Max(0.001f, bounds.size.y);
+            float sz = targetSize.z / Mathf.Max(0.001f, bounds.size.z);
+            float scale = Mathf.Min(sx, Mathf.Min(sy, sz));
+            if (float.IsFinite(scale) && scale > 0.0001f) item.transform.localScale *= scale;
+            if (!TryRenderBounds(item.transform, out bounds)) return item.transform;
+
+            Vector3 wanted = model.TransformPoint(anchor);
+            Vector3 correction = wanted - bounds.center;
+            if (alignBottom) correction.y = wanted.y - bounds.min.y;
+            item.transform.position += correction;
+            return item.transform;
+        }
+
+        static bool TryRenderBounds(Transform root, out Bounds bounds)
+        {
+            bounds = new Bounds();
+            bool any = false;
+            foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
             {
-                case 0:     // 礼帽
-                    hat.transform.localPosition = new Vector3(0f, 0.93f, -0.04f);
-                    hat.transform.localScale = new Vector3(0.26f, 0.09f, 0.26f);
-                    GameObject brim = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                    Object.Destroy(brim.GetComponent<Collider>());
-                    brim.transform.SetParent(model, false);
-                    brim.transform.localPosition = new Vector3(0f, 0.85f, -0.04f);
-                    brim.transform.localScale = new Vector3(0.4f, 0.015f, 0.4f);
-                    brim.GetComponent<Renderer>().sharedMaterial = main;
-                    break;
-                case 1:     // 圆球帽
-                    hat.transform.localPosition = new Vector3(0f, 0.9f, -0.04f);
-                    hat.transform.localScale = new Vector3(0.26f, 0.2f, 0.26f);
-                    break;
-                case 2:     // 高筒帽
-                    hat.transform.localPosition = new Vector3(0f, 0.97f, -0.04f);
-                    hat.transform.localScale = new Vector3(0.17f, 0.14f, 0.17f);
-                    break;
-                default:    // 扁帽
-                    hat.transform.localPosition = new Vector3(0f, 0.86f, -0.04f);
-                    hat.transform.localScale = new Vector3(0.36f, 0.03f, 0.36f);
-                    break;
+                if (!renderer.enabled) continue;
+                Bounds b = renderer.bounds;
+                if (!any) { bounds = b; any = true; }
+                else bounds.Encapsulate(b);
             }
+            return any;
+        }
+
+        /// <summary>脚步地表编码：0 草地、1 木头、2 石头/玻璃、3 泥沙。只用同一份只读地形数据，纯表现。</summary>
+        int FootstepSurface(Vector3 position)
+        {
+            for (int i = 0; i < PartyParkLevel.Blocks.Length; i++)
+            {
+                FixBox b = PartyParkLevel.Blocks[i].Box;
+                if (position.x < b.Min.X.ToFloat() || position.x > b.Max.X.ToFloat() || position.z < b.Min.Z.ToFloat() || position.z > b.Max.Z.ToFloat()) continue;
+                if (Mathf.Abs(position.y - b.Max.Y.ToFloat()) > 1.2f) continue;
+                switch (PartyParkLevel.Blocks[i].Kind)
+                {
+                    case ParkBlockKind.Bridge:
+                    case ParkBlockKind.Deck:
+                    case ParkBlockKind.Floor:
+                        return 1;
+                    case ParkBlockKind.Glass:
+                    case ParkBlockKind.PoolFloor:
+                    case ParkBlockKind.PoolWall:
+                    case ParkBlockKind.Stair:
+                    case ParkBlockKind.Rock:
+                        return 2;
+                }
+            }
+            for (int i = 0; i < PartyLevel.Blocks.Length; i++)
+            {
+                FixBox b = PartyLevel.Blocks[i].Box;
+                if (position.x < b.Min.X.ToFloat() || position.x > b.Max.X.ToFloat() || position.z < b.Min.Z.ToFloat() || position.z > b.Max.Z.ToFloat()) continue;
+                if (Mathf.Abs(position.y - b.Max.Y.ToFloat()) > 1.2f) continue;
+                if (PartyLevel.Blocks[i].Kind == PartyBlockKind.Arena) return 3;
+                if (PartyLevel.Blocks[i].Kind == PartyBlockKind.Stone || PartyLevel.Blocks[i].Kind == PartyBlockKind.Conveyor) return 2;
+            }
+            return 0;
         }
 
         Transform CreateShadow(float size)
@@ -118,6 +180,20 @@ namespace LobbySync.Demo.PartyIsland
                     actor.Animation.Play("idle");
                 }
                 Dress(actor.Model, body.Id);
+                var trailObject = new GameObject("dash-trail");
+                trailObject.transform.SetParent(actor.Root, false);
+                trailObject.transform.localPosition = new Vector3(0f, 0.45f, -0.28f);
+                actor.DashTrail = trailObject.AddComponent<TrailRenderer>();
+                actor.DashTrail.time = 0.32f;
+                actor.DashTrail.minVertexDistance = 0.08f;
+                actor.DashTrail.startWidth = 0.34f;
+                actor.DashTrail.endWidth = 0.03f;
+                actor.DashTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                actor.DashTrail.sharedMaterial = assets.GetMaterial("fx_trail") ?? assets.GetMaterial("fx_spark");
+                Color trailColor = ColorFor(body.Id);
+                actor.DashTrail.startColor = new Color(trailColor.r, trailColor.g, trailColor.b, 0.75f);
+                actor.DashTrail.endColor = new Color(1f, 1f, 1f, 0f);
+                actor.DashTrail.emitting = false;
                 actor.Shadow = CreateShadow(1.25f);
             }
             else if (actor.IsBall)
@@ -310,6 +386,8 @@ namespace LobbySync.Demo.PartyIsland
                     actor.Animation.CrossFade(clip, 0.12f);
                 }
 
+                if (actor.DashTrail != null)
+                    actor.DashTrail.emitting = player.State == PartyPlayerState.Dash || clip == "sprint";
                 bool tumbling = player.State == PartyPlayerState.Dash || (player.State == PartyPlayerState.Stunned && !body.Grounded);
                 if (tumbling) actor.Spin += (player.State == PartyPlayerState.Dash ? 1200f : 540f) * deltaTime;
                 else actor.Spin = Mathf.MoveTowardsAngle(actor.Spin, 0f, 900f * deltaTime);
@@ -329,7 +407,7 @@ namespace LobbySync.Demo.PartyIsland
                     if (actor.StepTimer <= 0f)
                     {
                         actor.StepTimer = (clip == "sprint" ? 0.22f : 0.33f) / Mathf.Max(0.3f, actor.AnimSpeed);
-                        Play("step", position, 0.25f, actor.Id + Time.frameCount);
+                        Play("step", position, 0.25f, FootstepSurface(position));
                         if (clip == "sprint") fx.Dust(position, 1);
                     }
                 }

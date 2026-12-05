@@ -518,6 +518,11 @@ namespace LobbySync.Demo.PartyIsland
                 float scale = meta != null && !meta.Fit ? meta.Scale : 1.5f;
                 SpawnParkModel(d.Model, new Vector3(d.X, 0f, d.Z), d.Yaw, null, scale);
             }
+            // 嘉年华摊位与树屋地标都是纯视觉装饰，放在入口草地和假山边缘，不增加任何逻辑碰撞。
+            SpawnFit("prop_carnival_tent_1", new Vector3(37.2f, 0f, 1.7f), 115f, new Vector3(2.7f, 2.7f, 2.7f));
+            SpawnFit("prop_carnival_tent_2", new Vector3(40.8f, 0f, 1.8f), -115f, new Vector3(2.7f, 2.7f, 2.7f));
+            SpawnFit("prop_carnival_tent_3", new Vector3(58.5f, 0f, 16.8f), 180f, new Vector3(3.0f, 3.0f, 3.0f));
+            SpawnFit("prop_treehouse", new Vector3(72.2f, 0f, 16.4f), -135f, new Vector3(4.8f, 5.8f, 4.8f));
             for (int i = 0; i < ParkDecorPlan.Buoys.GetLength(0); i++)
             {
                 var pos = new Vector3(ParkDecorPlan.Buoys[i, 0], -0.15f, ParkDecorPlan.Buoys[i, 1]);
@@ -526,9 +531,16 @@ namespace LobbySync.Demo.PartyIsland
                 parkBuoyOrigins.Add(pos);
             }
             string[] bColors = { "coral", "gold", "mint" };
+            string[] parkBalloonModels = { "prop_balloons_bundle_00", "prop_balloons_bundle_01", "prop_balloons_pink" };
             for (int i = 0; i < ParkDecorPlan.Balloons.GetLength(0); i++)
             {
                 var basePos = new Vector3(ParkDecorPlan.Balloons[i, 0], ParkDecorPlan.Balloons[i, 1], ParkDecorPlan.Balloons[i, 2]);
+                Transform bundle = SpawnFit(parkBalloonModels[i % parkBalloonModels.Length], basePos + Vector3.up * 0.2f, i * 37f, new Vector3(1.55f, 2.45f, 1.55f));
+                if (bundle != null)
+                {
+                    balloons.Add(bundle);
+                    continue;
+                }
                 for (int k = 0; k < 3; k++)
                 {
                     var offset = new Vector3((k - 1) * 0.35f, 1.4f + (k % 2) * 0.45f, (k == 1 ? 0.2f : -0.15f));

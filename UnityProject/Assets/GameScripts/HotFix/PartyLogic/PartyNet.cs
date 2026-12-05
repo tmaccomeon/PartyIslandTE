@@ -86,7 +86,7 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     account = new Account { PlayerId = nextPlayerId++, Name = name.Length > 0 ? name : "玩家" + (nextPlayerId - 1) };
                     account.Color = color >= 0 && color < 8 ? color : (account.PlayerId - 1) % 8;
-                    account.Look = look >= 0 && look < 5 ? look : account.PlayerId % 5;
+                    account.Look = look >= 0 && look < PartyLook.Count ? look : account.PlayerId % PartyLook.Count;
                     looks[account.PlayerId] = account.Color * 16 + account.Look;
                     session.UserData = account;
                     roster[account.PlayerId] = account.Name;
@@ -256,7 +256,7 @@ namespace LobbySync.Demo.PartyIsland
         public Action<int, string, bool> OnPlayerListChanged;
         bool rosterReady;
         public int ColorOf(int playerId) => Looks.TryGetValue(playerId, out int packed) ? packed / 16 : (playerId - 1 + 8000) % 8;
-        public int LookOf(int playerId) => Looks.TryGetValue(playerId, out int packed) ? packed % 16 : (playerId + 5000) % 5;
+        public int LookOf(int playerId) => Looks.TryGetValue(playerId, out int packed) ? packed % 16 : (playerId + 5000) % PartyLook.Count;
         public int ChatReceived { get; private set; }
         public Action<int, string> OnChat;
         public Action OnRoster;

@@ -15,7 +15,7 @@ namespace LobbySync.Demo.PartyIsland
         float _splashTime;
         InputField _nameField;
         readonly Image[] _colorRings = new Image[8];
-        readonly Image[] _lookButtons = new Image[5];
+        readonly Image[] _lookButtons = new Image[PartyLook.Count];
         int _chosenColor = -1, _chosenLook = -1;
 
         protected override void ScriptGenerator()
@@ -26,7 +26,7 @@ namespace LobbySync.Demo.PartyIsland
             _nameField = FindChildComponent<InputField>("m_rect_Card/m_input_Name");
             for (int i = 0; i < 8; i++)
                 _colorRings[i] = FindChildComponent<Image>("m_rect_Card/m_btn_Color" + i);
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < PartyLook.Count; i++)
                 _lookButtons[i] = FindChildComponent<Image>("m_rect_Card/m_btn_Look" + i);
             PartyUIBuilder.AttachButtonFx(rectTransform);
             PartyUIBuilder.AttachPop(rectTransform, "m_rect_Card");
@@ -45,7 +45,7 @@ namespace LobbySync.Demo.PartyIsland
                     RefreshLoginChoices();
                 });
             }
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < PartyLook.Count; i++)
             {
                 int index = i;
                 _lookButtons[i].GetComponent<Button>().onClick.AddListener(() =>

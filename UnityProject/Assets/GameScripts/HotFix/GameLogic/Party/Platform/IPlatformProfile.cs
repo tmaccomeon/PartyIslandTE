@@ -179,7 +179,11 @@ namespace LobbySync.Demo.PartyIsland
                 .Add(new WebSocketServerTransport(settings.WebSocket), 0, "WebSocket");
         }
 
-        public Font CreateUIFont() => Font.CreateDynamicFontFromOSFont(Fonts, 28);
+        public Font CreateUIFont()
+        {
+            Font builtin = PartyGame.Catalog != null ? PartyGame.Catalog.uiFont : null;
+            return builtin != null ? builtin : Font.CreateDynamicFontFromOSFont(Fonts, 28);
+        }
         public WeatherQuality GetWeatherQuality(int qualityLevel) => WeatherLooks.Quality(qualityLevel);
     }
 
@@ -223,7 +227,11 @@ namespace LobbySync.Demo.PartyIsland
             throw new NotSupportedException("移动平台不支持在本机启动网络服务端");
         }
 
-        public Font CreateUIFont() => Font.CreateDynamicFontFromOSFont(Fonts, 28);
+        public Font CreateUIFont()
+        {
+            Font builtin = PartyGame.Catalog != null ? PartyGame.Catalog.uiFont : null;
+            return builtin != null ? builtin : Font.CreateDynamicFontFromOSFont(Fonts, 28);
+        }
 
         public WeatherQuality GetWeatherQuality(int qualityLevel) => WeatherLooks.Quality(Mathf.Min(qualityLevel, 1));
     }
@@ -273,7 +281,11 @@ namespace LobbySync.Demo.PartyIsland
             throw new NotSupportedException("WebGL 不支持在本机启动网络服务端");
         }
 
-        public Font CreateUIFont() => Font.CreateDynamicFontFromOSFont(Fonts, 28);
+        public Font CreateUIFont()
+        {
+            Font builtin = PartyGame.Catalog != null ? PartyGame.Catalog.uiFont : null;
+            return builtin != null ? builtin : Font.CreateDynamicFontFromOSFont(Fonts, 28);
+        }
 
         public WeatherQuality GetWeatherQuality(int qualityLevel)
         {

@@ -69,6 +69,58 @@ namespace LobbySync.Demo.PartyIsland
             return mesh;
         }
 
+
+        /// <summary>
+        /// LowPolyWaterV2 专用水面网格。它的 Lite/Advanced 着色器在顶点阶段用 UV0 反推同一个三角形另外两个顶点，
+        /// 所以必须把三角形拆成独立顶点，并按 LPW 的 Encode/floor+frac 格式写入相邻顶点差值；普通 Grid 会让法线错乱。
+        /// 只用于画面层，网格尺寸和逻辑无关。
+        /// </summary>
+        public static Mesh LowPolyWaterGrid(float size, int cells)
+        {
+            float step = size / cells;
+            if (step >= 4.95f) throw new System.ArgumentOutOfRangeException(nameof(cells), "LowPolyWater 的 UV 编码只允许小于 5 米的三角形边长");
+            var vertices = new List<Vector3>(cells * cells * 6);
+            var uvs = new List<Vector2>(cells * cells * 6);
+            var triangles = new int[cells * cells * 6];
+
+            float Encode(Vector3 v)
+            {
+                float uv0 = Mathf.Round((v.x + 5f) * 10000f);
+                float uv1 = Mathf.Round((v.z + 5f) * 10000f) / 100000f;
+                return uv0 + uv1;
+            }
+
+            Vector3 Point(int x, int z) => new Vector3((x / (float)cells - 0.5f) * size, 0f, (z / (float)cells - 0.5f) * size);
+            void Triangle(Vector3 v0, Vector3 v1, Vector3 v2, int t)
+            {
+                vertices.Add(v0); vertices.Add(v1); vertices.Add(v2);
+                Vector3 a = v0 - v1, b = v0 - v2;
+                uvs.Add(new Vector2(Encode(a), Encode(b)));
+                a = v1 - v2; b = v1 - v0;
+                uvs.Add(new Vector2(Encode(a), Encode(b)));
+                a = v2 - v0; b = v2 - v1;
+                uvs.Add(new Vector2(Encode(a), Encode(b)));
+                int start = vertices.Count - 3;
+                triangles[t] = start; triangles[t + 1] = start + 1; triangles[t + 2] = start + 2;
+            }
+
+            for (int z = 0, t = 0; z < cells; z++)
+                for (int x = 0; x < cells; x++, t += 6)
+                {
+                    Vector3 a = Point(x, z), b = Point(x, z + 1), c = Point(x + 1, z), d = Point(x + 1, z + 1);
+                    Triangle(a, b, c, t);
+                    Triangle(c, b, d, t + 3);
+                }
+
+            var mesh = new Mesh { name = "PartyLowPolyWater", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.bounds = new Bounds(Vector3.zero, new Vector3(size, 2f, size));
+            return mesh;
+        }
+
         /// <summary>水平的四边形（贴地阴影、光圈用），朝上。</summary>
         public static Mesh Quad()
         {
