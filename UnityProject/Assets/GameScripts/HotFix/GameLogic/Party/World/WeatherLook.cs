@@ -4,48 +4,47 @@ namespace LobbySync.Demo.PartyIsland
 {
     /// <summary>
     /// 一种天气的画面和声音参数（只在画面层用，不进规则）。
-    /// 晴天的数值和 PartyWorldView.BuildEnvironment 里现在写死的环境一致（天空色取自《美术方向与界面规范》主色板）。
+    /// 晴天的数值和白天午后一致，并可通过 CombineWithTime 与昼夜周期平滑融合。
     /// </summary>
     public struct WeatherLook
     {
         // ---- 天空（PartyWeatherSky.shader）----
-        public Color SkyTop;            // 天顶颜色
-        public Color SkyHorizon;        // 地平线颜色
-        public Color CloudColor;        // 云的亮面颜色
-        public float CloudAmount;       // 云量 0（无云）~1（阴天铺满）
-        public float CloudDarkness;     // 云底变暗的程度 0~1（乌云）
-        public float SunDisc;           // 太阳圆盘可见度 0~1
+        public Color SkyTop;
+        public Color SkyHorizon;
+        public Color CloudColor;
+        public float CloudAmount;
+        public float CloudDarkness;
+        public float SunDisc;
 
         // ---- 光照 ----
-        public Color SunColor;          // 太阳光颜色
-        public float SunIntensity;      // 太阳光强度（晴天 1.15）
-        public float ShadowStrength;    // 阴影浓度（晴天 0.55；阴雨天影子变淡）
-        public Color AmbientSky;        // 三色环境光：天
-        public Color AmbientEquator;    // 三色环境光：水平方向
-        public Color AmbientGround;     // 三色环境光：地
+        public Color SunColor;
+        public float SunIntensity;
+        public float ShadowStrength;
+        public Color AmbientSky;
+        public Color AmbientEquator;
+        public Color AmbientGround;
 
         // ---- 雾（线性雾）----
         public Color FogColor;
-        public float FogDensity;        // 浓度 0~1：0 对应起止 45/190 米（晴天），1 对应 12/70 米；用 FogStart/FogEnd 换算
+        public float FogDensity;
 
         // ---- 降水和地面 ----
-        public float RainAmount;        // 雨量 0~1（乘以画质档位的最大发射率）
-        public float SplashAmount;      // 地面水花 0~1
-        public float Wetness;           // 地面湿润度 0~1（地面变暗、变亮滑）
-        public float RainbowAlpha;      // 彩虹不透明度 0~1
-        public float Wind;              // 风 0~1（雨丝倾斜、风声音量）
-        public Color WaterTint;         // 海面颜色的倍数（晴天是白色 = 不变；阴雨天把海压暗压灰，不然亮蓝的海和灰天对不上）
+        public float RainAmount;
+        public float SplashAmount;
+        public float Wetness;
+        public float RainbowAlpha;
+        public float Wind;
+        public Color WaterTint;
 
-        // ---- 声音（各循环的目标音量 0~1，再乘以设置里的音效音量）----
+        // ---- 声音 ----
         public float RainLightVolume;
         public float RainHeavyVolume;
         public float BirdsVolume;
         public float WindVolume;
 
-        public float FogStart => Mathf.Lerp(45f, 12f, FogDensity);
-        public float FogEnd => Mathf.Lerp(190f, 70f, FogDensity);
+        public float FogStart => Mathf.Lerp(45f, 10f, FogDensity);
+        public float FogEnd => Mathf.Lerp(190f, 58f, FogDensity);
 
-        /// <summary>两组参数按 t（0~1）线性插值。</summary>
         public static WeatherLook Lerp(WeatherLook a, WeatherLook b, float t)
         {
             t = Mathf.Clamp01(t);
@@ -78,22 +77,21 @@ namespace LobbySync.Demo.PartyIsland
         }
     }
 
-    /// <summary>某一档画质下天气效果的粒子数量和开关。</summary>
     public struct WeatherQuality
     {
-        public int RainMaxParticles;     // 雨丝粒子上限
-        public float RainRate;           // 雨量为 1 时每秒发射多少条雨丝
-        public bool Splash;              // 是否有地面水花
+        public int RainMaxParticles;
+        public float RainRate;
+        public bool Splash;
         public int SplashMaxParticles;
-        public float SplashRate;         // 水花为 1 时每秒多少个
-        public float CloudLayers;        // 天空着色器的云层数：2 = 两层，1 = 只画一层（省一次贴图采样）
-        public bool Rainbow;             // 是否显示彩虹
-        public bool WetGround;           // 是否改地面材质做湿润感
-        public bool LightningLight;      // 闪电时是否同时把太阳光打亮（否则只提亮天空）
-        public float RainBoxRadius;      // 雨跟着镜头的范围半径（米）
+        public float SplashRate;
+        public float CloudLayers;
+        public bool Rainbow;
+        public bool WetGround;
+        public bool LightningLight;
+        public float RainBoxRadius;
     }
 
-    /// <summary>每种天气的参数表、插值、三档画质。</summary>
+    /// <summary>每种天气的参数表、昼夜合成与三档画质。</summary>
     public static class WeatherLooks
     {
         static Color Hex(int rgb)
@@ -101,14 +99,13 @@ namespace LobbySync.Demo.PartyIsland
             return new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, 1f);
         }
 
-        /// <summary>下标是 (int)WeatherKind。</summary>
         public static readonly WeatherLook[] Table = Build();
 
         static WeatherLook[] Build()
         {
             var table = new WeatherLook[PartyWeather.KindCount];
 
-            // 晴：夏日午后，和现有场景完全一致。
+            // 晴天
             table[(int)WeatherKind.Sunny] = new WeatherLook
             {
                 SkyTop = Hex(0x3E8BEF), SkyHorizon = Hex(0xBFE9FF), CloudColor = Hex(0xFFFFFF),
@@ -120,43 +117,43 @@ namespace LobbySync.Demo.PartyIsland
                 RainLightVolume = 0f, RainHeavyVolume = 0f, BirdsVolume = 0.55f, WindVolume = 0.08f,
             };
 
-            // 多云：天空发白，光变柔，影子变淡，仍然明快不发灰。
+            // 多云
             table[(int)WeatherKind.Cloudy] = new WeatherLook
             {
-                SkyTop = Hex(0x6F9FD8), SkyHorizon = Hex(0xD3E6F2), CloudColor = Hex(0xF4F8FC),
-                CloudAmount = 0.68f, CloudDarkness = 0.22f, SunDisc = 0.35f,
-                SunColor = new Color(0.98f, 0.96f, 0.92f), SunIntensity = 0.9f, ShadowStrength = 0.35f,
-                AmbientSky = new Color(0.76f, 0.82f, 0.92f), AmbientEquator = new Color(0.68f, 0.71f, 0.72f), AmbientGround = new Color(0.44f, 0.48f, 0.43f),
-                FogColor = new Color(0.82f, 0.89f, 0.94f), FogDensity = 0.2f,
-                RainAmount = 0f, SplashAmount = 0f, Wetness = 0f, RainbowAlpha = 0f, Wind = 0.35f, WaterTint = new Color(0.8f, 0.85f, 0.9f),
+                SkyTop = Hex(0x6B95C9), SkyHorizon = Hex(0xC5DAE8), CloudColor = Hex(0xEDF3F9),
+                CloudAmount = 0.70f, CloudDarkness = 0.28f, SunDisc = 0.35f,
+                SunColor = new Color(0.95f, 0.95f, 0.92f), SunIntensity = 0.82f, ShadowStrength = 0.32f,
+                AmbientSky = new Color(0.68f, 0.75f, 0.85f), AmbientEquator = new Color(0.60f, 0.64f, 0.68f), AmbientGround = new Color(0.40f, 0.44f, 0.42f),
+                FogColor = new Color(0.76f, 0.84f, 0.90f), FogDensity = 0.24f,
+                RainAmount = 0f, SplashAmount = 0f, Wetness = 0f, RainbowAlpha = 0f, Wind = 0.35f, WaterTint = new Color(0.76f, 0.82f, 0.88f),
                 RainLightVolume = 0f, RainHeavyVolume = 0f, BirdsVolume = 0.3f, WindVolume = 0.25f,
             };
 
-            // 小雨：灰蓝的天，细雨，地面开始变湿。
+            // 小雨：真正的阴天雨景，厚云压低、远景雾气与地面湿滑水花明显。
             table[(int)WeatherKind.LightRain] = new WeatherLook
             {
-                SkyTop = Hex(0x6E8FB5), SkyHorizon = Hex(0xBCCEDC), CloudColor = Hex(0xDDE6EE),
-                CloudAmount = 0.88f, CloudDarkness = 0.4f, SunDisc = 0f,
-                SunColor = new Color(0.9f, 0.93f, 0.96f), SunIntensity = 0.7f, ShadowStrength = 0.2f,
-                AmbientSky = new Color(0.68f, 0.75f, 0.85f), AmbientEquator = new Color(0.62f, 0.66f, 0.69f), AmbientGround = new Color(0.4f, 0.44f, 0.42f),
-                FogColor = new Color(0.74f, 0.81f, 0.87f), FogDensity = 0.45f,
-                RainAmount = 0.5f, SplashAmount = 0.45f, Wetness = 0.6f, RainbowAlpha = 0f, Wind = 0.4f, WaterTint = new Color(0.62f, 0.7f, 0.79f),
-                RainLightVolume = 0.7f, RainHeavyVolume = 0f, BirdsVolume = 0f, WindVolume = 0.3f,
+                SkyTop = Hex(0x3B526E), SkyHorizon = Hex(0x7A90A6), CloudColor = Hex(0x9EAEC0),
+                CloudAmount = 0.92f, CloudDarkness = 0.62f, SunDisc = 0f,
+                SunColor = new Color(0.78f, 0.85f, 0.94f), SunIntensity = 0.42f, ShadowStrength = 0.14f,
+                AmbientSky = new Color(0.42f, 0.49f, 0.59f), AmbientEquator = new Color(0.38f, 0.43f, 0.49f), AmbientGround = new Color(0.24f, 0.28f, 0.30f),
+                FogColor = new Color(0.50f, 0.58f, 0.66f), FogDensity = 0.58f,
+                RainAmount = 0.68f, SplashAmount = 0.72f, Wetness = 0.75f, RainbowAlpha = 0f, Wind = 0.55f, WaterTint = new Color(0.48f, 0.56f, 0.65f),
+                RainLightVolume = 0.75f, RainHeavyVolume = 0.12f, BirdsVolume = 0f, WindVolume = 0.35f,
             };
 
-            // 雷阵雨：最暗的一档，但暗部仍带蓝紫色，不死黑；大雨，风大。
+            // 雷阵雨：深沉暴风雨云层、大雨倾盆、浓重雨雾、湿滑反光地面。
             table[(int)WeatherKind.Thunderstorm] = new WeatherLook
             {
-                SkyTop = Hex(0x3F5273), SkyHorizon = Hex(0x8496AC), CloudColor = Hex(0xAEB9C8),
-                CloudAmount = 1f, CloudDarkness = 0.72f, SunDisc = 0f,
-                SunColor = new Color(0.78f, 0.84f, 0.95f), SunIntensity = 0.38f, ShadowStrength = 0.1f,
-                AmbientSky = new Color(0.52f, 0.59f, 0.74f), AmbientEquator = new Color(0.48f, 0.52f, 0.6f), AmbientGround = new Color(0.32f, 0.35f, 0.38f),
-                FogColor = new Color(0.54f, 0.61f, 0.7f), FogDensity = 0.75f,
-                RainAmount = 1f, SplashAmount = 1f, Wetness = 1f, RainbowAlpha = 0f, Wind = 0.9f, WaterTint = new Color(0.4f, 0.47f, 0.6f),
-                RainLightVolume = 0.25f, RainHeavyVolume = 0.85f, BirdsVolume = 0f, WindVolume = 0.6f,
+                SkyTop = Hex(0x1B273B), SkyHorizon = Hex(0x435368), CloudColor = Hex(0x647386),
+                CloudAmount = 1f, CloudDarkness = 0.88f, SunDisc = 0f,
+                SunColor = new Color(0.65f, 0.74f, 0.92f), SunIntensity = 0.22f, ShadowStrength = 0.06f,
+                AmbientSky = new Color(0.28f, 0.34f, 0.44f), AmbientEquator = new Color(0.24f, 0.29f, 0.36f), AmbientGround = new Color(0.16f, 0.19f, 0.23f),
+                FogColor = new Color(0.31f, 0.38f, 0.46f), FogDensity = 0.85f,
+                RainAmount = 1f, SplashAmount = 1f, Wetness = 1f, RainbowAlpha = 0f, Wind = 0.95f, WaterTint = new Color(0.30f, 0.37f, 0.47f),
+                RainLightVolume = 0.30f, RainHeavyVolume = 0.92f, BirdsVolume = 0f, WindVolume = 0.68f,
             };
 
-            // 雨后彩虹：天放晴，空气通透，地面还湿着，天边挂彩虹。
+            // 雨后彩虹
             table[(int)WeatherKind.Rainbow] = new WeatherLook
             {
                 SkyTop = Hex(0x4C95EE), SkyHorizon = Hex(0xCDEBFB), CloudColor = Hex(0xFFFFFF),
@@ -178,7 +175,6 @@ namespace LobbySync.Demo.PartyIsland
             return Table[i];
         }
 
-        /// <summary>按规则层给的（当前、下一个、千分比进度）插值。进度先做平滑（两头慢中间快），再线性混合。</summary>
         public static WeatherLook Evaluate(WeatherKind current, WeatherKind next, int blendPermil)
         {
             if (blendPermil <= 0 || current == next) return Of(current);
@@ -188,49 +184,87 @@ namespace LobbySync.Demo.PartyIsland
             WeatherLook a = Of(current), b = Of(next);
             WeatherLook look = WeatherLook.Lerp(a, b, smooth);
 
-            // 两处不按直线走，免得过渡看着假：
-            // 1) 雨停得比天亮得快、下得比天黑得慢——雨量和水花在过渡的中段完成变化；
             float rainT = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 0.85f, t));
             look.RainAmount = Mathf.Lerp(a.RainAmount, b.RainAmount, rainT);
             look.SplashAmount = Mathf.Lerp(a.SplashAmount, b.SplashAmount, rainT);
-            // 2) 地面湿得快干得慢：变湿跟着雨走，变干拖到最后。
             look.Wetness = b.Wetness >= a.Wetness
                 ? Mathf.Lerp(a.Wetness, b.Wetness, rainT)
                 : Mathf.Lerp(a.Wetness, b.Wetness, t * t);
             return look;
         }
 
-        public static WeatherLook Evaluate(WeatherSample sample)
+        public static WeatherLook Evaluate(WeatherSample sample) =>
+            Evaluate(sample.Current, sample.Next, sample.BlendPermil);
+
+        /// <summary>把实时天气参数与昼夜周期（白天/黄昏/夜晚/黎明）合成为最终环境光影。</summary>
+        public static WeatherLook CombineWithTime(WeatherLook weather, TimeOfDayLook time)
         {
-            return Evaluate(sample.Current, sample.Next, sample.BlendPermil);
+            WeatherLook dayRef = Table[(int)WeatherKind.Sunny];
+            float stormWeight = Mathf.Clamp01(weather.CloudDarkness * 1.05f);
+            float nightWeight = time.Night;
+            float warmWeight = time.Sunset * (1f - stormWeight * 0.72f);
+
+            // 天空色按昼夜底色与暴风雨阴暗度调制
+            Color skyTop = Mul(weather.SkyTop, Ratio(time.SkyTop, dayRef.SkyTop));
+            Color skyHorizon = Mul(weather.SkyHorizon, Ratio(time.SkyHorizon, dayRef.SkyHorizon));
+            weather.SkyTop = Color.Lerp(skyTop, time.SkyTop * 0.55f, nightWeight * stormWeight * 0.65f);
+            weather.SkyHorizon = Color.Lerp(skyHorizon, time.SkyHorizon * 0.65f, nightWeight * stormWeight * 0.65f);
+            weather.CloudColor = Color.Lerp(
+                Color.Lerp(weather.CloudColor, new Color(1.0f, 0.74f, 0.54f), warmWeight * 0.68f),
+                weather.CloudColor * new Color(0.24f, 0.30f, 0.44f),
+                nightWeight * 0.92f);
+            weather.CloudDarkness = Mathf.Clamp01(weather.CloudDarkness + nightWeight * 0.38f);
+
+            // 主光与环境光：白天完整保留天气压暗，黄昏染色，夜晚切月光暗蓝色调
+            Color daySunScale = Ratio(time.LightColor, dayRef.SunColor);
+            float intensityRatio = Mathf.Clamp(time.LightIntensity / Mathf.Max(0.05f, dayRef.SunIntensity), 0.18f, 1.15f);
+            weather.SunColor = Mul(weather.SunColor, daySunScale);
+            weather.SunIntensity *= intensityRatio;
+            weather.ShadowStrength *= Mathf.Lerp(1f, time.ShadowStrength / 0.50f, nightWeight * 0.8f + warmWeight * 0.5f);
+
+            weather.AmbientSky = Color.Lerp(Mul(weather.AmbientSky, Ratio(time.AmbientSky, dayRef.AmbientSky)), time.AmbientSky * 0.72f, nightWeight * stormWeight * 0.55f);
+            weather.AmbientEquator = Color.Lerp(Mul(weather.AmbientEquator, Ratio(time.AmbientEquator, dayRef.AmbientEquator)), time.AmbientEquator * 0.72f, nightWeight * stormWeight * 0.55f);
+            weather.AmbientGround = Color.Lerp(Mul(weather.AmbientGround, Ratio(time.AmbientGround, dayRef.AmbientGround)), time.AmbientGround * 0.75f, nightWeight * stormWeight * 0.55f);
+
+            weather.FogColor = Mul(weather.FogColor, Ratio(time.FogColor, dayRef.FogColor));
+            weather.WaterTint = Mul(weather.WaterTint, time.WaterTint);
+            weather.RainbowAlpha *= time.Daylight;
+            weather.BirdsVolume *= Mathf.Clamp01(time.Daylight * 1.15f);
+            return weather;
         }
 
-        /// <summary>
-        /// 三档画质。下标和 PartySettings.Quality 一致：0 = 流畅（低），1 = 均衡（中），2 = 精致（高）。
-        /// </summary>
+        static Color Ratio(Color target, Color reference) =>
+            new Color(
+                target.r / Mathf.Max(0.05f, reference.r),
+                target.g / Mathf.Max(0.05f, reference.g),
+                target.b / Mathf.Max(0.05f, reference.b), 1f);
+
+        static Color Mul(Color a, Color b) =>
+            new Color(Mathf.Clamp01(a.r * b.r), Mathf.Clamp01(a.g * b.g), Mathf.Clamp01(a.b * b.b), a.a);
+
         public static WeatherQuality Quality(int level)
         {
             WeatherQuality q;
             if (level <= 0)
             {
-                q.RainMaxParticles = 420; q.RainRate = 260f;
+                q.RainMaxParticles = 700; q.RainRate = 480f;
                 q.Splash = false; q.SplashMaxParticles = 0; q.SplashRate = 0f;
                 q.CloudLayers = 1f; q.Rainbow = true; q.WetGround = false; q.LightningLight = false;
-                q.RainBoxRadius = 9f;
+                q.RainBoxRadius = 11f;
             }
             else if (level == 1)
             {
-                q.RainMaxParticles = 1100; q.RainRate = 700f;
-                q.Splash = true; q.SplashMaxParticles = 110; q.SplashRate = 150f;
+                q.RainMaxParticles = 1800; q.RainRate = 1250f;
+                q.Splash = true; q.SplashMaxParticles = 180; q.SplashRate = 220f;
                 q.CloudLayers = 2f; q.Rainbow = true; q.WetGround = true; q.LightningLight = true;
-                q.RainBoxRadius = 12f;
+                q.RainBoxRadius = 15f;
             }
             else
             {
-                q.RainMaxParticles = 2600; q.RainRate = 1600f;
-                q.Splash = true; q.SplashMaxParticles = 300; q.SplashRate = 400f;
+                q.RainMaxParticles = 3600; q.RainRate = 2600f;
+                q.Splash = true; q.SplashMaxParticles = 420; q.SplashRate = 560f;
                 q.CloudLayers = 2f; q.Rainbow = true; q.WetGround = true; q.LightningLight = true;
-                q.RainBoxRadius = 16f;
+                q.RainBoxRadius = 20f;
             }
             return q;
         }

@@ -20,9 +20,58 @@ namespace LobbySync.PlayModeTests
         /// GameEntry 是 DontDestroyOnLoad，后续用例再 LoadScene 会让新 GameEntry 重跑
         /// ProcedureSetting.StartProcedure 撞 "Already exist FSM IProcedureModule"——模块生命周期是一次性的。
         /// 所以 GameEntry 已存在时改为直接销毁旧 PartyGame 再造新的（StartFlow 只依赖已初始化的模块）。</summary>
+        static readonly HashSet<int> UsedPorts = new HashSet<int>();
+
+        static bool IsSinglePortFree(int port, System.Net.Sockets.SocketType sockType, System.Net.Sockets.ProtocolType proto)
+        {
+            try
+            {
+                using (var s = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetworkV6, sockType, proto))
+                {
+                    s.DualMode = true;
+                    s.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.IPv6Any, port));
+                }
+                return true;
+            }
+            catch (System.NotSupportedException)
+            {
+                try
+                {
+                    using (var s = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, sockType, proto))
+                        s.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Any, port));
+                    return true;
+                }
+                catch (System.Net.Sockets.SocketException) { return false; }
+            }
+            catch (System.Net.Sockets.SocketException) { return false; }
+        }
+
+        static bool IsPairFree(int port) =>
+            !UsedPorts.Contains(port) && !UsedPorts.Contains(port + 1)
+            && IsSinglePortFree(port, System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp)
+            && IsSinglePortFree(port + 1, System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp)
+            && IsSinglePortFree(port, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp)
+            && IsSinglePortFree(port + 1, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
+
+        static int PickFreePortPair(int preferred)
+        {
+            for (int i = 0; i < 80; i++)
+            {
+                int candidate = preferred + i * 2;
+                if (IsPairFree(candidate)) { UsedPorts.Add(candidate); UsedPorts.Add(candidate + 1); return candidate; }
+            }
+            for (int i = 0; i < 80; i++)
+            {
+                int candidate = 18400 + i * 2;
+                if (IsPairFree(candidate)) { UsedPorts.Add(candidate); UsedPorts.Add(candidate + 1); return candidate; }
+            }
+            return preferred;
+        }
+
         static IEnumerator LoadGame(int port, System.Action<PartyGame> ready, params string[] extraArgs)
         {
-            var args = new List<string> { "--port", port.ToString(), "--bots", "5" };
+            int actualPort = PickFreePortPair(port);
+            var args = new List<string> { "--port", actualPort.ToString(), "--bots", "5" };
             args.AddRange(extraArgs);
             PartyGame.CommandLineOverride = args.ToArray();
             PartySettings.Prefix = "PartyIslandTE.Test.";
@@ -56,6 +105,10 @@ namespace LobbySync.PlayModeTests
         [TearDown]
         public void Cleanup()
         {
+            foreach (var old in Object.FindObjectsOfType<PartyGame>())
+                Object.Destroy(old.gameObject);
+            var logUi = GameObject.Find("LogUI") ?? GameObject.Find("LogUI(Clone)");
+            if (logUi != null) logUi.transform.Find("m_btnClose")?.GetComponent<Button>()?.onClick.Invoke();
             PartyGame.CommandLineOverride = null;
             PartySettings.Prefix = "PartyIslandTE.";
         }

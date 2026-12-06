@@ -83,6 +83,8 @@ namespace LobbySync.Demo.PartyIsland
 
         /// <summary>--shots-upgrade 目录：群岛扩建（东西北四岛）、航拍俯瞰+纯享模式、写实水体瀑布与游泳专项截图。</summary>
         public void EnableUpgrade(string outputFolder) { folder = outputFolder; specialMode = 7; enabledRun = true; Run().Forget(); }
+        /// <summary>--shots-polish 目录：写实海水、黄昏夜晚星月灯塔、暴风雨涟漪与雷电、环境弹窗、互动物件按钮与局内 Avatar 换装。</summary>
+        public void EnablePolish(string outputFolder) { folder = outputFolder; specialMode = 8; enabledRun = true; Run().Forget(); }
 
         public void EnablePerf() => logPerformance = true;
 
@@ -312,6 +314,7 @@ namespace LobbySync.Demo.PartyIsland
             else if (specialMode == 5) await ParkShots();
             else if (specialMode == 6) await TouchShots();
             else if (specialMode == 7) await UpgradeShots();
+            else if (specialMode == 8) await PolishShots();
             Debug.Log("[截图] 完成：第 " + client.Sync.World.Frame + " 帧，打完 " + sim.RoundsCompleted + " 局");
             Application.Quit();
         }
@@ -662,6 +665,158 @@ namespace LobbySync.Demo.PartyIsland
             game.Hud.SetBigMap(true);
             await Shot("10_big_minimap_4islands", 0.6f);
             game.Hud.SetBigMap(false);
+        }
+
+        static bool HasAncestorNamed(Transform t, string prefix)
+        {
+            while (t != null)
+            {
+                if (t.name.StartsWith(prefix, StringComparison.Ordinal)) return true;
+                t = t.parent;
+            }
+            return false;
+        }
+
+        static bool ClickUiButton(string buttonName, string ancestorPrefix = null)
+        {
+            UnityEngine.UI.Button[] buttons = UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.Button>(false);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                UnityEngine.UI.Button btn = buttons[i];
+                if (btn == null || !btn.IsInteractable()) continue;
+                if (btn.gameObject.name != buttonName) continue;
+                if (ancestorPrefix != null && !HasAncestorNamed(btn.transform, ancestorPrefix)) continue;
+                btn.onClick.Invoke();
+                return true;
+            }
+            Debug.LogWarning("[截图] 未找到可点击按钮 " + buttonName + (ancestorPrefix != null ? " @" + ancestorPrefix : ""));
+            return false;
+        }
+
+        async UniTask PolishShots()
+        {
+            PartyCameraRig rig = game.View.Rig;
+            rig.StopCinematic();
+
+            // 1. 晴日自然海水（多八度法线 + 三带水深过渡 + 菲涅尔反射 + 沿岸浪花）
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Sunny;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            await WaitRealtime(1.2f);
+            await Look("01_ocean_day_natural", new Vector3(-22f, 9.5f, -24f), new Vector3(-16f, 0.2f, 2f), 1.0f);
+
+            // 2. 金红黄昏与海岸夕照倒影
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Sunset;
+            await Look("02_sunset_golden", new Vector3(-25f, 11.5f, -25f), new Vector3(4f, 2.2f, 8f), 1.4f);
+
+            // 3. 璀璨星月黑夜 + 暖色路灯 + 建筑暖窗 + 北岛旋转探照灯塔光束
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Night;
+            game.View.PulseLighthouseBeacon();
+            await Look("03_night_lights_lighthouse", new Vector3(-16f, 8.2f, 15f), new Vector3(0.5f, 11.2f, 48f), 1.8f);
+
+            // 4. 阴天白天狂风暴雨（厚暗阴云、密集双层雨丝、雾气、水洼飞溅与海面雨滴涟漪）
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Thunderstorm;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Thunderstorm;
+            await WalkTo(12f, -3f, 8f, 0.7f);
+            rig.StopCinematic();
+            rig.Yaw = -128f;
+            rig.Pitch = 10f;
+            rig.Distance = 9.5f;
+            await WaitRealtime(3.2f);
+            await Shot("04_rain_storm_day", 0.2f);
+
+            // 5. 夜雨灯光氛围（雨幕中路灯、建筑暖窗与灯塔亮起）
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Night;
+            await WaitRealtime(1.8f);
+            await Shot("05_rain_storm_night", 0.2f);
+
+            // 6. 左上角“环境/天气”快捷切换弹窗
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Sunny;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
+            await WalkTo(-4f, 0f, 8f, 0.7f);
+            rig.StopCinematic();
+            rig.Yaw = 24f;
+            rig.Pitch = 28f;
+            rig.Distance = 11.5f;
+            await WaitRealtime(1.2f);
+            ClickUiButton("m_btn_WeatherToggle");
+            await WaitRealtime(0.45f);
+            await Shot("06_env_panel_popover", 0.1f);
+            ClickUiButton("m_btn_WeatherToggle");
+            await WaitRealtime(0.25f);
+
+            // 7. 西侧嘉年华街机旁：金色 3D 交互标 + 底部 “[F] 游玩 街机游戏” 按钮
+            await WalkTo(-10f, -0.5f, 8f, 0.7f);
+            await WalkTo(-26f, 0f, 8f, 0.7f);
+            await WalkTo(-35.2f, 11.2f, 8f, 0.6f);
+            Tap(PartyInput.Jump);
+            await WalkTo(-35.2f, 14.9f, 7f, 0.65f, false);
+            rig.StopCinematic();
+            rig.Yaw = 18f;
+            rig.Pitch = 25f;
+            rig.Distance = 7.4f;
+            await WaitRealtime(0.8f);
+            await Shot("07_interact_arcade_btn", 0.2f);
+
+            // 8. 返回主城出生广场换装镜旁：底部 “[F] 使用 换装镜” 按钮
+            await WalkTo(-26f, 0f, 8f, 0.7f);
+            await WalkTo(-10f, -0.5f, 8f, 0.7f);
+            await WalkTo(-3.2f, 3.0f, 8f, 0.65f, false);
+            rig.StopCinematic();
+            rig.Yaw = -56f;
+            rig.Pitch = 20f;
+            rig.Distance = 5.8f;
+            await WaitRealtime(0.8f);
+            await Shot("08_interact_mirror_btn", 0.2f);
+
+            // 9. 点击交互按钮触发换装镜打开局内 Avatar 换装工作室并逐一换装（帽子+圆框眼镜+背包+条纹围巾+发色）
+            ClickUiButton("m_btn_Interact");
+            await WaitRealtime(0.8f);
+            if (!game.Hud.WardrobeVisible)
+            {
+                game.Hud.ShowWardrobe(true);
+                await WaitRealtime(0.8f);
+            }
+            ClickUiButton("m_btn_Tab0", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Item2", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Tab1", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Item3", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Tab2", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Item2", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Tab3", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Item2", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Tab4", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Item2", "WardrobeUI");
+            ClickUiButton("m_btn_SubColor3", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Tab1", "WardrobeUI");
+            await Shot("09_wardrobe_studio_live", 0.45f);
+
+            // 10. 保存并广播新装扮，回到海岛近景展示应用后的完整 3D Avatar
+            ClickUiButton("m_btn_Save", "WardrobeUI");
+            await WaitRealtime(0.55f);
+            await WalkTo(-2.65f, 2.35f, 5f, 0.45f, false);
+            rig.StopCinematic();
+            rig.Yaw = -36f;
+            rig.Pitch = 15f;
+            rig.Distance = 4.6f;
+            await WaitRealtime(0.55f);
+            await Shot("10_wardrobe_applied_world", 0.25f);
+
+            PartyWeatherSource.ShotLockOverride = -1;
+            PartyWeatherSource.LocalWeatherOverride = -2;
+            PartyWeatherSource.TimeOverride = -1;
         }
 
         async UniTask Regions()

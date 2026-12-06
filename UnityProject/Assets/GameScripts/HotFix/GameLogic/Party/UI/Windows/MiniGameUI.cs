@@ -139,7 +139,7 @@ namespace LobbySync.Demo.PartyIsland
                 _lastCountdownNumber = countdownNumber;
                 _countdownPulse = 1f;
             }
-            bool showCount = countdownNumber > 0 || _goTimer > 0f;
+            bool showCount = (countdownNumber > 0 || _goTimer > 0f) && (view == null || !view.Aerial.Active);
             if (_countdownObject.activeSelf != showCount) _countdownObject.SetActive(showCount);
             if (showCount)
             {

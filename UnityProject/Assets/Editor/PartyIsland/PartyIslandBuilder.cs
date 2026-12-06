@@ -45,10 +45,10 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             { "hat_cat", "Avatar/Hat/Hat_Cat/Hat_Cat.fbx" },
             { "hat_penguin", "Avatar/Hat/Hat_Penguin/Hat_Penguin.fbx" },
             { "hat_headphones", "Avatar/Hat/Headphones_Apple/Headphones_Apple.fbx" },
-            { "glasses_round", "Avatar/Glasses/Glasses_00/Glasses_00.fbx" },
-            { "glasses_sport", "Avatar/Glasses/Glasses_01/Glasses_01.fbx" },
+            { "glasses_round", "Avatar/Glasses/Glasses_16/Glasses_16.fbx" },
+            { "glasses_sport", "Avatar/Glasses/Glasses_06/Glasses_06.fbx" },
             { "glasses_ski", "Avatar/Glasses/Glasses_Ski/Glasses_Ski.fbx" },
-            { "back_bag", "Avatar/Back/Bag_00/Bag_00.fbx" },
+            { "back_bag", "Avatar/Back/Bag_03/Bag_03.fbx" },
             { "back_cat", "Avatar/Back/Bag_Cat/Bag_Cat.fbx" },
             { "back_penguin", "Avatar/Back/Bag_Penguin/Bag_Penguin.fbx" },
             { "back_shell", "Avatar/Back/Bag_TurtleShell/Bag_TurtleShell.fbx" },
@@ -476,6 +476,66 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             catalog.sprites.Add(new PartyCatalog.NamedSprite { name = name, sprite = sprite });
         }
 
+        static Sprite EnsureNightMoonSprite()
+        {
+            string path = Art + "UI/weather_night.png";
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color[size * size];
+            var outerCenter = new Vector2(30f, 32f);
+            var cutCenter = new Vector2(40f, 37f);
+            var starA = new Vector2(47f, 47f);
+            var starB = new Vector2(52f, 26f);
+            var moonColor = new Color(1.00f, 0.94f, 0.72f, 1f);
+            var starColor = new Color(0.94f, 0.98f, 1.00f, 1f);
+
+            float StarAlpha(Vector2 p, Vector2 c, float r)
+            {
+                float ax = Mathf.Abs(p.x - c.x), ay = Mathf.Abs(p.y - c.y);
+                float cross = Mathf.Max(
+                    Mathf.Clamp01(1f - ax / (r * 0.26f)) * Mathf.Clamp01(1f - ay / r),
+                    Mathf.Clamp01(1f - ay / (r * 0.26f)) * Mathf.Clamp01(1f - ax / r));
+                float core = Mathf.Clamp01(1f - Vector2.Distance(p, c) / (r * 0.36f));
+                return Mathf.Clamp01(Mathf.Max(cross, core));
+            }
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    var p = new Vector2(x + 0.5f, y + 0.5f);
+                    float dOuter = Vector2.Distance(p, outerCenter);
+                    float dCut = Vector2.Distance(p, cutCenter);
+                    float outerAlpha = 1f - Mathf.SmoothStep(19.5f, 21.0f, dOuter);
+                    float cutMask = Mathf.SmoothStep(16.5f, 18.0f, dCut);
+                    float moonA = outerAlpha * cutMask;
+                    float starAVal = Mathf.Max(StarAlpha(p, starA, 6.5f), StarAlpha(p, starB, 4.5f));
+                    float alpha = Mathf.Clamp01(Mathf.Max(moonA, starAVal));
+                    Color rgb = starAVal > moonA ? starColor : moonColor;
+                    rgb.a = alpha;
+                    pixels[y * size + x] = rgb;
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer != null)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteBorder = Vector4.zero;
+                importer.mipmapEnabled = false;
+                importer.alphaIsTransparency = true;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
         static Material Particle(string name, string texture, Color tint)
         {
             var material = new Material(Shader.Find("Legacy Shaders/Particles/Alpha Blended"));
@@ -553,12 +613,18 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 catalog.models.Add(new PartyCatalog.Model { name = pm.Name, prefab = prefab });
             }
 
+            Dictionary<string, GameObject> bakedAccessories = PartyAvatarBuilder.BuildAccessories();
+            foreach (KeyValuePair<string, GameObject> acc in bakedAccessories)
+                catalog.models.Add(new PartyCatalog.Model { name = acc.Key, prefab = acc.Value });
+
             for (int i = 0; i < GmsModels.GetLength(0); i++)
             {
+                string key = GmsModels[i, 0];
+                if (bakedAccessories.ContainsKey(key)) continue;
                 string path = Gms + GmsModels[i, 1];
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 if (prefab == null) { Debug.LogError("[派对小岛] 缺少 gmsassets 模型 " + path); missing++; continue; }
-                catalog.models.Add(new PartyCatalog.Model { name = GmsModels[i, 0], prefab = prefab });
+                catalog.models.Add(new PartyCatalog.Model { name = key, prefab = prefab });
             }
 
             for (int i = 0; i < Sounds.GetLength(0); i++)
@@ -726,6 +792,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             PutSprite(catalog, "weather_windy", GmsSprite("UI/Icons/Emoji-Nature_Water_Wave"));
             PutSprite(catalog, "weather_thunder", GmsSprite("UI/Icons/Emoji-Symbols_Lightning"));
             PutSprite(catalog, "weather_rainbow", GmsSprite("UI/Icons/Emoji-Nature_Rainbow"));
+            PutSprite(catalog, "weather_night", EnsureNightMoonSprite());
             PutSprite(catalog, "rank_1", GmsSprite("UI/Ranking/rank_1"));
             PutSprite(catalog, "rank_2", GmsSprite("UI/Ranking/rank_2"));
             PutSprite(catalog, "rank_3", GmsSprite("UI/Ranking/rank_3"));
@@ -752,16 +819,18 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             sky.SetFloat("_Exposure", 1f);
             sky.SetColor("_Tint", new Color(0.5f, 0.5f, 0.5f, 1f));
 
-            // 恢复卡通写实波纹海面 PartyIsland/Water：与低多边形岛屿画风和天气水色联动保持一致。
+            // 自然写实海面 PartyIsland/Water：三段深浅渐层、有机近岸、菲涅尔反射与天气/昼夜联动。
             Texture2D oceanWaveTex = ArtTexture("water");
             Texture2D cloudNoiseTex = WeatherTexture("weather_cloud_noise", true, true, true);
             Texture2D causticsTex = ParkTexture("park_caustics", true, false, false, 512);
             var water = new Material(Shader.Find("PartyIsland/Water"));
             water.mainTexture = oceanWaveTex;
             if (cloudNoiseTex != null) water.SetTexture("_FoamTex", cloudNoiseTex);
-            water.SetColor("_Deep", new Color(0.09f, 0.44f, 0.80f, 1f));
-            water.SetColor("_Shallow", new Color(0.31f, 0.83f, 0.94f, 1f));
-            water.SetColor("_Foam", new Color(0.96f, 0.99f, 1f, 1f));
+            water.SetColor("_Deep", new Color(0.042f, 0.145f, 0.255f, 1f));
+            water.SetColor("_Mid", new Color(0.075f, 0.295f, 0.395f, 1f));
+            water.SetColor("_Shallow", new Color(0.175f, 0.505f, 0.535f, 1f));
+            water.SetColor("_Foam", new Color(0.88f, 0.93f, 0.95f, 1f));
+            water.SetFloat("_ShoreWidth", 4.8f);
             water.SetVector("_IslandA", new Vector4(0f, 0f, 16f, 12f));
             water.SetVector("_IslandB", new Vector4(27f, 0f, 3f, 4f));
             water.SetVector("_IslandC", new Vector4(54f, 0f, 20f, 20f));
@@ -807,7 +876,9 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 { "fx_water_drop", ParticleAdditive("fx_water_drop", particles + "circle_05.png", new Color(0.60f, 0.68f, 0.74f, 0.75f)) },
                 { "fx_water_mist", ParticleAdditive("fx_water_mist", particles + "smoke_07.png", new Color(0.48f, 0.54f, 0.58f, 0.50f)) },
                 { "fx_magic", Particle("fx_magic", particles + "magic_03.png", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
-                { "fx_confetti", Particle("fx_confetti", WhiteTexture(), new Color(0.5f, 0.5f, 0.5f, 0.5f)) }
+                { "fx_confetti", Particle("fx_confetti", WhiteTexture(), new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
+                { "night_glow", Save("night_glow", new Material(Shader.Find("PartyIsland/NightGlow"))) },
+                { "light_beam", Save("light_beam", new Material(Shader.Find("PartyIsland/LightBeam"))) }
             };
             // Hovl Studio 与金币拾取特效材质（直接引用源材质资产，shader/贴图依赖会随 AssetBundle 一起收集）。
             void AddExternalMaterial(string key, string relative)

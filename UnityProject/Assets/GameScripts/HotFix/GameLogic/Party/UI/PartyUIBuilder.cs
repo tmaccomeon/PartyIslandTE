@@ -64,7 +64,8 @@ namespace LobbySync.Demo.PartyIsland
             Warn = new Color(1f, 0.79f, 0.24f), Bad = new Color(1f, 0.42f, 0.5f);
 
         public static readonly Vector2 TL = new Vector2(0f, 1f), TR = new Vector2(1f, 1f), BL = new Vector2(0f, 0f),
-            BR = new Vector2(1f, 0f), TC = new Vector2(0.5f, 1f), BC = new Vector2(0.5f, 0f), CC = new Vector2(0.5f, 0.5f);
+            BR = new Vector2(1f, 0f), TC = new Vector2(0.5f, 1f), BC = new Vector2(0.5f, 0f), CC = new Vector2(0.5f, 0.5f),
+            MR = new Vector2(1f, 0.5f);
 
         public static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);
 
@@ -301,10 +302,14 @@ namespace LobbySync.Demo.PartyIsland
             Sprite(assets, status, "panel", Color.white);
             Icon(assets, "m_img_PeopleIcon", status, "icon_people", TL, new Vector2(22f, -18f), 28f, Color.white);
             Icon(assets, "m_img_PingIcon", status, "icon_ping", TL, new Vector2(22f, -54f), 28f, Color.white);
-            Text statusText = LabelAt(font, "m_text_Status", status, TL, TL, new Vector2(58f, -14f), new Vector2(224f, 78f), "", 21, TextAnchor.UpperLeft, Color.white);
+            Text statusText = LabelAt(font, "m_text_Status", status, TL, TL, new Vector2(56f, -14f), new Vector2(182f, 78f), "", 19, TextAnchor.UpperLeft, Color.white);
             statusText.lineSpacing = 1.3f;
-            Icon(assets, "m_img_StallDot", status, "round", TR, new Vector2(-34f, -18f), 16f, Good);
-            Icon(assets, "m_img_WeatherIcon", status, "weather_sunny", TR, new Vector2(-34f, -56f), 30f, Color.white);
+            Icon(assets, "m_img_StallDot", status, "round", TR, new Vector2(-18f, -16f), 14f, Good);
+            RectTransform weatherBtn = Box("m_btn_WeatherToggle", status, TR, TR, new Vector2(-12f, -48f), new Vector2(114f, 44f));
+            MakeButton(assets, weatherBtn, "button_grey", "", 14, font);
+            Icon(assets, "m_img_WeatherIcon", weatherBtn, "weather_sunny", CC, new Vector2(-34f, 1f), 24f, Color.white);
+            Text envLbl = LabelAt(font, "m_text_EnvBadge", weatherBtn, CC, CC, new Vector2(14f, 1f), new Vector2(76f, 34f), "晴·白天", 13, TextAnchor.MiddleCenter, Color.white, true);
+            envLbl.fontStyle = FontStyle.Bold;
 
             RectTransform gear = Box("m_btn_Gear", hud, TR, TR, new Vector2(-24f, -24f), new Vector2(72f, 66f));
             MakeButton(assets, gear, "button", "", 20, font);
@@ -312,6 +317,9 @@ namespace LobbySync.Demo.PartyIsland
 
             RectTransform aerialBtn = Box("m_btn_Aerial", hud, TR, TR, new Vector2(-108f, -24f), new Vector2(120f, 66f));
             MakeButton(assets, aerialBtn, "button_green", "航拍 V", 20, font);
+
+            RectTransform wardrobeBtn = Box("m_btn_Wardrobe", hud, TR, TR, new Vector2(-240f, -24f), new Vector2(116f, 66f));
+            MakeButton(assets, wardrobeBtn, "button_yellow", "装扮 B", 20, font);
 
             RectTransform roster = Box("m_go_RosterPanel", hud, TR, TR, new Vector2(-24f, -102f), new Vector2(270f, 276f));
             Sprite(assets, roster, "panel", Color.white);
@@ -358,7 +366,9 @@ namespace LobbySync.Demo.PartyIsland
 
             // 航拍模式底部工具栏（默认关闭；不计入常态 HUD 排布矩形）
             RectTransform aerialBar = Box("m_go_AerialBar", hud, BC, BC, new Vector2(0f, 24f), new Vector2(620f, 102f));
-            LabelAt(font, "m_text_AerialHelp", aerialBar, TC, TC, new Vector2(0f, -2f), new Vector2(620f, 26f), "WASD 飞行 · Shift 加速 · 滚轮/空格/Ctrl 升降 · 右键/QE 旋转", 15, TextAnchor.MiddleCenter, Color.white, true);
+            RectTransform aerialHelpBg = Box("m_go_AerialHelpBg", aerialBar, TC, TC, new Vector2(0f, 0f), new Vector2(580f, 30f));
+            Sprite(assets, aerialHelpBg, "panel", new Color(0.08f, 0.13f, 0.22f, 0.72f)).raycastTarget = false;
+            LabelAt(font, "m_text_AerialHelp", aerialHelpBg, CC, CC, Vector2.zero, new Vector2(560f, 26f), "WASD 飞行 · Shift 加速 · 滚轮/空格/Ctrl 升降 · 右键/QE 旋转", 15, TextAnchor.MiddleCenter, Color.white, true);
             RectTransform aerialDeck = Box("m_go_AerialDeck", aerialBar, BC, BC, Vector2.zero, new Vector2(620f, 68f));
             Sprite(assets, aerialDeck, "panel", Color.white);
             Text altText = LabelAt(font, "m_text_AerialAlt", aerialDeck, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(138f, 44f), "海拔 44m", 20, TextAnchor.MiddleLeft, Color.white, true);
@@ -371,6 +381,25 @@ namespace LobbySync.Demo.PartyIsland
             RectTransform photoRestore = Box("m_btn_AerialPhotoRestore", hud, BR, BR, new Vector2(-24f, 24f), new Vector2(218f, 46f));
             MakeButton(assets, photoRestore, "button", "H 显示界面 · V 返回", 16, font);
             photoRestore.gameObject.SetActive(false);
+
+            // 环境控制浮窗（点击左上角天气按钮展开；不计入常态排布校验）
+            RectTransform envPanel = Box("m_go_EnvPanel", hud, TL, TL, new Vector2(254f, -140f), new Vector2(384f, 134f));
+            Sprite(assets, envPanel, "panel", Color.white);
+            LabelAt(font, "m_text_EnvTitle", envPanel, TC, TC, new Vector2(0f, -8f), new Vector2(356f, 22f), "环境调节 · T 切时段 · Y 切天气", 14, TextAnchor.MiddleCenter, Color.white, true);
+            string[] timeBtnNames = { "m_btn_TimeAuto", "m_btn_TimeDay", "m_btn_TimeSunset", "m_btn_TimeNight" };
+            string[] timeLabels = { "自动", "白天", "黄昏", "夜晚" };
+            for (int i = 0; i < timeBtnNames.Length; i++)
+                MakeButton(assets, Box(timeBtnNames[i], envPanel, TL, TL, new Vector2(14f + i * 90f, -34f), new Vector2(84f, 38f)), "button_grey", timeLabels[i], 15, font);
+            string[] wBtnNames = { "m_btn_WeatherAuto", "m_btn_Weather0", "m_btn_Weather1", "m_btn_Weather2", "m_btn_Weather3", "m_btn_Weather4" };
+            string[] wLabels = { "自动", "晴", "云", "雨", "雷", "虹" };
+            for (int i = 0; i < wBtnNames.Length; i++)
+                MakeButton(assets, Box(wBtnNames[i], envPanel, TL, TL, new Vector2(14f + i * 60f, -80f), new Vector2(54f, 40f)), "button_grey", wLabels[i], 15, font);
+            envPanel.gameObject.SetActive(false);
+
+            // 上下文“使用”交互按钮（靠近可交互物件或设施时出现，按 F 或点击使用）
+            RectTransform interactBtn = Box("m_btn_Interact", hud, BC, BC, new Vector2(0f, 128f), new Vector2(280f, 62f));
+            MakeButton(assets, interactBtn, "button_green", "F 使用", 22, font);
+            interactBtn.gameObject.SetActive(false);
         }
 
         /// <summary>小游戏窗口：横幅、计时条、比分、中间倒计时大字。</summary>
@@ -522,11 +551,63 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>暂停菜单窗口。</summary>
         public static void BuildPause(Transform parent, PartyCatalog assets, Font font)
         {
-            RectTransform card = Card(assets, font, parent, new Vector2(460f, 440f), "菜单", true);
-            MakeButton(assets, Box("m_btn_Resume", card, TC, TC, new Vector2(0f, -110f), new Vector2(340f, 78f)), "button_green", "继续游戏", 28, font);
-            MakeButton(assets, Box("m_btn_Settings", card, TC, TC, new Vector2(0f, -204f), new Vector2(340f, 78f)), "button", "设置", 28, font);
-            MakeButton(assets, Box("m_btn_Quit", card, TC, TC, new Vector2(0f, -298f), new Vector2(340f, 78f)), "button_red", "退出游戏", 28, font);
-            LabelAt(font, "m_text_Note", card, BC, BC, new Vector2(0f, 22f), new Vector2(420f, 28f), "打开菜单时游戏不会暂停，其他人还在动", 18, TextAnchor.MiddleCenter, InkSoft);
+            RectTransform card = Card(assets, font, parent, new Vector2(460f, 520f), "菜单", true);
+            MakeButton(assets, Box("m_btn_Resume", card, TC, TC, new Vector2(0f, -104f), new Vector2(340f, 74f)), "button_green", "继续游戏", 28, font);
+            MakeButton(assets, Box("m_btn_Wardrobe", card, TC, TC, new Vector2(0f, -192f), new Vector2(340f, 74f)), "button_yellow", "Avatar 装扮", 28, font);
+            MakeButton(assets, Box("m_btn_Settings", card, TC, TC, new Vector2(0f, -280f), new Vector2(340f, 74f)), "button", "设置", 28, font);
+            MakeButton(assets, Box("m_btn_Quit", card, TC, TC, new Vector2(0f, -368f), new Vector2(340f, 74f)), "button_red", "退出游戏", 28, font);
+            LabelAt(font, "m_text_Note", card, BC, BC, new Vector2(0f, 20f), new Vector2(420f, 28f), "打开菜单时游戏不会暂停，其他人还在动", 18, TextAnchor.MiddleCenter, InkSoft);
+        }
+
+        /// <summary>Avatar 实时装扮工坊窗口：左侧 3D 实时试穿舞台，右侧多部位分类挑选卡片。</summary>
+        public static void BuildWardrobe(Transform parent, PartyCatalog assets, Font font)
+        {
+            RectTransform dragBg = Stretch("m_go_PreviewDrag", parent);
+            dragBg.gameObject.AddComponent<Image>().color = new Color(0.03f, 0.08f, 0.16f, 0.18f);
+
+            MakeButton(assets, Box("m_btn_TurnLeft", parent, BL, BL, new Vector2(48f, 44f), new Vector2(124f, 54f)), "button", "◀ 左转", 20, font);
+            MakeButton(assets, Box("m_btn_TurnRight", parent, BL, BL, new Vector2(184f, 44f), new Vector2(124f, 54f)), "button", "右转 ▶", 20, font);
+            MakeButton(assets, Box("m_btn_PreviewEmote", parent, BL, BL, new Vector2(320f, 44f), new Vector2(142f, 54f)), "button_yellow", "动作预览", 20, font);
+            RectTransform tipBg = Box("m_go_StageTipBg", parent, BL, BL, new Vector2(40f, 104f), new Vector2(456f, 36f));
+            Sprite(assets, tipBg, "panel", new Color(0.08f, 0.13f, 0.22f, 0.72f)).raycastTarget = false;
+            LabelAt(font, "m_text_StageTip", tipBg, CC, CC, Vector2.zero, new Vector2(436f, 30f), "左侧展示实时试穿效果 · 拖动或点击按钮旋转角色", 17, TextAnchor.MiddleCenter, Color.white, true);
+
+            RectTransform card = Box("m_rect_Card", parent, MR, MR, new Vector2(-28f, 0f), new Vector2(740f, 760f));
+            Sprite(assets, card, "panel_light", Color.white);
+            Attach<PartyPop>(card.gameObject);
+
+            Text title = LabelAt(font, "m_text_Title", card, TL, TL, new Vector2(32f, -20f), new Vector2(560f, 52f), "Avatar 装扮工坊", 34, TextAnchor.MiddleLeft, Ink);
+            title.fontStyle = FontStyle.Bold;
+            RectTransform closeRect = Box("m_btn_Close", card, TR, TR, new Vector2(-20f, -20f), new Vector2(48f, 48f));
+            MakeButton(assets, closeRect, "button_red", "", 18, font);
+            Icon(assets, "m_img_Icon", closeRect, "icon_close", CC, new Vector2(0f, 2f), 24f, Color.white);
+
+            string[] tabs = { "套装", "帽子", "眼镜", "背包", "围巾发色", "配色肤色" };
+            for (int i = 0; i < tabs.Length; i++)
+                MakeButton(assets, Box("m_btn_Tab" + i, card, TL, TL, new Vector2(28f + i * 114f, -86f), new Vector2(108f, 48f)), "button_grey", tabs[i], 17, font);
+
+            for (int i = 0; i < 12; i++)
+            {
+                int col = i % 3, row = i / 3;
+                MakeButton(assets, Box("m_btn_Item" + i, card, TL, TL, new Vector2(32f + col * 228f, -156f - row * 68f), new Vector2(216f, 56f)), "button_grey", "-", 18, font);
+            }
+
+            RectTransform sub = Box("m_go_SubSection", card, TL, TL, new Vector2(32f, -456f), new Vector2(676f, 150f));
+            LabelAt(font, "m_text_SubLabel", sub, TL, TL, new Vector2(0f, 0f), new Vector2(660f, 30f), "补充色彩 / 风格选项", 20, TextAnchor.MiddleLeft, InkSoft);
+            for (int i = 0; i < 8; i++)
+            {
+                RectTransform sw = Box("m_btn_SubColor" + i, sub, TL, TL, new Vector2(6f + i * 82f, -46f), new Vector2(64f, 64f));
+                Image ring = Sprite(assets, sw, "round", Ink, false);
+                var button = sw.gameObject.AddComponent<Button>();
+                button.targetGraphic = ring;
+                Attach<PartyButtonFx>(sw.gameObject);
+                Icon(assets, "m_img_Fill", sw, "round", CC, Vector2.zero, 52f, Color.white);
+            }
+
+            MakeButton(assets, Box("m_btn_Random", card, BL, BL, new Vector2(32f, 26f), new Vector2(138f, 60f)), "button_yellow", "随机搭配", 20, font);
+            MakeButton(assets, Box("m_btn_Reset", card, BL, BL, new Vector2(182f, 26f), new Vector2(138f, 60f)), "button_grey", "恢复默认", 20, font);
+            MakeButton(assets, Box("m_btn_Cancel", card, BR, BR, new Vector2(-224f, 26f), new Vector2(138f, 60f)), "button", "取消", 22, font);
+            MakeButton(assets, Box("m_btn_Save", card, BR, BR, new Vector2(-32f, 26f), new Vector2(180f, 60f)), "button_green", "保存装扮", 22, font);
         }
 
         /// <summary>断线遮罩窗口。</summary>

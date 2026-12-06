@@ -159,8 +159,7 @@ namespace LobbySync.Demo.PartyIsland
                         ArchMesh("west-stage-trim", PartyMeshes.Box(new Vector3(size.x + 0.15f, 0.12f, size.z + 0.15f)), new Vector3(center.x, max.y - 0.04f, center.z), "gold");
                         break;
                     case ArchipelagoBlockKind.LagoonFloor:
-                        GameObject lf = ArchMesh("west-lagoon-sand", PartyMeshes.Box(size, 3f), center, "sand");
-                        lf.GetComponent<Renderer>().material.mainTextureScale = new Vector2(size.x / 4f, size.z / 4f);
+                        // 连续平滑海床在 BuildWestBeachCarnival 中统一生成并关闭阴影，避免台阶直角切线穿帮
                         break;
                     case ArchipelagoBlockKind.Reef:
                         ArchMesh("west-reef", ParkMeshes.RoundedBox(size, 0.24f, 3f), center, "stone");
@@ -180,8 +179,53 @@ namespace LobbySync.Demo.PartyIsland
             }
         }
 
+        static Mesh CreateSlopedLagoonSeabed()
+        {
+            const int nx = 24, nz = 4;
+            int cols = nx + 1, rows = nz + 1;
+            var verts = new Vector3[cols * rows];
+            var uvs = new Vector2[cols * rows];
+            var tris = new int[nx * nz * 6];
+            for (int iz = 0; iz <= nz; iz++)
+            {
+                float z = Mathf.Lerp(-12.4f, 12.4f, iz / (float)nz);
+                for (int ix = 0; ix <= nx; ix++)
+                {
+                    float x = Mathf.Lerp(-63.4f, -43.8f, ix / (float)nx);
+                    float tShallow = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-55.0f, -43.8f, x));
+                    float y = Mathf.Lerp(-1.58f, -0.18f, tShallow);
+                    int idx = iz * cols + ix;
+                    verts[idx] = new Vector3(x, y, z);
+                    uvs[idx] = new Vector2(x * 0.25f, z * 0.25f);
+                }
+            }
+            int ti = 0;
+            for (int iz = 0; iz < nz; iz++)
+            {
+                for (int ix = 0; ix < nx; ix++)
+                {
+                    int v00 = iz * cols + ix;
+                    int v10 = v00 + 1;
+                    int v01 = (iz + 1) * cols + ix;
+                    int v11 = v01 + 1;
+                    tris[ti++] = v00; tris[ti++] = v01; tris[ti++] = v11;
+                    tris[ti++] = v00; tris[ti++] = v11; tris[ti++] = v10;
+                }
+            }
+            var mesh = new Mesh { name = "WestLagoonSandSlope" };
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         void BuildWestBeachCarnival()
         {
+            // 连续缓坡金色海床（关闭投影与接影，消除泳湾水下 90° 硬直台阶与方向光阴影边界）
+            ArchMesh("west-lagoon-sand-slope", CreateSlopedLagoonSeabed(), Vector3.zero, "sand", 0f, false);
+
             // 海滨泳湾半透明海水平面 (x -63..-44, z -12..12, y=-0.04)，能清澈看到下方金色沙滩与潜水游泳的角色！
             GameObject lagoonWater = ArchMesh("west-lagoon-water", ParkMeshes.PoolWater(19f, 24f, 0.75f), new Vector3(-53.5f, -0.04f, 0f), "beach_lagoon_water", 0f, false);
             beachLagoonMat = lagoonWater.GetComponent<Renderer>().material;
@@ -270,6 +314,19 @@ namespace LobbySync.Demo.PartyIsland
             SpawnFit("opt_bench", new Vector3(9.5f, 2.0f, 39.0f), -90f, new Vector3(1.8f, 0.95f, 0.8f));
             SpawnFit("opt_autumn_flower_01", new Vector3(-5.5f, 2.0f, 31.5f), 0f, new Vector3(1.2f, 0.7f, 1.2f));
             SpawnFit("opt_autumn_flower_02", new Vector3(5.5f, 2.0f, 31.5f), 45f, new Vector3(1.2f, 0.7f, 1.2f));
+
+            // 北岛下层广场与上层观景台实体路灯柱（与 NightLights 发光灯球严格对齐）
+            Vector4[] northLamps =
+            {
+                new Vector4(-5.2f, 2.0f, 33.5f, 45f),
+                new Vector4(5.6f, 2.0f, 33.5f, -45f),
+                new Vector4(-5.2f, 2.0f, 42.5f, 135f),
+                new Vector4(7.2f, 2.0f, 42.5f, -135f),
+                new Vector4(-4.8f, 5.2f, 51.5f, 45f),
+                new Vector4(7.6f, 5.2f, 51.5f, -45f)
+            };
+            for (int i = 0; i < northLamps.Length; i++)
+                SpawnFit("opt_sm_lamppost", new Vector3(northLamps[i].x, northLamps[i].y, northLamps[i].z), northLamps[i].w, new Vector3(0.65f, 2.5f, 0.65f));
 
             // 停泊在天空港湾周围的热气球（明确高于平台底盘并加栓绳）
             Vector4[] skyBalloons =

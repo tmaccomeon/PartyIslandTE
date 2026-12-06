@@ -246,10 +246,22 @@ namespace LobbySync.Demo.PartyIsland
             SpawnIfFree("opt_stall1", new[] { new Vector2(5.6f, 9.0f), new Vector2(7.0f, 8.6f) }, 180f, new Vector3(2.4f, 2.2f, 1.6f), 1.3f);
             SpawnIfFree("opt_prop_picnictable", new[] { new Vector2(-6.2f, -8.8f), new Vector2(-5.2f, -7.8f) }, 15f, new Vector3(1.9f, 1.1f, 1.4f), 1.1f);
 
-            // 广场外缘仅保留两盏小路灯和一把长椅，保持中央广场视野开阔。
+            // 广场外缘保留两盏小路灯、长椅与立式“换装镜”道具。
             if (IsFree(-4.5f, -4.5f, 0.55f)) { SpawnFit("opt_sm_lamppost", new Vector3(-4.5f, 0f, -4.5f), 145f, new Vector3(0.65f, 2.5f, 0.65f)); decorFootprints.Add(new Vector3(-4.5f, -4.5f, 0.8f)); }
             if (IsFree(4.5f, 3.8f, 0.55f)) { SpawnFit("opt_sm_lamppost", new Vector3(4.5f, 0f, 3.8f), -35f, new Vector3(0.65f, 2.5f, 0.65f)); decorFootprints.Add(new Vector3(4.5f, 3.8f, 0.8f)); }
             if (IsFree(-5.8f, 3.6f, 0.75f)) { SpawnFit("opt_bench", new Vector3(-5.8f, 0f, 3.6f), 90f, new Vector3(1.65f, 0.95f, 0.7f)); decorFootprints.Add(new Vector3(-5.8f, 3.6f, 1.2f)); }
+            {
+                // 立式“换装镜”固定摆放在出生广场西缘，避开中心出生点及长椅，确保任何时候都真实可见并可交互
+                var mirrorHolder = new GameObject("wardrobe-mirror").transform;
+                mirrorHolder.SetParent(root, false);
+                mirrorHolder.localPosition = new Vector3(-4.45f, 0f, 3.8f);
+                mirrorHolder.localRotation = Quaternion.Euler(0f, 145f, 0f);
+                MeshObject("mirror-base", ParkMeshes.RoundedBox(new Vector3(1.18f, 0.14f, 0.54f), 0.04f), new Vector3(0f, 0.07f, 0f), "gold").transform.SetParent(mirrorHolder, false);
+                MeshObject("mirror-frame", ParkMeshes.RoundedBox(new Vector3(1.12f, 1.98f, 0.14f), 0.06f), new Vector3(0f, 1.06f, 0f), "gold").transform.SetParent(mirrorHolder, false);
+                MeshObject("mirror-crest", ParkMeshes.RoundedBox(new Vector3(0.68f, 0.18f, 0.18f), 0.04f), new Vector3(0f, 2.08f, 0f), "gold").transform.SetParent(mirrorHolder, false);
+                MeshObject("mirror-glass", PartyMeshes.Box(new Vector3(0.88f, 1.66f, 0.16f)), new Vector3(0f, 1.08f, 0f), "mint", false).transform.SetParent(mirrorHolder, false);
+                decorFootprints.Add(new Vector3(-4.45f, 3.8f, 0.95f));
+            }
 
             // 东侧航道之外的海面小帆船，明确浮于水面且远离渡船航线与栈桥。
             SpawnFit("opt_boat002", new Vector3(30.5f, -3.22f, 15.2f), -35f, new Vector3(4.2f, 2.0f, 2.0f));

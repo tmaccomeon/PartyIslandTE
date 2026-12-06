@@ -1,0 +1,343 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>
+    /// 夜晚与黄昏照明系统：
+    /// 在主城、游乐园、西侧嘉年华海滨和北侧天空浮岛布置温暖路灯光源、发光灯球、建筑物暖窗，
+    /// 以及北岛最高观景灯塔上的旋转金黄探照光束，随 TimeLook.LampGlow 平滑亮起。
+    /// </summary>
+    public sealed partial class PartyWorldView
+    {
+        struct GlowBulb
+        {
+            public Material Material;
+            public Color OffColor;
+            public Color OnColor;
+            public float EmissionBoost;
+        }
+
+        struct GlowHalo
+        {
+            public Transform Transform;
+            public Material Material;
+            public bool IsFxGlow;
+        }
+
+        readonly List<Light> nightLights = new List<Light>();
+        readonly List<float> nightLightPeaks = new List<float>();
+        readonly List<GlowBulb> nightBulbs = new List<GlowBulb>();
+        readonly List<GlowHalo> nightHalos = new List<GlowHalo>();
+        Transform lighthouseBeamPivot;
+        Material lighthouseBeamMat;
+        float lighthousePulseBoost;
+
+        public void PulseLighthouseBeacon()
+        {
+            lighthousePulseBoost = 1.0f;
+        }
+
+        void BuildNightLights()
+        {
+            var holder = new GameObject("NightLights").transform;
+            holder.SetParent(root, false);
+
+            // 1. 七盏分布四岛的关键暖色补光灯（不投阴影以保持移动端/WebGL 性能）
+            Vector4[] pointLights =
+            {
+                new Vector4(0f, 3.8f, 0f, 22f),         // 主城出生广场
+                new Vector4(9.5f, 3.6f, -2.5f, 16f),    // 小游戏场入口
+                new Vector4(-33.5f, 4.2f, 14.5f, 20f),  // 西岛嘉年华舞台
+                new Vector4(-40f, 3.8f, -3f, 20f),      // 西岛海滨广场
+                new Vector4(36f, 4.5f, 8f, 19f),        // 游乐园彩虹大门与小超市
+                new Vector4(47f, 4.2f, -10.5f, 22f),    // 游乐园南侧小房子/咖啡厅/蹦床
+                new Vector4(2f, 7.2f, 42f, 22f),        // 北岛天空气球港湾
+                new Vector4(-10.5f, 3.4f, 34f, 11f)     // 北岛港湾售货亭暖色内部补光
+            };
+            for (int i = 0; i < pointLights.Length; i++)
+            {
+                AddNightPointLight(holder, "night-area-" + i,
+                    new Vector3(pointLights[i].x, pointLights[i].y, pointLights[i].z),
+                    new Color(1f, 0.80f, 0.48f), pointLights[i].w, 1.75f);
+            }
+
+            // 2. 四岛道路与地标路灯发光灯球（使用自定义 PartyIsland/NightGlow + 柔和光晕片，打完包依然璀璨自发光）
+            Vector3[] bulbSpots =
+            {
+                new Vector3(-4.5f, 2.38f, -4.5f), new Vector3(4.5f, 2.38f, 3.8f), new Vector3(4.5f, 2.38f, -4.2f),
+                new Vector3(6.8f, 3.45f, 2.2f), new Vector3(11.2f, 3.45f, 2.2f),
+                new Vector3(-18.5f, 1.35f, -1.8f), new Vector3(-23.5f, 1.35f, 1.8f),
+                new Vector3(-37.8f, 2.8f, 15.2f), new Vector3(-28.2f, 2.8f, 15.2f),
+                new Vector3(34.5f, 3.8f, 5.4f), new Vector3(34.5f, 3.8f, 10.6f),
+                new Vector3(42.1f, 1.6f, 4.9f), new Vector3(41.8f, 1.6f, -10.5f), new Vector3(62.7f, 1.6f, 3.1f),
+                new Vector3(-2.0f, 5.2f, 28.8f), new Vector3(2.0f, 5.2f, 28.8f),
+                new Vector3(-5.2f, 4.42f, 33.5f), new Vector3(5.6f, 4.42f, 33.5f),
+                new Vector3(-5.2f, 4.42f, 42.5f), new Vector3(7.2f, 4.42f, 42.5f),
+                new Vector3(-4.8f, 7.62f, 51.5f), new Vector3(7.6f, 7.62f, 51.5f),
+                new Vector3(-10.5f, 3.72f, 34.0f)
+            };
+            Material glowBase = assets.GetMaterial("night_glow") ?? assets.GetMaterial("white");
+            for (int i = 0; i < bulbSpots.Length; i++)
+            {
+                GameObject bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                Object.Destroy(bulb.GetComponent<Collider>());
+                bulb.name = "night-bulb-" + i;
+                bulb.transform.SetParent(holder, false);
+                bulb.transform.localPosition = bulbSpots[i];
+                bulb.transform.localScale = Vector3.one * 0.48f;
+                var mat = new Material(glowBase);
+                var r = bulb.GetComponent<Renderer>();
+                r.sharedMaterial = mat;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                nightBulbs.Add(new GlowBulb
+                {
+                    Material = mat,
+                    OffColor = new Color(0.95f, 0.90f, 0.72f, 1f),
+                    OnColor = new Color(1.00f, 0.85f, 0.40f, 1f),
+                    EmissionBoost = 1.85f
+                });
+                AddGlowHalo(holder, bulbSpots[i], 1.45f);
+            }
+
+            // 3. 建筑暖色窗户（黑夜亮出温馨灯火，包含东岛商店/咖啡厅、西岛售票亭与北岛港湾/灯塔砖座及塔身舷窗）
+            AddNightWindow(holder, new Vector3(36.0f, 1.6f, 12.0f), new Vector3(1.1f, 0.85f, 0.14f), 0f);      // 小超市
+            AddNightWindow(holder, new Vector3(41.0f, 1.6f, 12.0f), new Vector3(1.1f, 0.85f, 0.14f), 0f);
+            AddNightWindow(holder, new Vector3(37.6f, 1.6f, -13.0f), new Vector3(1.05f, 0.85f, 0.14f), 0f);    // 小房子
+            AddNightWindow(holder, new Vector3(42.4f, 1.6f, -13.0f), new Vector3(1.05f, 0.85f, 0.14f), 0f);
+            AddNightWindow(holder, new Vector3(47.4f, 1.6f, -13.0f), new Vector3(1.15f, 0.85f, 0.14f), 0f);    // 咖啡厅
+            AddNightWindow(holder, new Vector3(52.6f, 1.6f, -13.0f), new Vector3(1.15f, 0.85f, 0.14f), 0f);
+            AddNightWindow(holder, new Vector3(-26.8f, 1.35f, -4.6f), new Vector3(0.95f, 0.75f, 0.16f), -45f); // 西岛售票亭
+            AddNightWindow(holder, new Vector3(1.15f, 6.85f, 53.92f), new Vector3(0.68f, 0.94f, 0.16f), 0f);   // 灯塔石座南窗左
+            AddNightWindow(holder, new Vector3(2.85f, 6.85f, 53.92f), new Vector3(0.68f, 0.94f, 0.16f), 0f);   // 灯塔石座南窗右
+            AddNightWindow(holder, new Vector3(-0.08f, 6.85f, 55.15f), new Vector3(0.68f, 0.94f, 0.16f), 90f); // 灯塔石座西窗南
+            AddNightWindow(holder, new Vector3(-0.08f, 6.85f, 56.85f), new Vector3(0.68f, 0.94f, 0.16f), 90f); // 灯塔石座西窗北
+            AddNightWindow(holder, new Vector3(1.24f, 9.55f, 54.84f), new Vector3(0.58f, 0.72f, 0.18f), -33f); // 灯塔塔身下舷窗
+            AddNightWindow(holder, new Vector3(1.32f, 11.15f, 54.96f), new Vector3(0.56f, 0.70f, 0.18f), -33f);// 灯塔塔身中舷窗
+            AddNightWindow(holder, new Vector3(1.42f, 12.65f, 55.12f), new Vector3(0.52f, 0.64f, 0.18f), -33f);// 灯塔塔身上舷窗
+
+            // 4. 北岛灯塔顶灯发光球 + 柔和羽化体积探照光束（原点 at 2.0, 14.35, 56.0）
+            var beaconOrigin = new Vector3(2.0f, 14.35f, 56.0f);
+            GameObject lanternCore = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Object.Destroy(lanternCore.GetComponent<Collider>());
+            lanternCore.name = "lighthouse-lantern-core";
+            lanternCore.transform.SetParent(holder, false);
+            lanternCore.transform.localPosition = beaconOrigin;
+            lanternCore.transform.localScale = Vector3.one * 1.52f;
+            var lanternMat = new Material(glowBase);
+            var lr = lanternCore.GetComponent<Renderer>();
+            lr.sharedMaterial = lanternMat;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            nightBulbs.Add(new GlowBulb
+            {
+                Material = lanternMat,
+                OffColor = new Color(1.00f, 0.86f, 0.44f, 1f),
+                OnColor = new Color(1.00f, 0.92f, 0.52f, 1f),
+                EmissionBoost = 2.4f
+            });
+            AddGlowHalo(holder, beaconOrigin, 3.6f);
+
+            lighthouseBeamPivot = new GameObject("LighthouseBeamPivot").transform;
+            lighthouseBeamPivot.SetParent(holder, false);
+            lighthouseBeamPivot.localPosition = beaconOrigin;
+            lighthouseBeamPivot.localRotation = Quaternion.Euler(0f, 52f, 0f);
+            AddNightPointLight(lighthouseBeamPivot, "lighthouse-point", Vector3.zero, new Color(1f, 0.84f, 0.44f), 36f, 2.8f);
+
+            Material beamSrc = assets.GetMaterial("light_beam") ?? assets.GetMaterial("fx_water_mist") ?? assets.GetMaterial("glow") ?? assets.GetMaterial("fx_glow");
+            if (beamSrc != null)
+            {
+                lighthouseBeamMat = new Material(beamSrc);
+                if (lighthouseBeamMat.HasProperty("_MainTex")) lighthouseBeamMat.mainTexture = Texture2D.whiteTexture;
+                Mesh outerCone = CreateBeamCone(0.65f, 5.8f, 38f, 24);
+                Mesh innerCone = CreateBeamCone(0.30f, 2.4f, 30f, 20);
+                for (int dir = -1; dir <= 1; dir += 2)
+                {
+                    AddBeamConeChild("LighthouseBeamCone", outerCone, dir);
+                    AddBeamConeChild("LighthouseBeamConeCore", innerCone, dir);
+                }
+            }
+        }
+
+        void AddGlowHalo(Transform parent, Vector3 pos, float size)
+        {
+            Material fxGlow = assets.GetMaterial("fx_glow");
+            Material src = fxGlow ?? assets.GetMaterial("glow");
+            if (src == null) return;
+            GameObject halo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Object.Destroy(halo.GetComponent<Collider>());
+            halo.name = "night-halo";
+            halo.transform.SetParent(parent, false);
+            halo.transform.localPosition = pos;
+            halo.transform.localScale = Vector3.one * size;
+            var mat = new Material(src);
+            if (fxGlow != null && mat.HasProperty("_Usedepth")) mat.SetFloat("_Usedepth", 0f);
+            var r = halo.GetComponent<Renderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            nightHalos.Add(new GlowHalo { Transform = halo.transform, Material = mat, IsFxGlow = fxGlow != null });
+        }
+
+        void AddBeamConeChild(string name, Mesh mesh, int dir)
+        {
+            var beamGo = new GameObject(name);
+            beamGo.transform.SetParent(lighthouseBeamPivot, false);
+            beamGo.transform.localPosition = Vector3.zero;
+            beamGo.transform.localRotation = Quaternion.Euler(dir > 0 ? 100f : -100f, 0f, 0f);
+            beamGo.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var br = beamGo.AddComponent<MeshRenderer>();
+            br.sharedMaterial = lighthouseBeamMat;
+            br.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            br.receiveShadows = false;
+        }
+
+        static Mesh CreateBeamCone(float r0, float r1, float length, int sides)
+        {
+            int vertCount = (sides + 1) * 2;
+            var verts = new Vector3[vertCount];
+            var norms = new Vector3[vertCount];
+            var cols = new Color[vertCount];
+            var uvs = new Vector2[vertCount];
+            var tris = new int[sides * 6];
+            float ny = -(r1 - r0) / Mathf.Max(0.01f, length);
+            Color startCol = new Color(1f, 0.92f, 0.58f, 0.92f);
+            Color endCol = new Color(1f, 0.82f, 0.40f, 0.0f);
+            for (int i = 0; i <= sides; i++)
+            {
+                float ang = i * Mathf.PI * 2f / sides;
+                float cx = Mathf.Cos(ang), cz = Mathf.Sin(ang);
+                Vector3 n = new Vector3(cx, ny, cz).normalized;
+                int idx = i * 2;
+                verts[idx] = new Vector3(cx * r0, 0f, cz * r0);
+                verts[idx + 1] = new Vector3(cx * r1, length, cz * r1);
+                norms[idx] = n;
+                norms[idx + 1] = n;
+                cols[idx] = startCol;
+                cols[idx + 1] = endCol;
+                uvs[idx] = new Vector2(i / (float)sides, 0f);
+                uvs[idx + 1] = new Vector2(i / (float)sides, 1f);
+                if (i < sides)
+                {
+                    int t = i * 6;
+                    tris[t] = idx; tris[t + 1] = idx + 1; tris[t + 2] = idx + 2;
+                    tris[t + 3] = idx + 1; tris[t + 4] = idx + 3; tris[t + 5] = idx + 2;
+                }
+            }
+            var mesh = new Mesh { name = "LighthouseBeamCone" };
+            mesh.vertices = verts;
+            mesh.normals = norms;
+            mesh.colors = cols;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        void AddNightPointLight(Transform parent, string name, Vector3 pos, Color color, float range, float intensity)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            var light = go.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = color;
+            light.range = range;
+            light.intensity = 0f;
+            light.shadows = LightShadows.None;
+            light.enabled = false;
+            nightLights.Add(light);
+            nightLightPeaks.Add(intensity);
+        }
+
+        void AddNightWindow(Transform parent, Vector3 pos, Vector3 size, float yaw)
+        {
+            GameObject win = MeshObject("night-win", PartyMeshes.Box(size), pos, "white", false);
+            win.transform.SetParent(parent, false);
+            win.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            var mat = new Material(assets.GetMaterial("night_glow") ?? assets.GetMaterial("white"));
+            win.GetComponent<Renderer>().sharedMaterial = mat;
+            nightBulbs.Add(new GlowBulb
+            {
+                Material = mat,
+                OffColor = new Color(0.45f, 0.62f, 0.76f, 1f),
+                OnColor = new Color(1.00f, 0.84f, 0.40f, 1f),
+                EmissionBoost = 1.95f
+            });
+        }
+
+        void UpdateNightLights(float deltaTime)
+        {
+            if (Weather == null) return;
+            if (lighthousePulseBoost > 0f) lighthousePulseBoost = Mathf.Max(0f, lighthousePulseBoost - deltaTime * 0.25f);
+            float glow = Mathf.Clamp01(Weather.TimeLook.LampGlow + Weather.Look.RainAmount * 0.25f + lighthousePulseBoost);
+
+            for (int i = 0; i < nightLights.Count; i++)
+            {
+                Light l = nightLights[i];
+                if (l == null) continue;
+                bool active = glow > 0.04f;
+                if (l.enabled != active) l.enabled = active;
+                if (active) l.intensity = nightLightPeaks[i] * glow;
+            }
+
+            for (int i = 0; i < nightBulbs.Count; i++)
+            {
+                GlowBulb b = nightBulbs[i];
+                if (b.Material == null) continue;
+                if (b.Material.HasProperty("_Glow"))
+                {
+                    b.Material.SetColor("_Color", b.OffColor);
+                    b.Material.SetColor("_GlowColor", b.OnColor);
+                    b.Material.SetFloat("_Glow", glow);
+                    b.Material.SetFloat("_Boost", b.EmissionBoost > 0f ? b.EmissionBoost : 1.6f);
+                }
+                else
+                {
+                    Color c = Color.Lerp(b.OffColor, b.OnColor, glow);
+                    if (b.Material.HasProperty("_TintColor")) b.Material.SetColor("_TintColor", c);
+                    else b.Material.color = c;
+                }
+            }
+
+            for (int i = 0; i < nightHalos.Count; i++)
+            {
+                GlowHalo h = nightHalos[i];
+                if (h.Transform == null) continue;
+                bool active = glow > 0.04f;
+                if (h.Transform.gameObject.activeSelf != active) h.Transform.gameObject.SetActive(active);
+                if (!active) continue;
+                if (Camera != null) h.Transform.rotation = Camera.transform.rotation;
+                if (h.Material == null) continue;
+                if (h.IsFxGlow)
+                {
+                    if (h.Material.HasProperty("_Color")) h.Material.SetColor("_Color", new Color(1f, 0.80f, 0.34f, Mathf.Clamp01(glow * 0.50f)));
+                    if (h.Material.HasProperty("_Emission")) h.Material.SetFloat("_Emission", 1.8f);
+                }
+                else if (h.Material.HasProperty("_TintColor"))
+                {
+                    h.Material.SetColor("_TintColor", new Color(1f, 0.82f, 0.38f, glow * 0.55f));
+                }
+            }
+
+            if (lighthouseBeamPivot != null)
+            {
+                lighthouseBeamPivot.Rotate(0f, 28f * deltaTime, 0f, Space.World);
+                float beamGlow = Mathf.Clamp01(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.38f, 0.85f, Weather.TimeLook.Night)) + lighthousePulseBoost);
+                bool showBeam = beamGlow > 0.04f;
+                for (int i = 0; i < lighthouseBeamPivot.childCount; i++)
+                {
+                    Transform child = lighthouseBeamPivot.GetChild(i);
+                    if (child.name.StartsWith("LighthouseBeamCone", System.StringComparison.Ordinal) && child.gameObject.activeSelf != showBeam)
+                        child.gameObject.SetActive(showBeam);
+                }
+                if (lighthouseBeamMat != null)
+                {
+                    if (lighthouseBeamMat.HasProperty("_Color"))
+                        lighthouseBeamMat.SetColor("_Color", new Color(1f, 0.90f, 0.56f, beamGlow * 0.46f));
+                    else if (lighthouseBeamMat.HasProperty("_TintColor"))
+                        lighthouseBeamMat.SetColor("_TintColor", new Color(1f, 0.86f, 0.48f, beamGlow * 0.46f));
+                }
+            }
+        }
+    }
+}

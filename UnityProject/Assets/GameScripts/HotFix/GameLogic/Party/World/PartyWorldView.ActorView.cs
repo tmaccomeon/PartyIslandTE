@@ -193,8 +193,10 @@ namespace LobbySync.Demo.PartyIsland
             {
                 actor.Root = new GameObject("Player " + body.Id).transform;
                 actor.Root.SetParent(root, false);
-                actor.Appearance = client.ColorOf(body.Id) * 16 + client.LookOf(body.Id);
-                actor.LookIndex = client.LookOf(body.Id) % assets.characters.Length;
+                actor.Appearance = (body.Id == client.PlayerId && WardrobePreviewAppearance.HasValue)
+                    ? WardrobePreviewAppearance.Value
+                    : client.AppearanceOf(body.Id);
+                actor.LookIndex = PartyLook.GetOutfit(actor.Appearance) % assets.characters.Length;
                 GameObject prefab = assets.characters[actor.LookIndex];
                 actor.Model = Object.Instantiate(prefab, actor.Root, false).transform;
                 actor.Model.localPosition = Vector3.zero;
@@ -217,6 +219,7 @@ namespace LobbySync.Demo.PartyIsland
                     actor.Animation.Play("idle");
                 }
                 Dress(actor.Model, body.Id);
+                if (actor.Humanoid != null) ApplyAvatarCustomization(actor, actor.Appearance);
                 var trailObject = new GameObject("dash-trail");
                 trailObject.transform.SetParent(actor.Root, false);
                 trailObject.transform.localPosition = new Vector3(0f, 0.55f, -0.15f);
@@ -274,14 +277,8 @@ namespace LobbySync.Demo.PartyIsland
             {
                 FixBody body = bodies[i];
                 Vector3 position = body.Position.ToVector3();
-                if (actors.TryGetValue(body.Id, out Actor stale) && stale.IsPlayer && stale.Appearance != client.ColorOf(body.Id) * 16 + client.LookOf(body.Id))
-                {
-                    // 名单晚到了：外观和一开始猜的不一样，重建这个角色
-                    if (stale.Shadow != null) Object.Destroy(stale.Shadow.gameObject);
-                    if (stale.TeamRing != null) Object.Destroy(stale.TeamRing.gameObject);
-                    Object.Destroy(stale.Root.gameObject);
-                    actors.Remove(body.Id);
-                }
+                if (actors.TryGetValue(body.Id, out Actor existing) && existing.IsPlayer)
+                    SyncPlayerAppearance(existing, body, !snap && !WardrobeCameraActive);
                 if (!actors.TryGetValue(body.Id, out Actor actor)) actor = CreateActor(body);
                 else if (snap || (position - actor.Position.Current).sqrMagnitude > 36f) actor.Position.Reset(position);
                 else actor.Position.Push(position);
@@ -422,9 +419,187 @@ namespace LobbySync.Demo.PartyIsland
             return "default";
         }
 
+        static readonly Color[] HairDyes =
+        {
+            Color.white,
+            new Color(0.45f, 0.26f, 0.14f), new Color(0.92f, 0.74f, 0.24f), new Color(0.18f, 0.44f, 0.88f),
+            new Color(0.95f, 0.46f, 0.72f), new Color(0.84f, 0.20f, 0.24f), new Color(0.24f, 0.78f, 0.68f),
+            new Color(0.56f, 0.34f, 0.88f)
+        };
+
+        static readonly Color[] SkinTones =
+        {
+            Color.white,
+            new Color(1.00f, 0.80f, 0.64f), new Color(0.95f, 0.70f, 0.48f),
+            new Color(0.74f, 0.50f, 0.36f), new Color(1.00f, 0.91f, 0.84f)
+        };
+
+        Actor SyncPlayerAppearance(Actor actor, FixBody body, bool spawnVfx)
+        {
+            int desired = (body.Id == client.PlayerId && WardrobePreviewAppearance.HasValue)
+                ? WardrobePreviewAppearance.Value
+                : client.AppearanceOf(body.Id);
+            if (actor.Appearance == desired) return actor;
+
+            if (PartyLook.GetOutfit(actor.Appearance) == PartyLook.GetOutfit(desired) && actor.Humanoid != null)
+            {
+                ApplyAvatarCustomization(actor, desired);
+                actor.Appearance = desired;
+                UpdateTeamRingColor(actor, PartyLook.GetColor(desired));
+                if (spawnVfx) fx.Coin(actor.Root.position + Vector3.up * 0.9f);
+                return actor;
+            }
+
+            Vector3 prevPos = actor.Root.localPosition;
+            Quaternion prevFacing = actor.Facing;
+            if (actor.Shadow != null) Object.Destroy(actor.Shadow.gameObject);
+            if (actor.TeamRing != null) Object.Destroy(actor.TeamRing.gameObject);
+            Object.Destroy(actor.Root.gameObject);
+            actors.Remove(body.Id);
+
+            Actor rebuilt = CreateActor(body);
+            rebuilt.Position.Reset(body.Position.ToVector3());
+            rebuilt.Root.localPosition = prevPos;
+            rebuilt.LastShown = prevPos;
+            rebuilt.Facing = prevFacing;
+            rebuilt.Root.localRotation = prevFacing;
+            if (spawnVfx) fx.Coin(prevPos + Vector3.up * 0.9f);
+            return rebuilt;
+        }
+
+        void UpdateTeamRingColor(Actor actor, int colorIndex)
+        {
+            if (actor.TeamRing == null) return;
+            Renderer r = actor.TeamRing.GetComponent<Renderer>();
+            if (r == null || r.sharedMaterial == null) return;
+            Color baseC = PlayerColors[Mathf.Abs(colorIndex) % PlayerColors.Length];
+            Color ringColor = Color.Lerp(baseC, Color.black, 0.14f);
+            ringColor.a = 1f;
+            r.sharedMaterial.color = ringColor;
+        }
+
+        void ApplyAvatarCustomization(Actor actor, int packed)
+        {
+            if (actor == null || actor.Model == null) return;
+            Transform visual = actor.Model.Find("Visual");
+            Transform skeleton = actor.Model.Find("Visual/AvatarV4Skeleton");
+            if (visual == null || skeleton == null) return;
+
+            for (int i = visual.childCount - 1; i >= 0; i--)
+            {
+                Transform child = visual.GetChild(i);
+                if (child.name.StartsWith("custom_acc_")) Object.Destroy(child.gameObject);
+            }
+
+            PartyAppearance spec = PartyLook.Unpack(packed);
+            foreach (SkinnedMeshRenderer smr in visual.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                string n = smr.gameObject.name;
+                if (n.StartsWith("hat_")) smr.enabled = spec.Hat == 0;
+                else if (n.StartsWith("glasses_")) smr.enabled = spec.Glasses == 0;
+                else if (n.StartsWith("back_")) smr.enabled = spec.Back == 0;
+                else if (n.StartsWith("accessory_")) smr.enabled = spec.Scarf == 0;
+                else if (n.StartsWith("hair_"))
+                {
+                    if (spec.HairDye > 0 && spec.HairDye < HairDyes.Length)
+                        smr.material.color = HairDyes[spec.HairDye];
+                    else
+                    {
+                        Material baseMat = assets.GetMaterial("avatar_hair_" + actor.LookIndex);
+                        if (baseMat != null) smr.sharedMaterial = baseMat;
+                    }
+                }
+                else if (n.StartsWith("body_"))
+                {
+                    if (spec.SkinTone > 0 && spec.SkinTone < SkinTones.Length)
+                        smr.material.color = SkinTones[spec.SkinTone];
+                    else
+                    {
+                        Material baseMat = assets.GetMaterial("avatar_skin_" + actor.LookIndex);
+                        if (baseMat != null) smr.sharedMaterial = baseMat;
+                    }
+                }
+            }
+
+            actor.CustomSkinColor = (spec.SkinTone > 0 && spec.SkinTone < SkinTones.Length) ? SkinTones[spec.SkinTone] : (Color?)null;
+            actor.FaceExpression = "";
+            if (actor.FaceRenderer != null)
+            {
+                Material faceMaterial = assets.GetMaterial("avatar_face_" + actor.LookIndex + "_default");
+                if (faceMaterial != null)
+                {
+                    actor.FaceRenderer.sharedMaterial = faceMaterial;
+                    if (actor.CustomSkinColor.HasValue) actor.FaceRenderer.material.color = actor.CustomSkinColor.Value;
+                }
+            }
+
+            if (spec.Hat >= 2 && spec.Hat < PartyLook.HatModelKeys.Length)
+                AttachCustomSlot(visual, skeleton, PartyLook.HatModelKeys[spec.Hat]);
+            if (spec.Glasses >= 2 && spec.Glasses < PartyLook.GlassesModelKeys.Length)
+                AttachCustomSlot(visual, skeleton, PartyLook.GlassesModelKeys[spec.Glasses]);
+            if (spec.Back >= 2 && spec.Back < PartyLook.BackModelKeys.Length)
+                AttachCustomSlot(visual, skeleton, PartyLook.BackModelKeys[spec.Back]);
+            if (spec.Scarf >= 2)
+                AttachCustomSlot(visual, skeleton, PartyLook.ScarfModelKey);
+        }
+
+        void AttachCustomSlot(Transform visual, Transform skeleton, string modelKey)
+        {
+            if (string.IsNullOrEmpty(modelKey)) return;
+            GameObject prefab = assets.GetModel(modelKey);
+            if (prefab == null) return;
+            GameObject temp = Object.Instantiate(prefab);
+            int partIndex = 0;
+            foreach (SkinnedMeshRenderer source in temp.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var holder = new GameObject("custom_acc_" + modelKey + "_" + partIndex++);
+                holder.transform.SetParent(visual, false);
+                var target = holder.AddComponent<SkinnedMeshRenderer>();
+                target.sharedMesh = source.sharedMesh;
+                target.sharedMaterials = source.sharedMaterials;
+                Transform[] bones = source.bones;
+                var rebound = new Transform[bones.Length];
+                for (int i = 0; i < bones.Length; i++)
+                {
+                    Transform found = bones[i] == null ? null : ResolveAvatarBone(skeleton, bones[i].name);
+                    rebound[i] = found != null ? found : skeleton;
+                }
+                target.bones = rebound;
+                target.rootBone = source.rootBone != null ? ResolveAvatarBone(skeleton, source.rootBone.name) ?? skeleton : skeleton;
+                target.localBounds = source.localBounds;
+                target.updateWhenOffscreen = true;
+                target.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            }
+            Object.Destroy(temp);
+        }
+
+        static Transform ResolveAvatarBone(Transform skeleton, string boneName)
+        {
+            Transform exact = FindDeepBone(skeleton, boneName);
+            if (exact != null) return exact;
+            string stripped = System.Text.RegularExpressions.Regex.Replace(boneName, @"(_[MLR])\d+$", "$1");
+            return stripped != boneName ? FindDeepBone(skeleton, stripped) : null;
+        }
+
+        static Transform FindDeepBone(Transform root, string name)
+        {
+            if (root.name == name) return root;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform found = FindDeepBone(root.GetChild(i), name);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
         /// <summary>每个渲染帧：角色的插值、动画、挤压形变、脚步声。</summary>
         void RenderActors(float alpha, float deltaTime)
         {
+            if (actors.TryGetValue(client.PlayerId, out Actor localActor) && localActor.IsPlayer)
+            {
+                FixBody localBody = sim.Physics.GetBody(client.PlayerId);
+                if (localBody != null) SyncPlayerAppearance(localActor, localBody, !WardrobeCameraActive);
+            }
             foreach (Actor actor in actors.Values)
             {
                 Vector3 position = actor.Position.Sample(alpha);
@@ -435,9 +610,11 @@ namespace LobbySync.Demo.PartyIsland
                 if (actor.Shadow != null || actor.TeamRing != null)
                 {
                     FixBody shadowBody = sim.Physics.GetBody(actor.Id);
+                    PartyPlayer shadowPlayer = actor.IsPlayer ? sim.GetPlayer(actor.Id) : null;
+                    bool swimmingHide = shadowPlayer != null && shadowPlayer.State == PartyPlayerState.Swimming;
                     float ground = GroundHeightBelow(position);
                     float height = Mathf.Max(0f, position.y - ground);
-                    bool show = ground > -50f && (shadowBody == null || shadowBody.HeldBy == 0);
+                    bool show = !swimmingHide && ground > -50f && (shadowBody == null || shadowBody.HeldBy == 0);
                     float shrink = Mathf.Clamp01(1f - height / 6f);
                     if (actor.Shadow != null)
                     {
@@ -536,6 +713,7 @@ namespace LobbySync.Demo.PartyIsland
                             if (faceMaterial != null)
                             {
                                 actor.FaceRenderer.sharedMaterial = faceMaterial;
+                                if (actor.CustomSkinColor.HasValue) actor.FaceRenderer.material.color = actor.CustomSkinColor.Value;
                                 actor.FaceExpression = expression;
                             }
                         }

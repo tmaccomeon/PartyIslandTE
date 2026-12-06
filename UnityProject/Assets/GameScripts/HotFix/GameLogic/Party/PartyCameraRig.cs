@@ -148,6 +148,7 @@ namespace LobbySync.Demo.PartyIsland
                 rotation = Quaternion.Slerp(blendFromRotation, rotation, k);
             }
 
+            if (position.y < MinHeightAboveGround) position.y = MinHeightAboveGround;
             camera.transform.SetPositionAndRotation(position, rotation);
         }
     }

@@ -39,6 +39,7 @@ namespace LobbySync.Demo.PartyIsland
             public Vector3 LastShown;
             public Transform Shadow;
             public int Appearance;
+            public Color? CustomSkinColor;
             public float PrevVelY, Freeze, ScrapeTimer;
             public float AnimSpeed = 1f;
             public bool PrevGrounded = true;
@@ -71,7 +72,18 @@ namespace LobbySync.Demo.PartyIsland
         readonly float[] springKick;
         readonly List<int> scratch = new List<int>();
         readonly System.Random decorRandom = new System.Random(7);
-        Transform marker;
+        Transform marker, interactBeacon;
+        public InteractOption CurrentInteract { get; private set; }
+        public PartyFx Fx => fx;
+        public bool WardrobeCameraActive { get; set; }
+        public float WardrobeTurnYaw { get; set; } = 18f;
+        public int? WardrobePreviewAppearance { get; set; }
+
+        public void FaceCameraToPlayerFront()
+        {
+            if (actors.TryGetValue(client.PlayerId, out Actor mine))
+                WardrobeTurnYaw = mine.Facing.eulerAngles.y + 180f;
+        }
         Vector3 localLead;
         float leadBoost, beepTimer;
         bool hadInput;
@@ -95,6 +107,8 @@ namespace LobbySync.Demo.PartyIsland
 
             Audio = new PartyAudio(root, assets);
             BuildWeather();
+            BuildNightLights();
+            BuildInteractBeacon();
             Rig = new PartyCameraRig();
 
             var cameraObject = new GameObject("Party Camera") { tag = "MainCamera" };
@@ -203,6 +217,37 @@ namespace LobbySync.Demo.PartyIsland
             UpdateCamera(deltaTime);
             UpdateParkOcclusion(deltaTime);
             RenderWeather(alpha, deltaTime);
+            UpdateNightLights(deltaTime);
+            UpdateInteractables(deltaTime);
+        }
+
+        void BuildInteractBeacon()
+        {
+            interactBeacon = MeshObject("interact-beacon", ParkMeshes.RoundedBox(new Vector3(0.32f, 0.32f, 0.32f), 0.06f), Vector3.down * 50f, "gold", false).transform;
+            interactBeacon.localRotation = Quaternion.Euler(45f, 0f, 45f);
+            interactBeacon.gameObject.SetActive(false);
+        }
+
+        void UpdateInteractables(float deltaTime)
+        {
+            if (OverviewPosition.HasValue || Aerial.Active || WardrobeCameraActive || MuteWorld)
+            {
+                CurrentInteract = default;
+                if (interactBeacon != null && interactBeacon.gameObject.activeSelf) interactBeacon.gameObject.SetActive(false);
+                return;
+            }
+            CurrentInteract = PartyInteractables.Evaluate(client, this);
+            if (interactBeacon != null)
+            {
+                bool show = CurrentInteract.Valid;
+                if (interactBeacon.gameObject.activeSelf != show) interactBeacon.gameObject.SetActive(show);
+                if (show)
+                {
+                    float bob = Mathf.Sin(Time.time * 4.2f) * 0.06f;
+                    interactBeacon.position = CurrentInteract.WorldPos + Vector3.up * (0.26f + bob);
+                    interactBeacon.Rotate(0f, 110f * deltaTime, 0f, Space.World);
+                }
+            }
         }
 
         public void Dispose()

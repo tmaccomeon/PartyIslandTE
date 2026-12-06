@@ -140,9 +140,22 @@ namespace LobbySync.Demo.PartyIsland
         {
             try
             {
-                using (var probe = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp))
-                    probe.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Any, port));
+                using (var probe = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetworkV6, System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp))
+                {
+                    probe.DualMode = true;
+                    probe.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.IPv6Any, port));
+                }
                 return true;
+            }
+            catch (System.NotSupportedException)
+            {
+                try
+                {
+                    using (var probe = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp))
+                        probe.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Any, port));
+                    return true;
+                }
+                catch (System.Net.Sockets.SocketException) { return false; }
             }
             catch (System.Net.Sockets.SocketException) { return false; }
         }
@@ -186,6 +199,7 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     if (transport != PartyTransport.Memory)
                     {
+                        try { Server?.Stop(); } catch { }
                         Debug.LogWarning("[PartyIsland] 启动组合服务端监听失败（" + e.Message + "），退回仅开 KCP");
                         Server = new PartyServer(new KcpServerTransport(kcpConfig), new KcpServerTransport(kcpConfig), serverOptions);
                         Server.Start();
@@ -215,6 +229,8 @@ namespace LobbySync.Demo.PartyIsland
             LocalClient = CreateClient(playerName);
             LocalClient.PreferredColor = color;
             LocalClient.PreferredLook = look;
+            if (PartySettings.CustomAppearance >= 0 && PartyLook.HasCustom(PartySettings.CustomAppearance))
+                LocalClient.PreferredAppearance = PartySettings.CustomAppearance;
 
             PartyClient local = LocalClient;
             local.OnChat = (from, text) =>

@@ -85,6 +85,9 @@ namespace LobbySync.Demo.PartyIsland
             hud.OnSound = sound => view?.PlayUi(sound);
             hud.OnQuit = QuitGame;
             hud.IsAerialActive = () => view != null && view.Aerial.Active;
+            hud.ViewProvider = () => view;
+            hud.OnInteractRequested = TriggerLocalInteract;
+            hud.OnAppearanceSaved = packed => LocalClient?.SendAppearance(packed);
             hud.OnToggleAerial = ToggleAerialMode;
             hud.OnToggleAerialOrbit = () => { if (view != null && view.Aerial.Active) { view.Aerial.AutoOrbit = !view.Aerial.AutoOrbit; view.PlayUi("click"); } };
             hud.OnToggleAerialPhoto = () => { if (view != null && view.Aerial.Active) { view.Aerial.PhotoMode = !view.Aerial.PhotoMode; view.PlayUi("click"); } };
@@ -117,6 +120,9 @@ namespace LobbySync.Demo.PartyIsland
                 else if (args[i] == "--shots-park" && hasValue) shotDirector.EnablePark(args[i + 1]);
                 else if (args[i] == "--shots-touch" && hasValue) shotDirector.EnableTouch(args[i + 1]);
                 else if (args[i] == "--shots-upgrade" && hasValue) shotDirector.EnableUpgrade(args[i + 1]);
+                else if (args[i] == "--shots-polish" && hasValue) shotDirector.EnablePolish(args[i + 1]);
+                else if (args[i] == "--time" && hasValue && int.TryParse(args[i + 1], out int timePreset))
+                    PartyWeatherSource.TimeOverride = timePreset;
                 else if (args[i] == "--replay-hash" && hasValue)
                 {
                     // 确定性回放：6000 帧固定输入每 100 帧一个状态指纹，写完退出（验证各端一致用）
@@ -200,6 +206,33 @@ namespace LobbySync.Demo.PartyIsland
             view.PlayUi(next ? "open" : "close");
         }
 
+        void TriggerLocalInteract()
+        {
+            if (view == null || !view.Alive || !view.CurrentInteract.Valid) return;
+            PartyInteractables.Execute(view.CurrentInteract, inputSource, view, hud);
+        }
+
+        void CycleTimePreset()
+        {
+            int[] order = { (int)TimeOfDayPreset.Auto, (int)TimeOfDayPreset.Day, (int)TimeOfDayPreset.Sunset, (int)TimeOfDayPreset.Night };
+            int idx = System.Array.IndexOf(order, PartyWeatherSource.TimeOverride);
+            int next = order[(idx + 1) % order.Length];
+            PartyWeatherSource.TimeOverride = next;
+            view?.PlayUi("click");
+            hud?.Toast("时段已切换：" + PartyTimeOfDay.PresetName(next));
+        }
+
+        void CycleWeatherPreset()
+        {
+            int[] order = { -2, 0, 1, 2, 3, 4 };
+            string[] names = { "自动循环", "晴天", "多云", "小雨", "雷雨", "彩虹" };
+            int idx = System.Array.IndexOf(order, PartyWeatherSource.LocalWeatherOverride);
+            int nextIdx = (idx + 1) % order.Length;
+            PartyWeatherSource.LocalWeatherOverride = order[nextIdx];
+            view?.PlayUi("click");
+            hud?.Toast("天气已切换：" + names[nextIdx]);
+        }
+
         PartyInput ReadLocalInput()
         {
             if (InputOverride != null) return InputOverride();
@@ -227,13 +260,24 @@ namespace LobbySync.Demo.PartyIsland
 
             hud.HandleKeys();
 #if ENABLE_LEGACY_INPUT_MANAGER
-            if (view != null && view.Alive && !hud.IsTyping && !hud.MenuOpen && !hud.BigMapOpen && !hud.LoginVisible)
+            if (view != null && view.Alive && !hud.IsTyping && !hud.SettingsVisible && !hud.PauseVisible && !hud.BigMapOpen && !hud.LoginVisible)
             {
-                if (Input.GetKeyDown(KeyCode.V)) ToggleAerialMode();
-                else if (view.Aerial.Active)
+                if (Input.GetKeyDown(KeyCode.B))
                 {
-                    if (Input.GetKeyDown(KeyCode.R)) { view.Aerial.AutoOrbit = !view.Aerial.AutoOrbit; view.PlayUi("click"); }
-                    if (Input.GetKeyDown(KeyCode.H)) { view.Aerial.PhotoMode = !view.Aerial.PhotoMode; view.PlayUi("click"); }
+                    hud.OpenWardrobe();
+                    view.PlayUi(hud.WardrobeVisible ? "open" : "close");
+                }
+                else if (!hud.WardrobeVisible)
+                {
+                    if (Input.GetKeyDown(KeyCode.F)) TriggerLocalInteract();
+                    else if (Input.GetKeyDown(KeyCode.T)) CycleTimePreset();
+                    else if (Input.GetKeyDown(KeyCode.Y)) CycleWeatherPreset();
+                    else if (Input.GetKeyDown(KeyCode.V)) ToggleAerialMode();
+                    else if (view.Aerial.Active)
+                    {
+                        if (Input.GetKeyDown(KeyCode.R)) { view.Aerial.AutoOrbit = !view.Aerial.AutoOrbit; view.PlayUi("click"); }
+                        if (Input.GetKeyDown(KeyCode.H)) { view.Aerial.PhotoMode = !view.Aerial.PhotoMode; view.PlayUi("click"); }
+                    }
                 }
             }
 #endif

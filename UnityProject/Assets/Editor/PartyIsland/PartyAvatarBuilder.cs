@@ -15,6 +15,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
     {
         const string Gms = "Assets/ThirdParty/GmsAssets/";
         const string OutDir = "Assets/AssetRaw/Actor/PartyAvatars/";
+        const string AccDir = "Assets/AssetRaw/Actor/PartyAccessories/";
         const string MaterialDir = "Assets/AssetRaw/Materials/Avatar/";
         const string ControllerPath = OutDir + "PartyHumanoid.controller";
         const string CarryClipPath = OutDir + "PartyCarryOverhead.anim";
@@ -53,7 +54,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
 
         static readonly Preset[] Presets =
         {
-            P("Overalls", 0, 0, "Top/Shirt_Striped_Overalls/Shirt_Striped_Overalls.fbx", "Bottom/Pants_Striped_Overalls/Pants_Striped_Overalls.fbx", "Shoes/Shoes_Hightop_Sneakers/Shoes_Hightop_Sneakers.fbx", "Hat/Hat_48_PartyViking/Hat_48_PartyViking.fbx", null, "Back/Bag_00/Bag_00.fbx", 0),
+            P("Overalls", 0, 0, "Top/Shirt_Striped_Overalls/Shirt_Striped_Overalls.fbx", "Bottom/Pants_Striped_Overalls/Pants_Striped_Overalls.fbx", "Shoes/Shoes_Hightop_Sneakers/Shoes_Hightop_Sneakers.fbx", "Hat/Hat_48_PartyViking/Hat_48_PartyViking.fbx", null, "Back/Bag_03/Bag_03.fbx", 0),
             P("WinterSweater", 1, 1, "Top/Shirt_07_UglyXmasSweater/Shirt_07_UglyXmasSweater.fbx", "Bottom/Pants_00/Pants_00.fbx", "Shoes/Shoes_Snow/Shoes_Snow.fbx", "Hat/Hat_Snowman/Hat_Snowman_Beanie.fbx", null, null, 3),
             P("Sailor", 2, 2, "Top/SailorUniform/SailorUniform_UP.fbx", "Bottom/SailorUniform/SailorUniform_Pants.fbx", "Shoes/SailorUniform/SailorUniform_Shoes.fbx", "Hat/SailorUniform/SailorUniform_Hat.fbx", null, null, 0),
             P("Unicorn", 3, 3, "Top/UnicornPrincess/Shirt_Unicorn_Princess.fbx", "Bottom/UnicornPrincess/Skirt_Unicorn_Princess.fbx", "Shoes/UnicornPrincess/Shoes_Unicorn_Princess.fbx", "Hat/UnicornPrincess/Hat_Unicorn_Princess.fbx", null, null, 3),
@@ -64,7 +65,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             P("Heroic", 0, 2, "Top/Heroic_Costume/Shirt_Heroic_Costume.fbx", "Bottom/Heroic_Costume/Pants_Heroic_Costume.fbx", "Shoes/Heroic_Costume/Shoes_Heroic_Costume.fbx", "Hat/Heroic_Costume/Hat_Heroic_Costume.fbx", null, "Back/Bag_TurtleShell/Bag_TurtleShell.fbx", 0),
             P("Chicken", 1, 3, "Top/Chicken_Suit/Shirt_ChickenSuit.fbx", "Bottom/Chicken_Suit/Pants_ChickenSuit.fbx", "Shoes/Chicken_Suit/Shoes_ChickenSuit.fbx", "Hat/Chicken_Suit/Hat_ChickenSuit.fbx", null, null, 3),
             P("Robot", 2, 4, "Top/Robot_Costume/Shirt_Robot_Costume.fbx", "Bottom/Robot_Costume/Pants_Robot_Costume.fbx", "Shoes/Robot_Costume/Shoes_Robot_Costume.fbx", "Hat/Robot_Costume/Hat_Robot_Costume.fbx", null, null, 2),
-            P("CatScarf", 3, 5, "Top/Shirt_Striped_Overalls/Shirt_Striped_Overalls.fbx", "Bottom/Pants_00/Pants_00.fbx", "Shoes/Shoes_Hightop_Sneakers/Shoes_Hightop_Sneakers.fbx", "Hat/Hat_Cat/Hat_Cat.fbx", "Glasses/Glasses_00/Glasses_00.fbx", "Back/Bag_Cat/Bag_Cat.fbx", 1, "Accessory/Accessory_Striped/Accessory_Striped_Scarf.fbx"),
+            P("CatScarf", 3, 5, "Top/Shirt_Striped_Overalls/Shirt_Striped_Overalls.fbx", "Bottom/Pants_00/Pants_00.fbx", "Shoes/Shoes_Hightop_Sneakers/Shoes_Hightop_Sneakers.fbx", "Hat/Hat_Cat/Hat_Cat.fbx", "Glasses/Glasses_16/Glasses_16.fbx", "Back/Bag_Cat/Bag_Cat.fbx", 1, "Accessory/Accessory_Striped/Accessory_Striped_Scarf.fbx"),
         };
 
         static readonly string[] ClipNames =
@@ -75,6 +76,69 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
         };
 
         public static int Count => Presets.Length;
+
+        static readonly string[,] AccessorySources =
+        {
+            { "hat_viking", "Hat/Hat_48_PartyViking/Hat_48_PartyViking.fbx", "0" },
+            { "hat_sun", "Hat/Hat_SunHat/Hat_SunHat.fbx", "1" },
+            { "hat_bear", "Hat/Hat_Bear_Girl/Hat_Bear_Girl.fbx", "4" },
+            { "hat_cat", "Hat/Hat_Cat/Hat_Cat.fbx", "11" },
+            { "hat_penguin", "Hat/Hat_Penguin/Hat_Penguin.fbx", "5" },
+            { "hat_headphones", "Hat/Headphones_Apple/Headphones_Apple.fbx", "6" },
+            { "hat_tiara", "Hat/Hat_Tiara/Hat_Tiara.fbx", "3" },
+            { "hat_peterpan", "Hat/Hat_49_PeterPan/Hat_49_PeterPan.fbx", "7" },
+            { "hat_snowman", "Hat/Hat_Snowman/Hat_Snowman_Beanie.fbx", "1" },
+            { "hat_sailor", "Hat/SailorUniform/SailorUniform_Hat.fbx", "2" },
+            { "glasses_round", "Glasses/Glasses_16/Glasses_16.fbx", "0" },
+            { "glasses_sport", "Glasses/Glasses_06/Glasses_06.fbx", "0" },
+            { "glasses_ski", "Glasses/Glasses_Ski/Glasses_Ski.fbx", "5" },
+            { "back_bag", "Back/Bag_03/Bag_03.fbx", "1" },
+            { "back_cat", "Back/Bag_Cat/Bag_Cat.fbx", "4" },
+            { "back_penguin", "Back/Bag_Penguin/Bag_Penguin.fbx", "5" },
+            { "back_shell", "Back/Bag_TurtleShell/Bag_TurtleShell.fbx", "8" },
+            { "scarf_striped", "Accessory/Accessory_Striped/Accessory_Striped_Scarf.fbx", "11" }
+        };
+
+        /// <summary>生成已赋好贴图与变体材质的局内换装可挂载部件 Prefab。</summary>
+        public static Dictionary<string, GameObject> BuildAccessories()
+        {
+            Directory.CreateDirectory(AccDir);
+            var map = new Dictionary<string, GameObject>();
+            for (int i = 0; i < AccessorySources.GetLength(0); i++)
+            {
+                string key = AccessorySources[i, 0];
+                string rel = AccessorySources[i, 1];
+                int seed = int.Parse(AccessorySources[i, 2], System.Globalization.CultureInfo.InvariantCulture);
+                string fbxPath = Gms + "Avatar/" + rel;
+                GameObject src = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
+                if (src == null)
+                {
+                    Debug.LogWarning("[派对小岛] 缺少可换装部件 " + fbxPath);
+                    continue;
+                }
+                GameObject instance = Object.Instantiate(src);
+                instance.name = "acc_" + key;
+                foreach (Collider c in instance.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+                Material variant = FindVariantMaterial(fbxPath, seed);
+                foreach (SkinnedMeshRenderer smr in instance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    smr.updateWhenOffscreen = true;
+                    if (variant != null)
+                    {
+                        var mats = (Material[])smr.sharedMaterials.Clone();
+                        for (int m = 0; m < mats.Length; m++) mats[m] = variant;
+                        smr.sharedMaterials = mats;
+                    }
+                }
+                string outPath = AccDir + "acc_" + key + ".prefab";
+                AssetDatabase.DeleteAsset(outPath);
+                GameObject saved = PrefabUtility.SaveAsPrefabAsset(instance, outPath);
+                Object.DestroyImmediate(instance);
+                if (saved != null) map[key] = saved;
+            }
+            AssetDatabase.SaveAssets();
+            return map;
+        }
 
         [MenuItem("LobbySync/派对小岛/重建模块化角色 Prefab")]
         public static void BuildMenu() => BuildAll();

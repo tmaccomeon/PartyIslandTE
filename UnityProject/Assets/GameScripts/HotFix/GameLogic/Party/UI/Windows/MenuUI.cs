@@ -23,6 +23,12 @@ namespace LobbySync.Demo.PartyIsland
                 PartyHud.PlaySound("close");
                 PartyHud.Current?.ShowPause(false);
             });
+            FindChildComponent<Button>("m_rect_Card/m_btn_Wardrobe")?.onClick.AddListener(() =>
+            {
+                PartyHud.PlaySound("open");
+                PartyHud.Current?.ShowPause(false);
+                PartyHud.Current?.OpenWardrobe();
+            });
             FindChildComponent<Button>("m_rect_Card/m_btn_Settings").onClick.AddListener(() =>
             {
                 PartyHud.PlaySound("open");

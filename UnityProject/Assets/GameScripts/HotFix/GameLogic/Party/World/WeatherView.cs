@@ -5,75 +5,62 @@ using UnityEngine;
 namespace LobbySync.Demo.PartyIsland
 {
     /// <summary>
-    /// 天气的取值点（只在画面层）。规则函数 PartyWeather.WeatherAt 需要“锁定值”这个参数：
-    /// 正常游玩时直接读 sim.WeatherLock（由服务端 --weather N 选项写进世界状态并经快照同步，各端一致）；
-    /// 仅 --shots-weather 自动截图导演切镜时通过 ShotLockOverride 临时覆写（-2 表示不覆写）。
+    /// 天气与昼夜的取值点（只在画面层）：
+    /// - ShotLockOverride: --shots-* 导演切镜覆写 (-2 = 不覆写，-1~4 = 覆写天气)。
+    /// - LocalWeatherOverride: 玩家在 HUD 环境面板或快捷键 Y 切换的本地预览天气 (-2 = 跟随服务器，-1 = 自动，0~4 = 锁定天气)。
+    /// - TimeOverride: 玩家在 HUD / T 键 / --time N 选择的时段 (-1 = 随世界帧昼夜流转，0 = 白天，1 = 黄昏，2 = 夜晚，3 = 黎明)。
     /// </summary>
     public static class PartyWeatherSource
     {
-        /// <summary>自动截图导演切镜时的临时天气覆写：-2 = 不覆写（读 sim.WeatherLock），-1~4 = 覆写值。</summary>
         public static int ShotLockOverride = -2;
-
-        /// <summary>
-        /// 只给自动截图用的预览偏移：画面层算天气时把世界帧号加上它（比如跳到“多云→小雨”的过渡段去截图）。
-        /// 平时恒为 0。它不进规则，也不该在正常游玩时设置（设了以后本机看到的天气就和别人不一样了）。
-        /// </summary>
+        public static int LocalWeatherOverride = -2;
+        public static int TimeOverride = -1;
         public static int PreviewFrameOffset;
 
-        /// <summary>这个世界当前的天气锁定值。</summary>
-        public static int LockFor(PartySim sim) => ShotLockOverride >= -1 ? ShotLockOverride : (sim != null ? sim.WeatherLock : -1);
+        public static int LockFor(PartySim sim)
+        {
+            if (ShotLockOverride >= -1) return ShotLockOverride;
+            if (LocalWeatherOverride >= -1) return LocalWeatherOverride;
+            return sim != null ? sim.WeatherLock : -1;
+        }
 
         public static void Reset()
         {
             ShotLockOverride = -2;
+            LocalWeatherOverride = -2;
+            TimeOverride = -1;
             PreviewFrameOffset = 0;
         }
     }
 
     /// <summary>
-    /// 天气的画面和声音（只在画面层）。每个渲染帧调用一次 Update：用规则层的纯函数 PartyWeather.WeatherAt 算出当前天气，
-    /// 再设置天空材质、太阳光、环境光、雾，驱动雨和水花粒子（跟着镜头）、彩虹、闪电闪光和延迟的雷声，
-    /// 并把雨声/鸟叫/风声的目标音量交给 PartyAudio（声音都走 PartyAudio 的通道，音量以 GameModule.Audio 为准）。
-    /// 自己不保存任何影响规则的状态，随时可以销毁重建。云的滚动位置由帧号算出，所以各端看到的云也一样。
-    ///
-    /// 资源都从 PartyCatalog 按名字取（目录由 FlowLoad 经 GameModule.Resource 载入、PartyGame.OnDestroy 成对释放），
-    /// 这里不做任何加载；缺哪个就跳过哪一部分，不报错：
-    ///   材质 weather_sky / weather_rain / weather_splash / weather_rainbow
-    ///   声音 weather_rain_light / weather_rain_heavy / weather_birds / weather_wind（循环）、weather_thunder（3 个变体：近、中、远）
-    /// 地面湿润：改这些共享材质的颜色和光滑度（Standard 着色器），Dispose 时还原。
+    /// 天气与昼夜的画面和声音（只在画面层）。
+    /// 驱动天空、日月星辰、太阳/月光、雾、双层高密度雨幕与风吹雨雾、地面水花涟漪、彩虹、3D 天空闪电及延迟雷声。
     /// </summary>
     public sealed class WeatherView
     {
-        /// <summary>航拍拉远时的雾效距离倍率（默认 1.0）。</summary>
         public float FogDistanceScale = 1f;
-        /// <summary>闪电闪光的强度倍数。设置里关了“镜头震动”时调低，0 = 不闪（雷声照常）。</summary>
         public float FlashScale = 1f;
-        /// <summary>画质档位，和 PartySettings.Quality 一致（0 流畅 / 1 均衡 / 2 精致）；具体数量由 IPlatformProfile.GetWeatherQuality 决定。</summary>
         public int QualityLevel = 2;
-        /// <summary>不出声（登录前的预览画面）。</summary>
         public bool Muted;
-        /// <summary>彩虹围绕的中心（岛中央）和海平面高度。</summary>
         public Vector3 IslandCenter = Vector3.zero;
         public float SeaLevel = -3.1f;
-        /// <summary>某个水平位置的地面高度，水花落在这个高度上。不给就用 DefaultGroundY。</summary>
         public Func<Vector3, float> GroundHeightAt;
         public float DefaultGroundY = 0f;
 
-        /// <summary>当前画面用的参数。</summary>
         public WeatherLook Look { get; private set; }
         public WeatherSample Sample { get; private set; }
-        /// <summary>算天气用的帧号（世界帧号 + 预览偏移）。</summary>
+        public TimeOfDayLook TimeLook { get; private set; }
         public int Frame { get; private set; }
-        /// <summary>闪电当前的亮度 0~1（截图自查时用来挑闪的那一帧）。</summary>
         public float Flash { get; private set; }
-        public int RainParticleCount => rain != null ? rain.particleCount : 0;
+        public int RainParticleCount => (rain != null ? rain.particleCount : 0) + (nearRain != null ? nearRain.particleCount : 0);
         public int SplashParticleCount => splash != null ? splash.particleCount : 0;
 
-        const float RainAbove = 7f;            // 雨从镜头上方多高落下
-        const float RainFallSpeed = 17f;       // 米/秒
-        const float RainbowDistance = 170f;    // 彩虹离岛中心多远（镜头远裁剪面是 300）
-        const float RainbowRadius = 62f;       // 从岛上看弧顶仰角约 20°，平视也能看全
-        const float CloudDriftPerSecond = 0.006f;   // 云每秒滚动多少个贴图周期（按帧号算，各端一致）
+        const float RainAbove = 14f;
+        const float RainFallSpeed = 24f;
+        const float RainbowDistance = 170f;
+        const float RainbowRadius = 62f;
+        const float CloudDriftPerSecond = 0.006f;
 
         static readonly int SkyTopId = Shader.PropertyToID("_SkyTop");
         static readonly int SkyHorizonId = Shader.PropertyToID("_SkyHorizon");
@@ -83,21 +70,33 @@ namespace LobbySync.Demo.PartyIsland
         static readonly int CloudDarknessId = Shader.PropertyToID("_CloudDarkness");
         static readonly int CloudOffsetId = Shader.PropertyToID("_CloudOffset");
         static readonly int SunDirId = Shader.PropertyToID("_SunDir");
+        static readonly int MoonDirId = Shader.PropertyToID("_MoonDir");
         static readonly int SunColorId = Shader.PropertyToID("_SunColor");
         static readonly int SunAmountId = Shader.PropertyToID("_SunAmount");
+        static readonly int DaylightId = Shader.PropertyToID("_Daylight");
+        static readonly int NightAmountId = Shader.PropertyToID("_NightAmount");
         static readonly int FlashId = Shader.PropertyToID("_Flash");
-        static readonly int RotationId = Shader.PropertyToID("_Rotation");
         static readonly int AlphaId = Shader.PropertyToID("_Alpha");
         static readonly int ColorId = Shader.PropertyToID("_Color");
         static readonly int GlossinessId = Shader.PropertyToID("_Glossiness");
+        static readonly int MetallicId = Shader.PropertyToID("_Metallic");
         static readonly int WetnessGlobalId = Shader.PropertyToID("_PartyWetness");
+        static readonly int RainAmountGlobalId = Shader.PropertyToID("_PartyRainAmount");
         static readonly int DeepId = Shader.PropertyToID("_Deep");
+        static readonly int MidId = Shader.PropertyToID("_Mid");
         static readonly int ShallowId = Shader.PropertyToID("_Shallow");
         static readonly int FoamId = Shader.PropertyToID("_Foam");
+        static readonly int SpecColorId = Shader.PropertyToID("_SpecColor");
         static readonly int LowPolyDeepColorId = Shader.PropertyToID("_DeepColor");
         static readonly int LowPolyShoreColorId = Shader.PropertyToID("_ShoreColor");
         static readonly int WaterSkyColorId = Shader.PropertyToID("_SkyColor");
-        static readonly string[] WetMaterialNames = { "grass", "path", "sand", "stone", "stone_top", "dirt" };
+
+        static readonly string[] WetMaterialNames =
+        {
+            "grass", "path", "sand", "stone", "stone_top", "dirt", "wood",
+            "park_rock", "park_pool_edge", "park_wall_3", "park_wall_4", "park_wall_5",
+            "park_roof_3", "park_roof_4", "park_roof_5"
+        };
 
         struct WetMaterial
         {
@@ -105,11 +104,13 @@ namespace LobbySync.Demo.PartyIsland
             public Color Color;
             public float Glossiness;
             public bool HasGloss;
+            public float Metallic;
+            public bool HasMetallic;
         }
 
         struct PendingThunder
         {
-            public float Delay;        // 还有几秒响
+            public float Delay;
             public int Variant;
             public float Volume;
         }
@@ -119,20 +120,20 @@ namespace LobbySync.Demo.PartyIsland
         readonly GameObject root;
         readonly Light sun;
         readonly Material previousSkybox;
-        readonly Material sky, rainMaterial, splashMaterial, rainbowMaterial;
-        readonly ParticleSystem rain, splash;
+        readonly Material sky, rainMaterial, splashMaterial, rainbowMaterial, boltMaterial;
+        readonly ParticleSystem rain, nearRain, splash, rainMist;
         readonly GameObject rainbow;
+        readonly LineRenderer bolt;
         readonly List<WetMaterial> wetMaterials = new List<WetMaterial>();
-        // 海面（PartyIsland/Water，不受光照）：按天气把三种颜色乘一个倍数，Dispose 时还原
         readonly Material water;
-        readonly Color waterDeep, waterShallow, waterFoam;
-        readonly bool lowPolyWater;
+        readonly Color waterDeep, waterMid, waterShallow, waterFoam;
+        readonly bool lowPolyWater, hasMidWater;
         readonly List<PendingThunder> pendingThunder = new List<PendingThunder>();
 
         int lastFrame = int.MinValue;
         int appliedQuality = -1;
         WeatherQuality quality;
-        float flashTimer = 99f, flashStrength, splashDebt;
+        float flashTimer = 99f, flashStrength, splashDebt, boltTimer = 99f;
         bool disposed;
 
         public WeatherView(Transform parent, PartyCatalog assets, Light sun, PartyAudio audio)
@@ -143,7 +144,6 @@ namespace LobbySync.Demo.PartyIsland
             root = new GameObject("Weather");
             root.transform.SetParent(parent, false);
 
-            // 天空：用材质的副本，不改资源本身。原来的天空盒记下来，销毁时还原。
             previousSkybox = RenderSettings.skybox;
             Material skyAsset = assets.GetMaterial("weather_sky");
             if (skyAsset != null)
@@ -156,16 +156,20 @@ namespace LobbySync.Demo.PartyIsland
             if (rainAsset != null)
             {
                 rainMaterial = new Material(rainAsset);
-                rainMaterial.SetColor(ColorId, new Color(0.9f, 0.95f, 1f, 0.9f));
-                rain = BuildRain(rainMaterial);
+                rainMaterial.SetColor(ColorId, new Color(0.76f, 0.85f, 0.95f, 0.52f));
+                rain = BuildRain("RainFar", rainMaterial, 30f, 0.018f, 0.032f, 2.2f, 0.055f, 2200);
+                nearRain = BuildRain("RainNear", rainMaterial, 12f, 0.012f, 0.022f, 1.8f, 0.048f, 1200);
             }
             Material splashAsset = assets.GetMaterial("weather_splash");
             if (splashAsset != null)
             {
                 splashMaterial = new Material(splashAsset);
-                splashMaterial.SetColor(ColorId, new Color(1f, 1f, 1f, 1f));
+                splashMaterial.SetColor(ColorId, new Color(0.92f, 0.97f, 1f, 0.95f));
                 splash = BuildSplash(splashMaterial);
             }
+            Material mistAsset = assets.GetMaterial("fx_water_mist") ?? assets.GetMaterial("fx_smoke");
+            if (mistAsset != null) rainMist = BuildMist(mistAsset);
+
             Material rainbowAsset = assets.GetMaterial("weather_rainbow");
             if (rainbowAsset != null)
             {
@@ -173,18 +177,25 @@ namespace LobbySync.Demo.PartyIsland
                 rainbow = BuildRainbow(rainbowMaterial);
             }
 
+            Material boltAsset = assets.GetMaterial("fx_trail") ?? assets.GetMaterial("fx_glow") ?? assets.GetMaterial("white");
+            if (boltAsset != null)
+            {
+                boltMaterial = new Material(boltAsset);
+                bolt = BuildLightningBolt(boltMaterial);
+            }
+
             Material waterAsset = assets.GetMaterial("water");
             if (waterAsset != null && waterAsset.HasProperty(DeepId) && waterAsset.HasProperty(ShallowId) && waterAsset.HasProperty(FoamId))
             {
                 water = waterAsset;
                 waterDeep = water.GetColor(DeepId);
+                hasMidWater = water.HasProperty(MidId);
+                waterMid = hasMidWater ? water.GetColor(MidId) : Color.Lerp(waterDeep, waterShallow, 0.4f);
                 waterShallow = water.GetColor(ShallowId);
                 waterFoam = water.GetColor(FoamId);
             }
             else if (waterAsset != null && waterAsset.HasProperty(ColorId) && waterAsset.HasProperty(LowPolyShoreColorId))
             {
-                // LowPolyWaterV2 移动端材质：没有自写着色器的 _Deep/_Shallow/_Foam  Trio，
-                // 用 _Color 作浅水色、_DeepColor（若 shader 暴露）或变暗的 _Color 作深水色、_ShoreColor 作岸边泡沫色。
                 water = waterAsset;
                 lowPolyWater = true;
                 waterShallow = water.GetColor(ColorId);
@@ -197,18 +208,16 @@ namespace LobbySync.Demo.PartyIsland
                 Material material = assets.GetMaterial(WetMaterialNames[i]);
                 if (material == null || !material.HasProperty(ColorId)) continue;
                 bool hasGloss = material.HasProperty(GlossinessId);
+                bool hasMetallic = material.HasProperty(MetallicId);
                 wetMaterials.Add(new WetMaterial
                 {
                     Material = material, Color = material.color,
-                    HasGloss = hasGloss, Glossiness = hasGloss ? material.GetFloat(GlossinessId) : 0f
+                    HasGloss = hasGloss, Glossiness = hasGloss ? material.GetFloat(GlossinessId) : 0f,
+                    HasMetallic = hasMetallic, Metallic = hasMetallic ? material.GetFloat(MetallicId) : 0f
                 });
             }
         }
 
-        /// <summary>
-        /// 每个渲染帧调用。worldFrame 是当前世界帧号，fraction 是这一帧到下一帧的插值进度（只用来让云滚得顺）；
-        /// schedule 和 lockKind 来自规则参数（各端一致）。dt 用渲染帧间隔，只影响淡入淡出这些纯画面的东西。
-        /// </summary>
         public void Update(int worldFrame, float fraction, PartyWeatherSegment[] schedule, int lockKind, Camera camera, float dt)
         {
             if (disposed) return;
@@ -216,20 +225,29 @@ namespace LobbySync.Demo.PartyIsland
 
             int frame = worldFrame + PartyWeatherSource.PreviewFrameOffset;
             WeatherSample sample = PartyWeather.WeatherAt(frame, schedule, lockKind);
-            WeatherLook look = WeatherLooks.Evaluate(sample);
+            TimeOfDayLook timeLook = PartyTimeOfDay.Evaluate(frame, PartyWeatherSource.TimeOverride);
+            WeatherLook look = WeatherLooks.CombineWithTime(WeatherLooks.Evaluate(sample), timeLook);
             Frame = frame;
             Sample = sample;
+            TimeLook = timeLook;
             Look = look;
 
-            UpdateThunder(frame, schedule, lockKind, dt);
+            UpdateThunder(frame, schedule, lockKind, camera, dt);
             float flash = Flash;
+            float lightningFlash = quality.LightningLight ? flash : 0f;
 
-            // ---- 天空 ----
-            // 太阳圆盘的方向 = 主光的反方向，是真实的世界方向；天空盒的 _Rotation 只转云（见着色器），所以三者始终一致。
-            Vector3 sunDir = sun != null ? -sun.transform.forward : new Vector3(0.44f, 0.72f, 0.55f);
+            // ---- 天空与主光源方向（白天追日，黑夜追月） ----
+            Vector3 sunDir = timeLook.SunDir;
+            Vector3 mainLightDir = timeLook.MainLightDir;
+            if (sun != null)
+            {
+                sun.transform.rotation = Quaternion.LookRotation(-mainLightDir, Vector3.up);
+                sun.color = Color.Lerp(look.SunColor, new Color(0.85f, 0.92f, 1f), lightningFlash * 0.75f);
+                sun.intensity = look.SunIntensity + lightningFlash * 1.45f;
+                sun.shadowStrength = look.ShadowStrength;
+            }
             if (sky != null)
             {
-                // 云的滚动：帧号的函数。先对一个整周期取余再转浮点，帧号很大时也不丢精度。
                 double seconds = (frame + (double)Mathf.Clamp01(fraction)) / PartyWeather.FramesPerSecond;
                 float drift = (float)((seconds * CloudDriftPerSecond) % 1.0);
                 float drift2 = (float)((seconds * CloudDriftPerSecond * 1.7) % 1.0);
@@ -243,62 +261,78 @@ namespace LobbySync.Demo.PartyIsland
                 sky.SetFloat(CloudAmountId, look.CloudAmount);
                 sky.SetFloat(CloudDarknessId, look.CloudDarkness);
                 sky.SetVector(SunDirId, new Vector4(sunDir.x, sunDir.y, sunDir.z, 0f));
-                sky.SetColor(SunColorId, Color.Lerp(look.SunColor, new Color(1f, 0.93f, 0.62f), 0.55f));      // 圆盘比光的颜色更暖一点，在浅蓝的天上才看得清
+                if (sky.HasProperty(MoonDirId)) sky.SetVector(MoonDirId, new Vector4(timeLook.MoonDir.x, timeLook.MoonDir.y, timeLook.MoonDir.z, 0f));
+                sky.SetColor(SunColorId, Color.Lerp(look.SunColor, new Color(1f, 0.86f, 0.56f), 0.45f));
                 sky.SetFloat(SunAmountId, look.SunDisc);
+                if (sky.HasProperty(DaylightId)) sky.SetFloat(DaylightId, timeLook.Daylight);
+                if (sky.HasProperty(NightAmountId)) sky.SetFloat(NightAmountId, timeLook.Night);
                 sky.SetFloat(FlashId, flash);
             }
 
-            // ---- 光照和雾 ----
-            float lightFlash = quality.LightningLight ? flash : 0f;
-            if (sun != null)
-            {
-                sun.color = Color.Lerp(look.SunColor, new Color(0.9f, 0.94f, 1f), lightFlash * 0.7f);
-                sun.intensity = look.SunIntensity + lightFlash * 1.1f;
-                sun.shadowStrength = look.ShadowStrength;
-            }
+            // ---- 环境光与雾 ----
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = look.AmbientSky + Color.white * (lightFlash * 0.25f);
-            RenderSettings.ambientEquatorColor = look.AmbientEquator + Color.white * (lightFlash * 0.2f);
-            RenderSettings.ambientGroundColor = look.AmbientGround + Color.white * (lightFlash * 0.1f);
+            RenderSettings.ambientSkyColor = look.AmbientSky + new Color(0.55f, 0.68f, 0.95f) * (lightningFlash * 0.35f);
+            RenderSettings.ambientEquatorColor = look.AmbientEquator + new Color(0.50f, 0.60f, 0.85f) * (lightningFlash * 0.26f);
+            RenderSettings.ambientGroundColor = look.AmbientGround + new Color(0.28f, 0.34f, 0.48f) * (lightningFlash * 0.14f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = Color.Lerp(look.FogColor, Color.white, flash * 0.35f);
+            RenderSettings.fogColor = Color.Lerp(look.FogColor, new Color(0.75f, 0.84f, 0.98f), flash * 0.38f);
             RenderSettings.fogStartDistance = look.FogStart * FogDistanceScale;
             RenderSettings.fogEndDistance = look.FogEnd * FogDistanceScale;
 
-            // ---- 地面湿润 ----
+            // ---- 地面湿润与雨量全局量 ----
             float wet = quality.WetGround ? look.Wetness : 0f;
-            Shader.SetGlobalFloat(WetnessGlobalId, wet);      // 以后自写的地面着色器可以直接读这个全局量
+            Shader.SetGlobalFloat(WetnessGlobalId, wet);
+            Shader.SetGlobalFloat(RainAmountGlobalId, look.RainAmount);
+            float nightAmbientShade = Mathf.Lerp(1f, 0.86f, timeLook.Night * 0.7f);
             for (int i = 0; i < wetMaterials.Count; i++)
             {
                 WetMaterial w = wetMaterials[i];
-                Color c = w.Color * Mathf.Lerp(1f, 0.8f, wet);
+                Color c = w.Color * Mathf.Lerp(1f, 0.68f, wet) * nightAmbientShade;
                 c.a = w.Color.a;
                 w.Material.color = c;
-                if (w.HasGloss) w.Material.SetFloat(GlossinessId, Mathf.Lerp(w.Glossiness, Mathf.Max(w.Glossiness, 0.72f), wet));
+                if (w.HasGloss) w.Material.SetFloat(GlossinessId, Mathf.Lerp(w.Glossiness, Mathf.Max(w.Glossiness, 0.90f), wet));
+                if (w.HasMetallic) w.Material.SetFloat(MetallicId, Mathf.Lerp(w.Metallic, Mathf.Max(w.Metallic, 0.24f), wet));
             }
 
+            // ---- 海面颜色随昼夜与风雨实时调校 ----
             if (water != null)
             {
-                Color tint = Color.Lerp(look.WaterTint, Color.white, flash * 0.5f);
+                Color tint = Color.Lerp(look.WaterTint, Color.white, flash * 0.48f);
                 if (lowPolyWater)
                 {
                     water.SetColor(ColorId, Tinted(waterShallow, tint));
                     if (water.HasProperty(LowPolyDeepColorId)) water.SetColor(LowPolyDeepColorId, Tinted(waterDeep, tint));
-                    water.SetColor(LowPolyShoreColorId, Tinted(waterFoam, Color.Lerp(tint, Color.white, 0.5f)));
+                    water.SetColor(LowPolyShoreColorId, Tinted(waterFoam, Color.Lerp(tint, Color.white, 0.45f)));
                 }
                 else
                 {
                     water.SetColor(DeepId, Tinted(waterDeep, tint));
+                    if (hasMidWater) water.SetColor(MidId, Tinted(waterMid, tint));
                     water.SetColor(ShallowId, Tinted(waterShallow, tint));
-                    water.SetColor(FoamId, Tinted(waterFoam, Color.Lerp(tint, Color.white, 0.5f)));
-                    if (water.HasProperty(SunDirId)) water.SetVector(SunDirId, new Vector4(sunDir.x, sunDir.y, sunDir.z, 0f));
-                    if (water.HasProperty(WaterSkyColorId)) water.SetColor(WaterSkyColorId, look.SkyHorizon);
+                    water.SetColor(FoamId, Tinted(waterFoam, Color.Lerp(tint, Color.white, 0.42f)));
+                    if (water.HasProperty(SunDirId)) water.SetVector(SunDirId, new Vector4(mainLightDir.x, mainLightDir.y, mainLightDir.z, 0f));
+                    if (water.HasProperty(WaterSkyColorId))
+                    {
+                        Color daySkyRef = Color.Lerp(look.SkyHorizon, look.SkyTop, 0.30f);
+                        Color nightSkyRef = look.SkyTop * 0.82f;
+                        water.SetColor(WaterSkyColorId, Color.Lerp(daySkyRef, nightSkyRef, timeLook.Night * 0.75f));
+                    }
+                    if (water.HasProperty(NightAmountId)) water.SetFloat(NightAmountId, timeLook.Night);
+                    if (water.HasProperty(SpecColorId))
+                    {
+                        Color spec = Color.Lerp(timeLook.WaterSpecColor, new Color(0.85f, 0.92f, 1f), flash * 0.5f);
+                        spec *= Mathf.Lerp(1f, 0.45f, timeLook.Night * 0.65f);
+                        water.SetColor(SpecColorId, spec);
+                    }
                 }
             }
 
+            if (rainMaterial != null)
+                rainMaterial.SetColor(ColorId, Color.Lerp(new Color(0.76f, 0.85f, 0.95f, 0.52f), new Color(0.52f, 0.64f, 0.80f, 0.40f), timeLook.Night));
             UpdateRain(look, camera, dt);
             UpdateRainbow(look, sunDir);
+            UpdateLightningBolt(camera, dt);
 
             if (audio != null)
             {
@@ -309,7 +343,6 @@ namespace LobbySync.Demo.PartyIsland
 
         static Color Tinted(Color c, Color tint) => new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a);
 
-        /// <summary>销毁所有物体，把天空盒、地面材质、海面颜色还原。</summary>
         public void Dispose()
         {
             if (disposed) return;
@@ -322,12 +355,14 @@ namespace LobbySync.Demo.PartyIsland
             if (rainMaterial != null) UnityEngine.Object.Destroy(rainMaterial);
             if (splashMaterial != null) UnityEngine.Object.Destroy(splashMaterial);
             if (rainbowMaterial != null) UnityEngine.Object.Destroy(rainbowMaterial);
+            if (boltMaterial != null) UnityEngine.Object.Destroy(boltMaterial);
             for (int i = 0; i < wetMaterials.Count; i++)
             {
                 WetMaterial w = wetMaterials[i];
                 if (w.Material == null) continue;
                 w.Material.color = w.Color;
                 if (w.HasGloss) w.Material.SetFloat(GlossinessId, w.Glossiness);
+                if (w.HasMetallic) w.Material.SetFloat(MetallicId, w.Metallic);
             }
             if (water != null)
             {
@@ -340,16 +375,17 @@ namespace LobbySync.Demo.PartyIsland
                 else
                 {
                     water.SetColor(DeepId, waterDeep);
+                    if (hasMidWater) water.SetColor(MidId, waterMid);
                     water.SetColor(ShallowId, waterShallow);
                     water.SetColor(FoamId, waterFoam);
+                    if (water.HasProperty(NightAmountId)) water.SetFloat(NightAmountId, 0f);
                 }
             }
             Shader.SetGlobalFloat(WetnessGlobalId, 0f);
+            Shader.SetGlobalFloat(RainAmountGlobalId, 0f);
             if (audio != null) audio.SetWeather(0f, 0f, 0f, 0f, 0f);
-            if (root != null) UnityEngine.Object.Destroy(root);
+            if (root != null) UnityEngine.Object.Destroy(root.gameObject);
         }
-
-        // ------------------------------------------------------------ 画质
 
         void ApplyQuality()
         {
@@ -367,6 +403,11 @@ namespace LobbySync.Demo.PartyIsland
                 ParticleSystem.ShapeModule shape = rain.shape;
                 shape.scale = new Vector3(quality.RainBoxRadius * 2f, quality.RainBoxRadius * 2f, 0.1f);
             }
+            if (nearRain != null)
+            {
+                ParticleSystem.MainModule main = nearRain.main;
+                main.maxParticles = Mathf.Max(1, quality.RainMaxParticles / 2);
+            }
             if (splash != null)
             {
                 ParticleSystem.MainModule main = splash.main;
@@ -375,32 +416,30 @@ namespace LobbySync.Demo.PartyIsland
             }
         }
 
-        // ------------------------------------------------------------ 雨和水花
-
-        ParticleSystem BuildRain(Material material)
+        ParticleSystem BuildRain(string name, Material material, float boxSize, float minSize, float maxSize, float lenScale, float velScale, int maxParticles)
         {
-            var go = new GameObject("Rain");
+            var go = new GameObject(name);
             go.transform.SetParent(root.transform, false);
-            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);      // 发射面朝下（Box 的 xy 面水平铺开）
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
             var ps = go.AddComponent<ParticleSystem>();
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             ParticleSystem.MainModule main = ps.main;
             main.loop = true;
             main.playOnAwake = false;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;      // 镜头移动时已落下的雨不跟着平移
-            main.startLifetime = 1f;                                          // 每帧按镜头高度重算，保证落到地面
-            main.startSpeed = 0f;                                             // 速度全由下面的 velocityOverLifetime 给
-            main.startSize = new ParticleSystem.MinMaxCurve(0.035f, 0.06f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 1f, 1f, 0.55f), new Color(1f, 1f, 1f, 1f));
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = 1f;
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(minSize, maxSize);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.78f, 0.87f, 0.96f, 0.34f), new Color(0.95f, 0.98f, 1f, 0.62f));
             main.gravityModifier = 0f;
-            main.maxParticles = 2600;
+            main.maxParticles = maxParticles;
             ParticleSystem.EmissionModule emission = ps.emission;
             emission.enabled = true;
             emission.rateOverTime = 0f;
             ParticleSystem.ShapeModule shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(32f, 32f, 0.1f);
+            shape.scale = new Vector3(boxSize, boxSize, 0.1f);
             ParticleSystem.VelocityOverLifetimeModule velocity = ps.velocityOverLifetime;
             velocity.enabled = true;
             velocity.space = ParticleSystemSimulationSpace.World;
@@ -409,9 +448,40 @@ namespace LobbySync.Demo.PartyIsland
             velocity.z = 0f;
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = material;
-            renderer.renderMode = ParticleSystemRenderMode.Stretch;         // 沿速度方向拉长成雨丝
-            renderer.lengthScale = 2f;
-            renderer.velocityScale = 0.07f;                                   // 17 米/秒 → 大约 1.2 米长
+            renderer.renderMode = ParticleSystemRenderMode.Stretch;
+            renderer.lengthScale = lenScale;
+            renderer.velocityScale = velScale;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            ps.Play();
+            return ps;
+        }
+
+        ParticleSystem BuildMist(Material material)
+        {
+            var go = new GameObject("RainMist");
+            go.transform.SetParent(root.transform, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ParticleSystem.MainModule main = ps.main;
+            main.loop = true;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.4f, 2.2f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 1.8f);
+            main.startSize = new ParticleSystem.MinMaxCurve(5.5f, 9.5f);
+            main.startColor = new Color(0.55f, 0.66f, 0.78f, 0.16f);
+            main.gravityModifier = -0.02f;
+            main.maxParticles = 48;
+            ParticleSystem.EmissionModule emission = ps.emission;
+            emission.enabled = true;
+            emission.rateOverTime = 0f;
+            ParticleSystem.ShapeModule shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(26f, 6f, 26f);
+            var renderer = go.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = material;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             ps.Play();
@@ -428,27 +498,82 @@ namespace LobbySync.Demo.PartyIsland
             main.loop = true;
             main.playOnAwake = false;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = 0.4f;
+            main.startLifetime = 0.44f;
             main.startSpeed = 0f;
-            main.startSize = 0.4f;
+            main.startSize = 0.85f;
             main.gravityModifier = 0f;
-            main.maxParticles = 160;
+            main.maxParticles = 420;
             ParticleSystem.EmissionModule emission = ps.emission;
-            emission.enabled = false;                                         // 位置要贴地，由脚本逐个发射
+            emission.enabled = false;
             ParticleSystem.ShapeModule shape = ps.shape;
             shape.enabled = false;
             ParticleSystem.TextureSheetAnimationModule sheet = ps.textureSheetAnimation;
             sheet.enabled = true;
             sheet.numTilesX = 4;
             sheet.numTilesY = 1;
-            sheet.cycleCount = 1;                                             // 生命期内 4 帧从头播到尾
+            sheet.cycleCount = 1;
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = material;
-            renderer.renderMode = ParticleSystemRenderMode.HorizontalBillboard;   // 平躺在地上的圈
+            renderer.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             ps.Play();
             return ps;
+        }
+
+        LineRenderer BuildLightningBolt(Material material)
+        {
+            var go = new GameObject("LightningBolt");
+            go.transform.SetParent(root.transform, false);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = true;
+            lr.positionCount = 10;
+            lr.startWidth = 0.72f;
+            lr.endWidth = 0.16f;
+            lr.material = material;
+            lr.startColor = new Color(0.82f, 0.92f, 1f, 0.98f);
+            lr.endColor = new Color(0.60f, 0.80f, 1f, 0.85f);
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            lr.enabled = false;
+            return lr;
+        }
+
+        void TriggerBolt(Camera camera)
+        {
+            if (bolt == null || camera == null) return;
+            Vector3 fwd = camera.transform.forward;
+            fwd.y = 0f;
+            fwd = fwd.sqrMagnitude > 0.001f ? fwd.normalized : Vector3.forward;
+            Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+            Vector3 strikeAt = camera.transform.position + fwd * UnityEngine.Random.Range(42f, 68f) + right * UnityEngine.Random.Range(-28f, 28f);
+            strikeAt.y = -3.1f;
+            Vector3 skyTop = strikeAt + Vector3.up * 54f + right * UnityEngine.Random.Range(-10f, 10f);
+            for (int i = 0; i < 10; i++)
+            {
+                float t = i / 9f;
+                Vector3 pt = Vector3.Lerp(skyTop, strikeAt, t);
+                if (i > 0 && i < 9)
+                    pt += right * UnityEngine.Random.Range(-3.2f, 3.2f) + fwd * UnityEngine.Random.Range(-2.0f, 2.0f);
+                bolt.SetPosition(i, pt);
+            }
+            boltTimer = 0.24f;
+            bolt.enabled = true;
+        }
+
+        void UpdateLightningBolt(Camera camera, float dt)
+        {
+            if (bolt == null) return;
+            if (boltTimer <= 0f)
+            {
+                if (bolt.enabled) bolt.enabled = false;
+                return;
+            }
+            boltTimer -= dt;
+            float a = Mathf.Clamp01(boltTimer / 0.24f);
+            bolt.startColor = new Color(0.84f, 0.93f, 1f, a);
+            bolt.endColor = new Color(0.62f, 0.82f, 1f, a * 0.85f);
+            if (boltTimer <= 0f) bolt.enabled = false;
         }
 
         void UpdateRain(WeatherLook look, Camera camera, float dt)
@@ -458,41 +583,53 @@ namespace LobbySync.Demo.PartyIsland
             Vector3 forward = cam.forward;
             forward.y = 0f;
             forward = forward.sqrMagnitude > 0.0001f ? forward.normalized : Vector3.forward;
-            // 雨区的中心放在镜头前方一点（第三人称镜头看的是前面的角色）
             Vector3 center = cam.position + forward * (quality.RainBoxRadius * 0.55f);
+            float top = cam.position.y + RainAbove;
+            float life = Mathf.Clamp((top - (DefaultGroundY - 0.8f)) / RainFallSpeed, 0.45f, 1.8f);
+            float windFactor = Mathf.Max(look.Wind, look.RainAmount * 0.55f);
+            float wx = windFactor * 11.2f * 0.62f;
+            float wz = windFactor * 11.2f * -0.78f;
 
-            if (rain != null)
+            void DriveRainSystem(ParticleSystem ps, Vector3 pos, float rate)
             {
-                float top = cam.position.y + RainAbove;
-                rain.transform.position = new Vector3(center.x, top, center.z);
-                // 寿命按“从发射面落到地面以下一点”算，镜头抬高时雨照样落到地上；太高时封顶，免得粒子数不够用
-                ParticleSystem.MainModule main = rain.main;
-                main.startLifetime = Mathf.Clamp((top - (DefaultGroundY - 0.6f)) / RainFallSpeed, 0.4f, 1.6f);
-                ParticleSystem.EmissionModule emission = rain.emission;
-                emission.rateOverTime = quality.RainRate * look.RainAmount;
-                ParticleSystem.VelocityOverLifetimeModule velocity = rain.velocityOverLifetime;
-                velocity.x = look.Wind * 4.5f * 0.8f;                        // 风把雨吹斜（方向和云的滚动方向一致）
-                velocity.y = -RainFallSpeed;
-                velocity.z = look.Wind * 4.5f * 0.6f;
+                if (ps == null) return;
+                ps.transform.position = pos;
+                ParticleSystem.MainModule m = ps.main;
+                m.startLifetime = life;
+                ParticleSystem.EmissionModule e = ps.emission;
+                e.rateOverTime = rate;
+                ParticleSystem.VelocityOverLifetimeModule v = ps.velocityOverLifetime;
+                v.x = wx;
+                v.y = -RainFallSpeed;
+                v.z = wz;
+            }
+
+            DriveRainSystem(rain, new Vector3(center.x, top, center.z), quality.RainRate * look.RainAmount);
+            DriveRainSystem(nearRain, new Vector3(cam.position.x + forward.x * 10.5f, cam.position.y + 9.5f, cam.position.z + forward.z * 10.5f), quality.RainRate * 0.55f * look.RainAmount);
+
+            if (rainMist != null)
+            {
+                rainMist.transform.position = new Vector3(center.x, Mathf.Max(DefaultGroundY + 2.4f, cam.position.y - 1.5f), center.z);
+                ParticleSystem.EmissionModule e = rainMist.emission;
+                e.rateOverTime = look.RainAmount > 0.25f ? 14f * look.RainAmount : 0f;
             }
 
             if (splash != null && quality.Splash && look.SplashAmount > 0.01f)
             {
                 splashDebt += quality.SplashRate * look.SplashAmount * dt;
-                int count = Mathf.Min((int)splashDebt, 24);
+                int count = Mathf.Min((int)splashDebt, 36);
                 splashDebt -= (int)splashDebt;
-                float radius = quality.RainBoxRadius * 0.65f;      // 水花集中在镜头前面看得见的一片
+                float radius = quality.RainBoxRadius * 0.7f;
                 for (int i = 0; i < count; i++)
                 {
-                    // 这里用引擎的随机数没问题：水花只是画面，不影响规则。
                     Vector2 offset = UnityEngine.Random.insideUnitCircle * radius;
                     Vector3 p = new Vector3(center.x + offset.x, 0f, center.z + offset.y);
-                    p.y = (GroundHeightAt != null ? GroundHeightAt(p) : DefaultGroundY) + 0.04f;
+                    p.y = (GroundHeightAt != null ? GroundHeightAt(p) : DefaultGroundY) + 0.05f;
                     var emit = new ParticleSystem.EmitParams
                     {
                         position = p,
-                        startSize = UnityEngine.Random.Range(0.5f, 0.9f),
-                        startColor = new Color(1f, 1f, 1f, UnityEngine.Random.Range(0.7f, 1f))
+                        startSize = UnityEngine.Random.Range(0.26f, 0.46f),
+                        startColor = new Color(0.78f, 0.87f, 0.96f, UnityEngine.Random.Range(0.36f, 0.58f))
                     };
                     splash.Emit(emit, 1);
                 }
@@ -503,13 +640,10 @@ namespace LobbySync.Demo.PartyIsland
             }
         }
 
-        // ------------------------------------------------------------ 彩虹
-
         GameObject BuildRainbow(Material material)
         {
             var go = new GameObject("Rainbow");
             go.transform.SetParent(root.transform, false);
-            // 一块宽 2、高 1 的四边形，底边中点在原点，UV 铺满（着色器按这个比例画半圆弧）。
             var mesh = new Mesh { name = "RainbowQuad" };
             mesh.vertices = new[] { new Vector3(-1f, 0f, 0f), new Vector3(1f, 0f, 0f), new Vector3(-1f, 1f, 0f), new Vector3(1f, 1f, 0f) };
             mesh.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };
@@ -528,10 +662,9 @@ namespace LobbySync.Demo.PartyIsland
         void UpdateRainbow(WeatherLook look, Vector3 sunDir)
         {
             if (rainbow == null) return;
-            bool show = quality.Rainbow && look.RainbowAlpha > 0.01f;
+            bool show = quality.Rainbow && look.RainbowAlpha > 0.02f;
             if (rainbow.activeSelf != show) rainbow.SetActive(show);
             if (!show) return;
-            // 彩虹总在太阳的对面：从岛中心朝背离太阳的水平方向推出去，立在海面上，正面朝着岛。
             Vector3 away = new Vector3(-sunDir.x, 0f, -sunDir.z);
             away = away.sqrMagnitude > 0.0001f ? away.normalized : Vector3.forward;
             Vector3 position = IslandCenter + away * RainbowDistance;
@@ -541,20 +674,16 @@ namespace LobbySync.Demo.PartyIsland
             rainbowMaterial.SetFloat(AlphaId, look.RainbowAlpha);
         }
 
-        // ------------------------------------------------------------ 雷电
-
-        void UpdateThunder(int frame, PartyWeatherSegment[] schedule, int lockKind, float dt)
+        void UpdateThunder(int frame, PartyWeatherSegment[] schedule, int lockKind, Camera camera, float dt)
         {
             if (lastFrame == int.MinValue)
             {
-                // 刚创建（比如中途加入）：如果最近一次雷的闪光已过、雷声还没到，把雷声补上；闪光不补。
                 int last = PartyWeather.LastThunderFrame(frame);
                 ThunderStrike recent = PartyWeather.ThunderAt(last, schedule, lockKind);
                 int delay = PartyWeather.ThunderDelayFrames(recent.DistancePermil);
                 if (recent.Strike && last < frame && frame - last < delay) QueueThunder(recent, (delay - (frame - last)) / (float)PartyWeather.FramesPerSecond);
                 lastFrame = frame - 1;
             }
-            // 帧号倒退（回放拖动）或者一下跳了很多帧（追帧、截图预览偏移）时不补播，只看最近的 2 秒。
             if (frame < lastFrame) lastFrame = frame - 1;
             int from = Mathf.Max(lastFrame + 1, frame - 60);
             for (int f = from; f <= frame; f++)
@@ -562,13 +691,13 @@ namespace LobbySync.Demo.PartyIsland
                 ThunderStrike strike = PartyWeather.ThunderAt(f, schedule, lockKind);
                 if (!strike.Strike) continue;
                 flashStrength = strike.IntensityPermil / 1000f;
-                flashTimer = (frame - f) / (float)PartyWeather.FramesPerSecond - dt;      // 下面马上会加回 dt：打雷的那个渲染帧正好是最亮的
+                flashTimer = (frame - f) / (float)PartyWeather.FramesPerSecond - dt;
+                if (frame - f <= 3) TriggerBolt(camera ?? Camera.main);
                 float delaySeconds = PartyWeather.ThunderDelayFrames(strike.DistancePermil) / (float)PartyWeather.FramesPerSecond;
-                QueueThunder(strike, Mathf.Max(0f, delaySeconds - Mathf.Max(0f, flashTimer)));     // 雷声在闪光之后 0.5~2 秒
+                QueueThunder(strike, Mathf.Max(0f, delaySeconds - Mathf.Max(0f, flashTimer)));
             }
             lastFrame = frame;
 
-            // 闪光：主闪之后 0.14 秒再补一下弱的（闪电常见的“连闪”），各自快速衰减。
             flashTimer += dt;
             float t = Mathf.Max(0f, flashTimer);
             float first = Mathf.Exp(-t * 9f);
@@ -593,7 +722,6 @@ namespace LobbySync.Demo.PartyIsland
         void QueueThunder(ThunderStrike strike, float delaySeconds)
         {
             if (pendingThunder.Count >= 4) return;
-            // 近的用带“咔嚓”的近雷，远的用只有滚动声的远雷；越远越轻。
             int variant = strike.DistancePermil < 334 ? 0 : (strike.DistancePermil < 667 ? 1 : 2);
             float volume = Mathf.Lerp(0.45f, 1f, strike.IntensityPermil / 1000f);
             pendingThunder.Add(new PendingThunder { Delay = delaySeconds, Variant = variant, Volume = volume });

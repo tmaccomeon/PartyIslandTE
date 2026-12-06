@@ -31,6 +31,7 @@ namespace LobbySync.Demo.PartyIsland
         public static string PlayerName = "";
         public static int ColorIndex = -1;
         public static int LookIndex = -1;
+        public static int CustomAppearance = -1;
 
         public static readonly int[,] Resolutions = { { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 } };
         public static readonly string[] QualityNames = { "流畅", "均衡", "精致" };
@@ -60,6 +61,7 @@ namespace LobbySync.Demo.PartyIsland
             PlayerName = "";
             ColorIndex = -1;
             LookIndex = -1;
+            CustomAppearance = -1;
         }
 
         public static void Load()
@@ -77,6 +79,8 @@ namespace LobbySync.Demo.PartyIsland
             PlayerName = PlayerPrefs.GetString(Prefix + "name", "");
             ColorIndex = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "color", -1), -1, 7);
             LookIndex = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "look", -1), -1, PartyLook.Count - 1);
+            int savedApp = PlayerPrefs.GetInt(Prefix + "appearance", -1);
+            CustomAppearance = savedApp >= 0 ? PartyLook.SanitizePacked(savedApp) : -1;
             ApplyToAudioModule();
             Changed?.Invoke();
             GameEvent.Get<ISettingsEvent>()?.OnSettingsChanged();
@@ -96,6 +100,7 @@ namespace LobbySync.Demo.PartyIsland
             PlayerPrefs.SetString(Prefix + "name", PlayerName ?? "");
             PlayerPrefs.SetInt(Prefix + "color", ColorIndex);
             PlayerPrefs.SetInt(Prefix + "look", LookIndex);
+            PlayerPrefs.SetInt(Prefix + "appearance", CustomAppearance);
             PlayerPrefs.Save();
             ApplyToAudioModule();
             Changed?.Invoke();
@@ -105,7 +110,7 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>删除所有已保存的设置（测试收尾用）。</summary>
         public static void DeleteSaved()
         {
-            foreach (string key in new[] { "music", "sfx", "sensitivity", "invertY", "shake", "muteUnfocused", "quality", "fullscreen", "resolution", "name", "color", "look" })
+            foreach (string key in new[] { "music", "sfx", "sensitivity", "invertY", "shake", "muteUnfocused", "quality", "fullscreen", "resolution", "name", "color", "look", "appearance" })
                 PlayerPrefs.DeleteKey(Prefix + key);
         }
 

@@ -11,6 +11,8 @@ namespace LobbySync.Demo.PartyIsland
     {
         byte queuedEmote;
         float emoteUntil;
+        byte queuedButtons;
+        float buttonUntil;
 
         /// <summary>请求做一个表情（界面按钮也调用它）。会保持一小段时间，确保被逻辑帧采到。</summary>
         public void QueueEmote(byte emote)
@@ -19,11 +21,20 @@ namespace LobbySync.Demo.PartyIsland
             emoteUntil = Time.unscaledTime + 0.3f;
         }
 
+        /// <summary>短时注入一个按键（例如底部“使用”按钮触发抓举或起身）。</summary>
+        public void QueueButton(byte button, float duration = 0.12f)
+        {
+            queuedButtons |= button;
+            buttonUntil = Time.unscaledTime + duration;
+        }
+
         /// <summary>读取当前输入。typing 为 true 表示玩家正在聊天框里打字，此时不应该移动角色。</summary>
         public PartyInput Read(bool typing)
         {
             var input = new PartyInput();
             if (!typing) ReadDevice(ref input);
+            if (queuedButtons != 0 && Time.unscaledTime < buttonUntil) input.Buttons |= queuedButtons;
+            else queuedButtons = 0;
             if (queuedEmote != 0 && Time.unscaledTime < emoteUntil) input.Emote = queuedEmote;
             else queuedEmote = 0;
             return input;

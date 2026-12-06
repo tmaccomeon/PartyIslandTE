@@ -743,7 +743,8 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 new KeyValuePair<string, Action>("游乐园·机器人 3 分钟内用过至少 5 种设施（打印每种次数）", ParkBotsUseFacilities),
                 new KeyValuePair<string, Action>("游乐园·确定性回放脚本覆盖游乐园：两次跑指纹相同，7~10 号玩了过山车、滑梯、蹦床、秋千、椅子、饮料、游泳", ParkReplay),
                 new KeyValuePair<string, Action>("游乐园·服务端每帧耗时（6 人、12 人，170 个盒子）", ParkStepCost),
-                new KeyValuePair<string, Action>("群岛扩建·西岛海滨泳湾游泳与北岛天空浮岛弹跳重生", ArchipelagoExpansion)
+                new KeyValuePair<string, Action>("群岛扩建·西岛海滨泳湾游泳与北岛天空浮岛弹跳重生", ArchipelagoExpansion),
+                new KeyValuePair<string, Action>("Avatar换装·编码兼容与局内换装 RPC 全房广播同步", AvatarCustomization)
             };
         }
 
@@ -1670,6 +1671,53 @@ namespace LobbySync.Demo.PartyIsland.Tests
             rig.Teleport(1, C(200), C(-200), C(6500));
             rig.Run(120);
             Check(rig.Count(PartyEventKind.Respawn) == respawnsBefore + 2 && a.Position.Z > C(3000), "北岛掉海应该重生回北岛，实际 " + a.Position);
+        }
+
+        static void AvatarCustomization()
+        {
+            // 1. 旧版 color*16+outfit 兼容
+            int legacy = 5 * 16 + 7;
+            PartyAppearance unpackedLegacy = PartyLook.Unpack(legacy);
+            Check(!unpackedLegacy.HasCustom && unpackedLegacy.Color == 5 && unpackedLegacy.Outfit == 7, "旧外观编码拆包应保持兼容");
+            Check(PartyLook.Pack(in unpackedLegacy) == legacy, "默认无自定义部位应回退到旧编码");
+
+            // 2. 全部位换装编码往返校验
+            var custom = new PartyAppearance { Outfit = 3, Color = 6, HasCustom = true, Hat = 11, Glasses = 4, Back = 5, Scarf = 2, HairDye = 7, SkinTone = 4 };
+            int packed = PartyLook.Pack(in custom);
+            PartyAppearance unpacked = PartyLook.Unpack(packed);
+            Check(unpacked.HasCustom && unpacked.Outfit == 3 && unpacked.Color == 6 && unpacked.Hat == 11 &&
+                  unpacked.Glasses == 4 && unpacked.Back == 5 && unpacked.Scarf == 2 && unpacked.HairDye == 7 && unpacked.SkinTone == 4,
+                  "全部位换装编码拆包后应该逐字段一致");
+
+            // 3. 局内 RPC 换装实时广播给同房玩家
+            var network = new MemoryNetwork { DefaultLatencyMs = 5 };
+            var server = new PartyServer(network.CreateServer(), network.CreateServer(),
+                new PartyServerOptions { BusinessPort = 7894, ScenePort = 7895, AdvertisedScenePort = 7895 });
+            server.Start();
+            var c1 = new PartyClient(network.CreateClient(), network.CreateClient(), "小明");
+            var c2 = new PartyClient(network.CreateClient(), network.CreateClient(), "小红");
+            c1.Start("memory", 7894);
+            c2.Start("memory", 7894);
+            for (int i = 0; i < 200; i++)
+            {
+                network.Advance(10);
+                server.Update(0.01);
+                c1.Update(0.01);
+                c2.Update(0.01);
+            }
+            c1.SendAppearance(packed);
+            for (int i = 0; i < 80; i++)
+            {
+                network.Advance(10);
+                server.Update(0.01);
+                c1.Update(0.01);
+                c2.Update(0.01);
+            }
+            int seenOnPeer = c2.AppearanceOf(c1.PlayerId);
+            c1.Stop();
+            c2.Stop();
+            server.Stop();
+            Check(seenOnPeer == packed, "其他客户端应收到最新换装外观编码 " + packed + "，实际 " + seenOnPeer);
         }
     }
 }

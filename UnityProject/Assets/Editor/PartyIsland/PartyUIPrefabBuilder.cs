@@ -39,6 +39,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             BuildWindow("ResultUI", catalog, font, (root, a, f) => PartyUIBuilder.BuildResult(root, a, f), false);
             BuildWindow("SettingsUI", catalog, font, (root, a, f) => PartyUIBuilder.BuildSettings(root, a, f), true);
             BuildWindow("MenuUI", catalog, font, (root, a, f) => PartyUIBuilder.BuildPause(root, a, f), true);
+            BuildWindow("WardrobeUI", catalog, font, (root, a, f) => PartyUIBuilder.BuildWardrobe(root, a, f), true);
             BuildWindow("ToastUI", catalog, font, (root, a, f) => PartyUIBuilder.BuildToast(root, a, f), false);
             BuildWindow("OverlayUI", catalog, font, (root, a, f) => PartyUIBuilder.BuildOverlay(root, a, f), true);
             BuildWindow("NameplateLayer", catalog, font, (root, a, f) => PartyUIBuilder.BuildNameplates(root), false);

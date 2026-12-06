@@ -12,6 +12,7 @@ namespace LobbySync.Demo.PartyIsland
         public const ushort Chat = 3;
         public const ushort ChatBroadcast = 4;
         public const ushort Roster = 5;
+        public const ushort UpdateAppearance = 6;
     }
 
     [Serializable]
@@ -124,6 +125,17 @@ namespace LobbySync.Demo.PartyIsland
             {
                 if (session.UserData is Account account && roster.Remove(account.PlayerId)) BroadcastRoster();
             };
+
+            Rpc.On(PartyRpc.UpdateAppearance, (session, args) =>
+            {
+                var account = session.UserData as Account;
+                if (account == null) return;
+                int packed = PartyLook.SanitizePacked(args.ReadInt());
+                account.Color = PartyLook.GetColor(packed);
+                account.Look = PartyLook.GetOutfit(packed);
+                looks[account.PlayerId] = packed;
+                BroadcastRoster();
+            });
         }
 
         public RpcServer Rpc { get; }
@@ -159,7 +171,12 @@ namespace LobbySync.Demo.PartyIsland
         public void Start()
         {
             Rpc.Start(options.BusinessPort);
-            Sync.Start(options.ScenePort);
+            try { Sync.Start(options.ScenePort); }
+            catch
+            {
+                Rpc.Stop();
+                throw;
+            }
         }
 
         public void Update(double deltaSeconds)
@@ -212,6 +229,8 @@ namespace LobbySync.Demo.PartyIsland
                     OnLoginRejected?.Invoke("配置版本和服务器不一致，请更新到同一个版本");
                     return;
                 }
+                if (PreferredAppearance >= 0 && PartyLook.HasCustom(PreferredAppearance))
+                    SendAppearance(PreferredAppearance);
                 Sync.Connect(SceneHostOverride ?? host, ScenePortOverride > 0 ? ScenePortOverride : port, ticket);
             });
             Rpc.On(PartyRpc.Roster, (session, args) =>
@@ -251,12 +270,13 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>玩家号到外观的对照表（颜色编号 × 16 + 造型编号），由业务服下发。</summary>
         public Dictionary<int, int> Looks { get; } = new Dictionary<int, int>();
         /// <summary>登录时想要的颜色（0~7）和造型（0~4）；-1 表示让服务器按玩家号分配。连接前设置。</summary>
-        public int PreferredColor = -1, PreferredLook = -1;
+        public int PreferredColor = -1, PreferredLook = -1, PreferredAppearance = -1;
         /// <summary>有人加入或离开（玩家号、名字、是否加入）。第一次收到名单时不触发。</summary>
         public Action<int, string, bool> OnPlayerListChanged;
         bool rosterReady;
-        public int ColorOf(int playerId) => Looks.TryGetValue(playerId, out int packed) ? packed / 16 : (playerId - 1 + 8000) % 8;
-        public int LookOf(int playerId) => Looks.TryGetValue(playerId, out int packed) ? packed % 16 : (playerId + 5000) % PartyLook.Count;
+        public int ColorOf(int playerId) => Looks.TryGetValue(playerId, out int packed) ? PartyLook.GetColor(packed) : (playerId - 1 + 8000) % 8;
+        public int LookOf(int playerId) => Looks.TryGetValue(playerId, out int packed) ? PartyLook.GetOutfit(packed) : (playerId + 5000) % PartyLook.Count;
+        public int AppearanceOf(int playerId) => Looks.TryGetValue(playerId, out int packed) ? packed : (ColorOf(playerId) * 16 + LookOf(playerId));
         public int ChatReceived { get; private set; }
         public Action<int, string> OnChat;
         public Action OnRoster;
@@ -271,6 +291,15 @@ namespace LobbySync.Demo.PartyIsland
         public void Start(string businessHost, int businessPort) => Rpc.Connect(businessHost, businessPort);
 
         public void SendChat(string text) => Rpc.Session.Call(PartyRpc.Chat, w => w.WriteString(text));
+
+        /// <summary>局内实时换装：发送打包后的外观编码到业务服并广播给全房在线玩家。</summary>
+        public void SendAppearance(int packed)
+        {
+            int sanitized = PartyLook.SanitizePacked(packed);
+            if (PlayerId >= 0) Looks[PlayerId] = sanitized;
+            if (PlayerId >= 0 && Rpc.Session != null)
+                Rpc.Session.Call(PartyRpc.UpdateAppearance, w => w.WriteInt(sanitized));
+        }
 
         public void Update(double deltaSeconds)
         {
