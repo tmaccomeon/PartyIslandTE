@@ -47,6 +47,13 @@ namespace LobbySync.Demo.PartyIsland
             public float CurrAngle;
         }
 
+        struct WaterfallSpot
+        {
+            public Vector3 Position;
+            public Vector3 Tangent;
+            public float HalfWidth;
+        }
+
         Transform parkRoot;
         readonly List<FadeTarget> parkFadeTargets = new List<FadeTarget>();
         readonly List<DoorVisual> parkDoors = new List<DoorVisual>();
@@ -56,7 +63,7 @@ namespace LobbySync.Demo.PartyIsland
         readonly List<Transform> parkBuoys = new List<Transform>();
         readonly List<Vector3> parkBuoyOrigins = new List<Vector3>();
         readonly List<Vector3> parkFountains = new List<Vector3>();
-        readonly List<Vector3> parkWaterfalls = new List<Vector3>();
+        readonly List<WaterfallSpot> parkWaterfalls = new List<WaterfallSpot>();
         Material parkWaterfallMat, parkPoolWaterMat;
         ParkPolyline parkCoasterTrack;
         float prevCoasterS, currCoasterS;
@@ -510,13 +517,19 @@ namespace LobbySync.Demo.PartyIsland
                 ParkMesh("park-fountain-base-" + i, ParkMeshes.Cone(0.65f, 0.45f, 0.65f, 10), basePos, ParkAssetList.PoolEdge);
                 parkFountains.Add(new Vector3(fc.x, 0.05f, fc.z));
             }
-            // 假山小瀑布：使用可垂直滚动的水瀑材质并在落点补一个小水潭底座
-            var wfPos = new Vector3(67.2f, 2.5f, 5.6f);
-            GameObject wf = ParkMesh("park-waterfall", PartyMeshes.Box(new Vector3(1.5f, 5.0f, 0.2f), 2f), wfPos, "park_waterfall", null, false);
-            parkWaterfallMat = wf.GetComponent<Renderer>().material;
-            ParkMesh("park-waterfall-rim", ParkMeshes.RoundedBox(new Vector3(2.8f, 0.16f, 2.2f), 0.08f), new Vector3(67.2f, 0.06f, 6.2f), ParkAssetList.PoolEdge);
-            ParkMesh("park-waterfall-basin", ParkMeshes.RoundedBox(new Vector3(2.2f, 0.18f, 1.6f), 0.06f), new Vector3(67.2f, 0.07f, 6.2f), ParkAssetList.PoolWater, null, false);
-            parkWaterfalls.Add(new Vector3(67.2f, 0.1f, 5.6f));
+            // 假山瀑布：山顶岩石溢流口 + 双层弯曲水流落入乱石环绕的半透明清澈水潭
+            ParkMesh("park-waterfall-crest", ParkMeshes.RoundedBox(new Vector3(2.8f, 0.52f, 1.8f), 0.1f), new Vector3(67.2f, 4.74f, 9.2f), "park_rock");
+            GameObject wfInner = ParkMesh("park-waterfall", ParkMeshes.WaterfallChute(2.35f, 4.95f, 3.65f), new Vector3(67.2f, 0.04f, 8.75f), "park_waterfall", null, false);
+            wfInner.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            parkWaterfallMat = wfInner.GetComponent<Renderer>().material;
+            GameObject wfFoam = ParkMesh("park-waterfall-veil", ParkMeshes.WaterfallChute(2.15f, 4.95f, 3.82f), new Vector3(67.2f, 0.04f, 8.65f), "park_waterfall_foam", null, false);
+            wfFoam.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            ParkMesh("park-waterfall-rim", ParkMeshes.RoundedBox(new Vector3(3.8f, 0.16f, 3.0f), 0.1f), new Vector3(67.2f, 0.05f, 4.65f), "stone_top");
+            GameObject wfBasin = ParkMesh("park-waterfall-basin", ParkMeshes.PoolWater(3.2f, 2.3f, 0.6f), new Vector3(67.2f, 0.14f, 4.65f), "basin_water", null, false);
+            wfBasin.GetComponent<Renderer>().material.SetVector("_PoolBounds", new Vector4(67.2f, 4.65f, 1.6f, 1.15f));
+            SpawnFit("opt_rock_pile_01", new Vector3(65.1f, 0f, 5.1f), 25f, new Vector3(1.6f, 1.2f, 1.5f));
+            SpawnFit("opt_rock_pile_02", new Vector3(69.3f, 0f, 5.1f), -35f, new Vector3(1.6f, 1.2f, 1.5f));
+            parkWaterfalls.Add(new WaterfallSpot { Position = new Vector3(67.2f, 0.08f, 5.1f), Tangent = Vector3.right, HalfWidth = 1.0f });
         }
 
         void BuildParkInteriors()

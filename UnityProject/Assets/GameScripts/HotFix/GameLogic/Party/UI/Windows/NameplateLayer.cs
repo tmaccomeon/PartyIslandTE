@@ -153,6 +153,12 @@ namespace LobbySync.Demo.PartyIsland
             return plate;
         }
 
+        public void SetPhotoHidden(bool hidden)
+        {
+            if (_plateLayer != null && _plateLayer.gameObject.activeSelf == hidden) _plateLayer.gameObject.SetActive(!hidden);
+            if (_popupLayer != null && _popupLayer.gameObject.activeSelf == hidden) _popupLayer.gameObject.SetActive(!hidden);
+        }
+
         public void RefreshPlates(PartyClient client, PartyWorldView view)
         {
             PartySim sim = client.Sim;
@@ -174,7 +180,9 @@ namespace LobbySync.Demo.PartyIsland
                 if (plate.Me.activeSelf != mine) plate.Me.SetActive(mine);
                 if (plate.Bubble.activeSelf && Time.unscaledTime > plate.BubbleUntil) plate.Bubble.SetActive(false);
 
-                bool visible = view.TryGetHeadPosition(id, out Vector3 head);
+                bool aerialHide = view.Aerial.Active && (view.Aerial.PhotoMode || view.Camera.transform.position.y > 36f);
+                Vector3 head = Vector3.zero;
+                bool visible = !aerialHide && view.TryGetHeadPosition(id, out head);
                 Vector3 screen = visible ? view.Camera.WorldToScreenPoint(head) : Vector3.zero;
                 visible &= screen.z > 0.5f && screen.z < 70f;
                 if (plate.Root.gameObject.activeSelf != visible) plate.Root.gameObject.SetActive(visible);

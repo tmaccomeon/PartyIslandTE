@@ -8,13 +8,13 @@ UI_OUT = os.path.join(ROOT, "PartyIslandTE", "UnityProject", "Assets", "AssetRaw
 CONST_OUT = os.path.join(ROOT, "PartyIslandTE", "Staging", "ParkView", "minimap_constants.json")
 DECOR_JSON = os.path.join(ROOT, "PartyIslandTE", "Staging", "ParkView", "decor_plan.json")
 
-WORLD_MIN_X = -22.0
-WORLD_MAX_X = 78.0
-WORLD_MIN_Z = -25.0
-WORLD_MAX_Z = 25.0
-IMAGE_WIDTH = 1024
-IMAGE_HEIGHT = 512
-PIXELS_PER_METER = 10.24
+WORLD_MIN_X = -76.0
+WORLD_MAX_X = 84.0
+WORLD_MIN_Z = -28.0
+WORLD_MAX_Z = 72.0
+IMAGE_WIDTH = 1280
+IMAGE_HEIGHT = 800
+PIXELS_PER_METER = 8.0
 
 
 def w2p(wx, wz):
@@ -33,12 +33,38 @@ def main():
     d = ImageDraw.Draw(img)
 
     # Subtle sea grid ripples
-    for gx in range(-20, 80, 10):
+    for gx in range(-70, 84, 10):
         x, _ = w2p(gx, 0)
         d.line([(x, 0), (x, IMAGE_HEIGHT)], fill=(58, 138, 214, 255), width=1)
-    for gz in range(-20, 26, 10):
+    for gz in range(-20, 72, 10):
         _, y = w2p(0, gz)
         d.line([(0, y), (IMAGE_WIDTH, y)], fill=(58, 138, 214, 255), width=1)
+
+    # West Beach Carnival Island & Bridge
+    rect(d, -24, -2, -16, 2, (194, 146, 98, 255), (138, 98, 60, 255), 2)     # West bridge
+    rect(d, -24, 2.2, -16, 4.2, (74, 130, 145, 255))                          # Fast conveyor
+    rect(d, -44, -20, -24, -4, (240, 214, 152, 255), (206, 174, 108, 255), 3) # South beach court sand
+    rect(d, -39.5, -15.8, -28.5, -7.2, (228, 198, 134, 255), (255, 250, 240, 255), 2) # Volleyball court lines
+    px_mid, py_top = w2p(-34, -7.2)
+    _, py_bot = w2p(-34, -15.8)
+    d.line([(px_mid, py_top), (px_mid, py_bot)], fill=(242, 104, 118, 255), width=2) # Net line
+    rect(d, -44, -4, -24, 20, (232, 224, 198, 255), (176, 166, 142, 255), 3)  # Carnival plaza
+    rect(d, -38, 12, -28, 18, (250, 198, 74, 255), (220, 96, 112, 255), 3)     # Carnival golden stage
+    rect(d, -66, 12, -44, 20, (240, 214, 152, 255), (206, 174, 108, 255), 2)  # North sandy shore
+    rect(d, -66, -20, -44, -12, (240, 214, 152, 255), (206, 174, 108, 255), 2)# South sandy shore
+    rect(d, -66, -12, -63, 12, (132, 140, 150, 255), (96, 104, 114, 255), 2) # Reef breakwater
+    rect(d, -51, -12, -44, 12, (98, 232, 226, 255))                           # Shallow lagoon
+    rect(d, -63, -12, -51, 12, (46, 172, 220, 255))                           # Deep swim lagoon
+    rect(d, -57, -2, -53, 2, (194, 146, 98, 255), (138, 98, 60, 255), 2)      # Center raft
+
+    # North Sky Island & Bridge (with mid-way stepping stone island)
+    rect(d, -2, 12, 2, 20.5, (194, 146, 98, 255), (138, 98, 60, 255), 2)      # North bridge lower
+    rect(d, -3, 20.5, 3, 25.5, (112, 200, 106, 255), (78, 154, 72, 255), 2)   # Mid-way spring stepping island
+    rect(d, -2, 25.5, 2, 28, (194, 146, 98, 255), (138, 98, 60, 255), 2)      # North bridge upper
+    rect(d, -14, 28, 18, 46, (124, 208, 112, 255), (82, 158, 76, 255), 3)     # Lower sky terrace
+    rect(d, -8, 46, 12, 60, (142, 218, 126, 255), (90, 168, 84, 255), 3)      # Upper sky overlook
+    rect(d, 1.2, 46.5, 3.8, 49, (86, 208, 238, 255))                          # Sky cascade pool
+    rect(d, 0, 54, 4, 58, (246, 126, 118, 255), (200, 88, 82, 255), 2)        # Watchtower / lighthouse
 
     # Main island & east islet
     rect(d, -16.5, -12.5, 16.5, 12.5, (108, 196, 102, 255), (78, 154, 72, 255), 3)
@@ -105,7 +131,7 @@ def main():
     rect(d, 56, -20, 74, -4, (238, 244, 250, 255))  # Pool wall rim
     rect(d, 57, -19, 64, -5, (118, 218, 245, 255))  # Shallow
     rect(d, 64, -19, 73, -5, (72, 172, 232, 255))   # Deep
-    rect(d, 54, -12, 71, -10, (190, 238, 255, 210), (140, 195, 225, 255), 2)  # Glass walk
+    rect(d, 54, -12, 73, -10, (198, 242, 255, 225), (130, 190, 225, 255), 2)  # Full Glass walk across pool
 
     base_path = os.path.join(UI_OUT, "minimap_base.png")
     img.save(base_path)

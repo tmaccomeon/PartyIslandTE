@@ -44,6 +44,8 @@ namespace LobbySync.Demo.PartyIsland
     /// </summary>
     public sealed class WeatherView
     {
+        /// <summary>航拍拉远时的雾效距离倍率（默认 1.0）。</summary>
+        public float FogDistanceScale = 1f;
         /// <summary>闪电闪光的强度倍数。设置里关了“镜头震动”时调低，0 = 不闪（雷声照常）。</summary>
         public float FlashScale = 1f;
         /// <summary>画质档位，和 PartySettings.Quality 一致（0 流畅 / 1 均衡 / 2 精致）；具体数量由 IPlatformProfile.GetWeatherQuality 决定。</summary>
@@ -94,6 +96,7 @@ namespace LobbySync.Demo.PartyIsland
         static readonly int FoamId = Shader.PropertyToID("_Foam");
         static readonly int LowPolyDeepColorId = Shader.PropertyToID("_DeepColor");
         static readonly int LowPolyShoreColorId = Shader.PropertyToID("_ShoreColor");
+        static readonly int WaterSkyColorId = Shader.PropertyToID("_SkyColor");
         static readonly string[] WetMaterialNames = { "grass", "path", "sand", "stone", "stone_top", "dirt" };
 
         struct WetMaterial
@@ -260,8 +263,8 @@ namespace LobbySync.Demo.PartyIsland
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = Color.Lerp(look.FogColor, Color.white, flash * 0.35f);
-            RenderSettings.fogStartDistance = look.FogStart;
-            RenderSettings.fogEndDistance = look.FogEnd;
+            RenderSettings.fogStartDistance = look.FogStart * FogDistanceScale;
+            RenderSettings.fogEndDistance = look.FogEnd * FogDistanceScale;
 
             // ---- 地面湿润 ----
             float wet = quality.WetGround ? look.Wetness : 0f;
@@ -289,6 +292,8 @@ namespace LobbySync.Demo.PartyIsland
                     water.SetColor(DeepId, Tinted(waterDeep, tint));
                     water.SetColor(ShallowId, Tinted(waterShallow, tint));
                     water.SetColor(FoamId, Tinted(waterFoam, Color.Lerp(tint, Color.white, 0.5f)));
+                    if (water.HasProperty(SunDirId)) water.SetVector(SunDirId, new Vector4(sunDir.x, sunDir.y, sunDir.z, 0f));
+                    if (water.HasProperty(WaterSkyColorId)) water.SetColor(WaterSkyColorId, look.SkyHorizon);
                 }
             }
 

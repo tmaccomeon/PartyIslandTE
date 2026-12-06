@@ -81,6 +81,9 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>--shots-touch 目录：触屏布局、摇杆/按钮响应、表情盘、收起聊天、大地图与刘海安全区截图。</summary>
         public void EnableTouch(string outputFolder) { folder = outputFolder; specialMode = 6; enabledRun = true; Run().Forget(); }
 
+        /// <summary>--shots-upgrade 目录：群岛扩建（东西北四岛）、航拍俯瞰+纯享模式、写实水体瀑布与游泳专项截图。</summary>
+        public void EnableUpgrade(string outputFolder) { folder = outputFolder; specialMode = 7; enabledRun = true; Run().Forget(); }
+
         public void EnablePerf() => logPerformance = true;
 
         FixBody Me => sim.Physics.GetBody(client.PlayerId);
@@ -308,6 +311,7 @@ namespace LobbySync.Demo.PartyIsland
             else if (specialMode == 4) await WeatherSyncShots();
             else if (specialMode == 5) await ParkShots();
             else if (specialMode == 6) await TouchShots();
+            else if (specialMode == 7) await UpgradeShots();
             Debug.Log("[截图] 完成：第 " + client.Sync.World.Frame + " 帧，打完 " + sim.RoundsCompleted + " 局");
             Application.Quit();
         }
@@ -582,6 +586,82 @@ namespace LobbySync.Demo.PartyIsland
             SafeAreaFitter.SafeAreaOverride = () => new Rect(Screen.width * 0.054f, Screen.height * 0.056f, Screen.width * 0.892f, Screen.height * 0.944f);
             await Shot("06_touch_notch_safearea", 0.35f);
             SafeAreaFitter.SafeAreaOverride = null;
+        }
+
+        async UniTask UpgradeShots()
+        {
+            game.View.Rig.Yaw = 15f;
+            game.View.Rig.Pitch = 28f;
+            game.View.Rig.Distance = 13.5f;
+            await Shot("01_main_hud_aerial_btn", 0.7f);
+
+            // 1. 航拍俯瞰工具栏模式（全景四岛同框）
+            game.View.SetAerialMode(true);
+            game.View.Aerial.SetPreset(new Vector3(4f, 0f, 14f), 88f, 2f, 52f, false, false);
+            await Shot("02_aerial_archipelago_hud", 0.9f);
+
+            // 2. 航拍纯享隐藏界面模式（确保 4 岛完整居于画面中央、0 HUD 残留）
+            game.View.Aerial.SuppressRestoreHint = true;
+            game.View.Aerial.SetPreset(new Vector3(5f, 0f, 13f), 90f, -8f, 50f, false, true);
+            await Shot("03_aerial_photo_mode", 0.7f);
+            game.View.SetAerialMode(false);
+            await WaitRealtime(0.4f);
+
+            // 3. 过西海木桥前往阳光海滨嘉年华岛
+            await WalkTo(-10f, -0.5f, 8f, 0.7f);
+            await WalkTo(-26f, 0f, 8f, 0.7f);
+            await Look("04_west_beach_overview", new Vector3(-20f, 16f, -23f), new Vector3(-46f, 0.5f, 0f), 1.0f);
+
+            // 4. 从沙滩走入西岛深水泳湾北半侧（避开中心木浮台 z:-2..2），拍摄正面/斜侧游泳姿态+水平波纹
+            await WalkTo(-43.2f, 4.5f, 8f, 0.6f);
+            await WalkTo(-53.0f, 4.8f, 9f, 0.7f);
+            game.View.Rig.Yaw = 32f;
+            game.View.Rig.Pitch = 26f;
+            game.View.Rig.Distance = 6.8f;
+            walkTarget = new Vector2(-58.0f, 5.2f);
+            sprint = false;
+            await WaitRealtime(0.95f);
+            await Shot("05_west_lagoon_swimming", 0f);
+            walkTarget = null;
+
+            // 5. 游向西岛礁石大瀑布前拍摄弯曲水帘+水雾飞溅+游泳角色（俯角抬高，顶岩与水帘完整露出在顶部横幅之下）
+            await WalkTo(-58.0f, 5.8f, 7f, 0.6f, false);
+            walkTarget = new Vector2(-60.2f, 6.8f);
+            sprint = false;
+            await Look("06_west_waterfall_swim", new Vector3(-49.2f, 6.6f, 1.5f), new Vector3(-60.8f, 2.0f, 7.2f), 0.85f);
+            walkTarget = null;
+
+            // 先从泳湾上岸走过主城去东岸桥头，恢复地面状态提示再拍北岛与假山
+            await WalkTo(-49f, 4.5f, 8f, 0.9f, false);
+            await WalkTo(-42.5f, 3.0f, 8f, 0.9f);
+            await WalkTo(-24f, 0f, 8f, 1.2f);
+            await WalkTo(-15.5f, -0.5f, 8f, 1.0f);
+            await WalkTo(12f, 8f, 12f, 1.2f);
+            await WalkTo(36f, 8f, 12f, 1.2f);
+
+            // 6. 北岛天空浮岛与热气球观景港全景 + 游乐园假山新弯曲瀑布近景（避开椰树遮阳伞）
+            await Look("07_north_sky_island", new Vector3(-25f, 15.5f, 16f), new Vector3(2f, 5.8f, 44f), 1.0f);
+            await Look("08_park_waterfall_closeup", new Vector3(63.8f, 3.3f, 0.8f), new Vector3(67.2f, 2.2f, 6.2f), 1.0f);
+
+            // 7. 进入游乐园深水泳池南半区（避开 WaterSlide 出口 (66.8,-16.4) 与玻璃栈道），同时入画喷泉+池底瓷砖+游泳角色
+            await WalkTo(52f, 1f, 10f, 1.0f);
+            await WalkTo(69.5f, -3.2f, 9f, 0.9f);
+            await WalkTo(69.5f, -17.9f, 10f, 0.8f, false);
+            await WalkTo(67.6f, -18.0f, 6f, 0.6f, false);
+            game.View.Rig.Yaw = -52f;
+            game.View.Rig.Pitch = 24f;
+            game.View.Rig.Distance = 6.4f;
+            walkTarget = new Vector2(64.4f, -18.0f);
+            sprint = false;
+            await WaitRealtime(0.85f);
+            await Shot("09_park_pool_swimming", 0f);
+            walkTarget = null;
+
+            // 沿深水区游向东北空旷水域，避免大地图上玩家箭头遮挡“水上乐园”图标或文字
+            await WalkTo(70.0f, -7.5f, 8f, 0.8f, false);
+            game.Hud.SetBigMap(true);
+            await Shot("10_big_minimap_4islands", 0.6f);
+            game.Hud.SetBigMap(false);
         }
 
         async UniTask Regions()

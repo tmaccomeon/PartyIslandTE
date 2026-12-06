@@ -105,11 +105,18 @@ namespace LobbySync.Demo.PartyIsland
                 MaxHeight = Milli(c.TrampolineMaxHeightMm)
             };
 
-            var zones = new WaterZone[PartyParkLevel.Waters.Length];
-            for (int i = 0; i < zones.Length; i++)
+            int parkWaterCount = PartyParkLevel.Waters.Length;
+            int archWaterCount = PartyArchipelagoLevel.Waters.Length;
+            var zones = new WaterZone[parkWaterCount + archWaterCount];
+            for (int i = 0; i < parkWaterCount; i++)
             {
                 WaterArea w = PartyParkLevel.Waters[i];
                 zones[i] = WaterZone.Create(w.Box.Min.X, w.Box.Max.X, w.Box.Min.Z, w.Box.Max.Z, w.SurfaceY, w.Box.Min.Y);
+            }
+            for (int i = 0; i < archWaterCount; i++)
+            {
+                WaterArea w = PartyArchipelagoLevel.Waters[i];
+                zones[parkWaterCount + i] = WaterZone.Create(w.Box.Min.X, w.Box.Max.X, w.Box.Min.Z, w.Box.Max.Z, w.SurfaceY, w.Box.Min.Y);
             }
             Water = new WaterConfig
             {

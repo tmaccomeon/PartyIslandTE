@@ -45,6 +45,10 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>界面想播一个声音（click、hover、open、close、toast）。</summary>
         public Action<string> OnSound;
         public Action OnQuit;
+        public Func<bool> IsAerialActive;
+        public Action OnToggleAerial;
+        public Action OnToggleAerialOrbit;
+        public Action OnToggleAerialPhoto;
 
         public PartyHud(Font font, PartySession session)
         {
@@ -175,6 +179,7 @@ namespace LobbySync.Demo.PartyIsland
             {
                 if (SettingsVisible) { ShowSettings(false); OnSound?.Invoke("close"); }
                 else if (BigMapOpen) { minimapUI.SetBigMap(false); OnSound?.Invoke("close"); }
+                else if (IsAerialActive != null && IsAerialActive()) { OnToggleAerial?.Invoke(); }
                 else { ShowPause(!PauseVisible); OnSound?.Invoke(PauseVisible ? "open" : "close"); }
             }
             escGuard = esc;
@@ -208,7 +213,11 @@ namespace LobbySync.Demo.PartyIsland
             resultUI?.RefreshResult(client, view, results, results ? sim.PhaseTimer / sim.Rules.TickRate + 1 : 0);
             nameplates?.RefreshPlates(client, view);
             nameplates?.RefreshPopups(view, dt);
-            minimapUI?.Refresh(client, view);
+            bool photoHide = view != null && view.Aerial.Active && view.Aerial.PhotoMode;
+            miniGameUI?.SetPhotoHidden(photoHide);
+            nameplates?.SetPhotoHidden(photoHide);
+            minimapUI?.SetPhotoHidden(photoHide);
+            if (!photoHide) minimapUI?.Refresh(client, view);
         }
 
         /// <summary>

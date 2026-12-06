@@ -19,6 +19,7 @@ namespace LobbySync.Demo.PartyIsland
         float _countdownPulse, _scorePunch, _goTimer;
         int _lastCountdownNumber = -1, _lastMyScore;
         RectTransform _layoutBanner;
+        bool _photoHidden;
 
         public RectTransform ScoreRect => _scoreRect;
         public RectTransform LayoutBanner => _layoutBanner;
@@ -26,6 +27,19 @@ namespace LobbySync.Demo.PartyIsland
         public float ScorePunch { set => _scorePunch = Mathf.Max(_scorePunch, value); }
         /// <summary>“开始！”字样的剩余显示时间。</summary>
         public float GoTimer { set => _goTimer = value; }
+
+        public void SetPhotoHidden(bool hidden)
+        {
+            _photoHidden = hidden;
+            if (hidden)
+            {
+                if (_bannerPanel != null) _bannerPanel.SetActive(false);
+                if (_timerBar != null) _timerBar.gameObject.SetActive(false);
+                if (_scoreBg != null) _scoreBg.SetActive(false);
+                if (_scoreRect != null) _scoreRect.gameObject.SetActive(false);
+                if (_countdownObject != null) _countdownObject.SetActive(false);
+            }
+        }
 
         protected override void ScriptGenerator()
         {
@@ -113,6 +127,7 @@ namespace LobbySync.Demo.PartyIsland
             if (_timerBar.gameObject.activeSelf != showTimer) _timerBar.gameObject.SetActive(showTimer);
             bool showScore = !string.IsNullOrEmpty(score);
             if (_scoreBg != null && _scoreBg.activeSelf != showScore) _scoreBg.SetActive(showScore);
+            if (_scoreRect != null && _scoreRect.gameObject.activeSelf != showScore) _scoreRect.gameObject.SetActive(showScore);
             if (_scoreText.text != score) _scoreText.text = score;
             _scorePunch = Mathf.MoveTowards(_scorePunch, 0f, dt * 3f);
             _scoreRect.localScale = Vector3.one * (1f + _scorePunch * 0.25f);
@@ -136,6 +151,14 @@ namespace LobbySync.Demo.PartyIsland
                 _countdownText.fontSize = go ? 150 : 200;
                 _countdownText.color = go ? PartyUIBuilder.Gold : (countdownNumber <= 3 ? new Color(1f, 0.6f, 0.4f) : Color.white);
                 _countdownObject.transform.localScale = Vector3.one * (1f + _countdownPulse * 0.6f);
+            }
+            if (_photoHidden)
+            {
+                if (_bannerPanel.activeSelf) _bannerPanel.SetActive(false);
+                if (_timerBar.gameObject.activeSelf) _timerBar.gameObject.SetActive(false);
+                if (_scoreBg != null && _scoreBg.activeSelf) _scoreBg.SetActive(false);
+                if (_scoreRect != null && _scoreRect.gameObject.activeSelf) _scoreRect.gameObject.SetActive(false);
+                if (_countdownObject.activeSelf) _countdownObject.SetActive(false);
             }
         }
 

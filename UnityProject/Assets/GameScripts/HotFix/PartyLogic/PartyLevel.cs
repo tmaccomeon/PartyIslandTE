@@ -78,12 +78,15 @@ namespace LobbySync.Demo.PartyIsland
             return list.ToArray();
         }
 
-        /// <summary>弹跳垫：站上去会被弹起来。</summary>
+        /// <summary>弹跳垫：站上去会被弹起来（0~2 为主城，3~5 为北侧天空浮岛）。</summary>
         public static readonly FixBox[] Springs =
         {
             new FixBox(V(F(-19, 2), F(0), F(-11)), V(F(-8), F(3, 5), F(-19, 2))),
             new FixBox(V(F(-1), F(0), F(9)), V(F(1, 2), F(3, 5), F(21, 2))),
-            new FixBox(V(F(26), F(0), F(-1)), V(F(55, 2), F(3, 5), F(1, 2)))
+            new FixBox(V(F(26), F(0), F(-1)), V(F(55, 2), F(3, 5), F(1, 2))),
+            PartyArchipelagoLevel.Springs[0],
+            PartyArchipelagoLevel.Springs[1],
+            PartyArchipelagoLevel.Springs[2]
         };
 
         public static FixPlatform[] CreatePlatforms()
@@ -104,7 +107,9 @@ namespace LobbySync.Demo.PartyIsland
             new PartyPropSpawn { Id = 1003, Position = V(F(-9, 4), F(0), F(-9, 2)) },
             new PartyPropSpawn { Id = 1101, IsBall = true, Position = V(F(3), F(0), F(2)) },
             new PartyPropSpawn { Id = 1102, IsBall = true, Position = V(F(27), F(0), F(2)) },
-            new PartyPropSpawn { Id = 1103, IsBall = true, Position = V(F(-13), F(3), F(-8)) }
+            new PartyPropSpawn { Id = 1103, IsBall = true, Position = V(F(-13), F(3), F(-8)) },
+            new PartyPropSpawn { Id = 1104, IsBall = true, Position = V(F(-35), F(0), F(-12)) },
+            new PartyPropSpawn { Id = 1105, IsBall = true, Position = V(F(-32), F(0), F(-10)) }
         };
 
         public static readonly FixVec3[] Spawns =
@@ -133,8 +138,9 @@ namespace LobbySync.Demo.PartyIsland
                 world.AddBox(box);
             }
             foreach (FixPlatform platform in CreatePlatforms()) world.AddPlatform(platform);
-            // 游乐园岛：盒子、电梯、触发区都排在主城的后面，主城原有的序号不变。
+            // 游乐园岛与群岛扩建：盒子、电梯、触发区都排在主城的后面，主城原有的序号不变。
             PartyParkLevel.AddTo(world);
+            PartyArchipelagoLevel.AddTo(world);
             world.AddTrigger(ArenaTrigger, ArenaArea);
             for (int i = 0; i < Springs.Length; i++) world.AddTrigger(FirstSpringTrigger + i, Springs[i]);
             for (int i = 0; i < Props.Length; i++) SpawnProp(world, Props[i]);

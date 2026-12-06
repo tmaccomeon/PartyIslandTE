@@ -563,8 +563,11 @@ namespace LobbySync.Demo.PartyIsland
                 PartyPlayer player = GetPlayer(body.Id);
                 if (player != null)
                 {
-                    // 掉进海里：落点离哪个岛近就回哪个岛（掉进水池到不了 KillY，不会走到这里）。
-                    body.Position = PartyParkLevel.RespawnInPark(body.Position) ? ParkSpawnPoint(body.Id) : SpawnPoint(body.Id);
+                    // 掉进海里：先判西侧海滨岛与北侧天空岛，否则落点离主城还是游乐园近就回哪个岛。
+                    if (PartyArchipelagoLevel.TryGetExpansionRespawn(body.Position, body.Id, out FixVec3 expSpawn))
+                        body.Position = expSpawn;
+                    else
+                        body.Position = PartyParkLevel.RespawnInPark(body.Position) ? ParkSpawnPoint(body.Id) : SpawnPoint(body.Id);
                     player.Water = default(Water);
                     player.State = PartyPlayerState.Normal;
                     player.Timer = 0;

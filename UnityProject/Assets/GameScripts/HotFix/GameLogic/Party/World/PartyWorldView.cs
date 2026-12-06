@@ -43,6 +43,8 @@ namespace LobbySync.Demo.PartyIsland
             public float AnimSpeed = 1f;
             public bool PrevGrounded = true;
             public TrailRenderer DashTrail;
+            public float SwimTilt;
+            public float WaterRippleTimer;
         }
 
         readonly PartyClient client;
@@ -74,7 +76,7 @@ namespace LobbySync.Demo.PartyIsland
         float leadBoost, beepTimer;
         bool hadInput;
         int lastCountdownSecond = -1;
-        readonly int[] platformDirection = new int[8];
+        readonly int[] platformDirection = new int[16];
         bool snapNext = true;
         bool disposed;
 
@@ -88,6 +90,7 @@ namespace LobbySync.Demo.PartyIsland
 
             BuildEnvironment();
             BuildPark();
+            BuildArchipelago();
             fx = new PartyFx(root, assets);
 
             Audio = new PartyAudio(root, assets);
@@ -99,7 +102,7 @@ namespace LobbySync.Demo.PartyIsland
             Camera = cameraObject.AddComponent<Camera>();
             Camera.fieldOfView = 50f;
             Camera.nearClipPlane = 0.3f;
-            Camera.farClipPlane = 300f;
+            Camera.farClipPlane = 650f;
             Camera.clearFlags = CameraClearFlags.Skybox;
             Camera.backgroundColor = new Color(0.55f, 0.8f, 0.98f);
             cameraObject.AddComponent<AudioListener>();
@@ -140,6 +143,24 @@ namespace LobbySync.Demo.PartyIsland
         public bool MuteWorld;
         public PartyAudio Audio { get; }
         public PartyCameraRig Rig { get; }
+        public PartyAerialCamera Aerial { get; } = new PartyAerialCamera();
+
+        public void SetAerialMode(bool active)
+        {
+            if (active == Aerial.Active) return;
+            if (active)
+            {
+                Vector3 center = TryGetActorPosition(client.PlayerId, out Vector3 mine) ? mine : Vector3.zero;
+                Aerial.Enter(Camera, center);
+            }
+            else
+            {
+                Aerial.Exit(Camera, Rig);
+                Camera.farClipPlane = 650f;
+                if (Weather != null) Weather.FogDistanceScale = 1f;
+                PartySettings.ApplyQuality();
+            }
+        }
         /// <summary>这一帧发生的逻辑事件（带世界坐标），界面用它做飘字、表情符号等。</summary>
         public System.Action<PartyEvent, Vector3> OnEvent;
         /// <summary>本地玩家当前的操控意图（世界方向，长度 0~1）和是否在跑。只用于让自己的角色“表现先行”，不影响逻辑。</summary>

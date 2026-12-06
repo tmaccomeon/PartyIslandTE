@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: mat_park_pool_water
-  m_Shader: {fileID: 4800000, guid: 8e2fec562599ec242bbf566aa22f257a, type: 3}
+  m_Shader: {fileID: 4800000, guid: 2048f0d5ddcc623489db418a533c024c, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -23,20 +23,28 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _FoamTex:
+        m_Texture: {fileID: 2800000, guid: ebd66cc0cf77ae94ca5cbcb3856bf886, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MainTex:
         m_Texture: {fileID: 2800000, guid: 7bf0869962ec8fb49bd768db87b5fa08, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _ShoreWidth: 1.8
-    - _Speed: 1
-    - _Tiling: 0.2
+    - _DeepDir: 1
+    - _DeepEdgeX: 64
+    - _MaxAlpha: 0.74
+    - _MinAlpha: 0.42
+    - _Speed: 0.9
+    - _Tiling: 0.22
     m_Colors:
-    - _Deep: {r: 0.15686275, g: 0.7058824, b: 0.9098039, a: 1}
-    - _Foam: {r: 0.95, g: 0.99, b: 1, a: 1}
-    - _IslandA: {r: 65, g: -12, b: 8, a: 7}
-    - _IslandB: {r: 65, g: -12, b: 8, a: 7}
-    - _IslandC: {r: 65, g: -12, b: 8, a: 7}
-    - _Shallow: {r: 0.42745098, g: 0.9019608, b: 1, a: 1}
+    - _Deep: {r: 0.09019608, g: 0.54509807, b: 0.84705883, a: 1}
+    - _Foam: {r: 0.96, g: 0.99, b: 1, a: 1}
+    - _PoolBounds: {r: 65, g: -12, b: 8, a: 7}
+    - _Shallow: {r: 0.3529412, g: 0.9411765, b: 0.98039216, a: 1}
+    - _SkyColor: {r: 0.76, g: 0.92, b: 1, a: 1}
+    - _SpecColor: {r: 1, g: 0.98, b: 0.9, a: 1}
+    - _SunDir: {r: 0.44, g: 0.72, b: 0.55, a: 0}
   m_BuildTextureStacks: []

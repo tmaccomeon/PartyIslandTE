@@ -25,11 +25,15 @@ namespace LobbySync.Demo.PartyIsland
             Make("magic", "fx_glow", 0.9f, 1.2f, 1.2f, -0.3f, new Color(0.6f, 0.8f, 1f), new Color(0.9f, 0.6f, 1f), 0.4f);
             Make("confetti", "fx_confetti", 2.6f, 9f, 0.28f, 1.1f, new Color(1f, 0.3f, 0.4f), new Color(0.3f, 0.8f, 1f), 1.5f);
             Make("confetti2", "fx_confetti", 2.6f, 9f, 0.28f, 1.1f, new Color(1f, 0.9f, 0.2f), new Color(0.5f, 1f, 0.4f), 1.5f);
-            Make("splash", "fx_circle", 0.55f, 3.6f, 0.5f, 1.2f, new Color(0.85f, 0.96f, 1f, 0.9f), new Color(0.45f, 0.85f, 1f, 0.85f), 0.3f);
-            Make("fountain", "fx_spark", 0.9f, 4.8f, 0.42f, 0.9f, new Color(0.88f, 0.98f, 1f, 0.9f), new Color(0.52f, 0.88f, 1f, 0.85f), 0.25f);
+            Make("splash", "fx_water_drop", 0.55f, 3.6f, 0.42f, 1.25f, new Color(0.95f, 0.99f, 1f, 0.92f), new Color(0.55f, 0.92f, 1f, 0.85f), 0.25f);
+            Make("fountain", "fx_water_drop", 1.05f, 6.8f, 0.52f, 1.35f, new Color(0.96f, 0.995f, 1f, 0.96f), new Color(0.58f, 0.94f, 1f, 0.92f), 0.16f);
+            Make("water_ring", "fx_water_ring", 1.25f, 0.04f, 0.78f, 0f, new Color(0.95f, 0.99f, 1f, 0.92f), new Color(0.62f, 0.95f, 1f, 0.88f), 0.08f, true);
+            Make("swim_foam", "fx_water_mist", 0.65f, 0.35f, 0.44f, 0f, new Color(0.94f, 0.99f, 1f, 0.82f), new Color(0.62f, 0.94f, 1f, 0.72f), 0.14f, true);
+            Make("waterfall_mist", "fx_water_mist", 1.55f, 1.65f, 2.25f, -0.18f, new Color(0.95f, 0.99f, 1f, 0.78f), new Color(0.76f, 0.96f, 1f, 0.65f), 0.45f);
+            Make("waterfall_foam", "fx_water_drop", 0.72f, 3.9f, 0.48f, 1.35f, new Color(0.97f, 0.995f, 1f, 0.96f), new Color(0.64f, 0.95f, 1f, 0.92f), 0.32f);
         }
 
-        void Make(string name, string material, float life, float speed, float size, float gravity, Color colorA, Color colorB, float radius)
+        void Make(string name, string material, float life, float speed, float size, float gravity, Color colorA, Color colorB, float radius, bool flatRipple = false)
         {
             var go = new GameObject("fx_" + name);
             go.transform.SetParent(root, false);
@@ -49,8 +53,17 @@ namespace LobbySync.Demo.PartyIsland
             ParticleSystem.EmissionModule emission = ps.emission;
             emission.enabled = false;
             ParticleSystem.ShapeModule shape = ps.shape;
-            shape.shapeType = name == "dust" || name == "ring" ? ParticleSystemShapeType.Circle : ParticleSystemShapeType.Sphere;
-            if (name == "dust" || name == "ring") shape.rotation = new Vector3(-90f, 0f, 0f);
+            if (name == "fountain")
+            {
+                shape.shapeType = ParticleSystemShapeType.Cone;
+                shape.angle = 11f;
+                shape.rotation = new Vector3(-90f, 0f, 0f);
+            }
+            else
+            {
+                shape.shapeType = name == "dust" || name == "ring" ? ParticleSystemShapeType.Circle : ParticleSystemShapeType.Sphere;
+                if (name == "dust" || name == "ring") shape.rotation = new Vector3(-90f, 0f, 0f);
+            }
             shape.radius = radius;
 
             ParticleSystem.ColorOverLifetimeModule fade = ps.colorOverLifetime;
@@ -64,7 +77,9 @@ namespace LobbySync.Demo.PartyIsland
             ParticleSystem.SizeOverLifetimeModule grow = ps.sizeOverLifetime;
             grow.enabled = true;
             bool shrinks = name == "hit" || name == "coin" || name == "spark" || name.StartsWith("confetti");
-            grow.size = new ParticleSystem.MinMaxCurve(1f, shrinks ? AnimationCurve.Linear(0f, 1f, 1f, 0.3f) : AnimationCurve.Linear(0f, 0.5f, 1f, 1.5f));
+            float endScale = flatRipple ? 2.4f : (shrinks ? 0.3f : 1.5f);
+            float startScale = flatRipple ? 0.42f : (shrinks ? 1f : 0.5f);
+            grow.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, startScale, 1f, endScale));
 
             if (name.StartsWith("confetti"))
             {
@@ -79,6 +94,7 @@ namespace LobbySync.Demo.PartyIsland
 
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = assets.GetMaterial(material) ?? assets.GetMaterial("fx_star");
+            if (flatRipple) renderer.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             systems[name] = ps;
         }
@@ -158,16 +174,35 @@ namespace LobbySync.Demo.PartyIsland
 
         public void WaterSplash(Vector3 position, int count = 12)
         {
-            if (!PlayPrefab("fxprefab_bubbles", position + Vector3.up * 0.15f, 1.0f, 1.6f))
-            {
-                Emit("splash", position + Vector3.up * 0.12f, count);
-                Emit("ring", position + Vector3.up * 0.05f, 2);
-            }
+            Emit("water_ring", position + Vector3.up * 0.04f, 2);
+            Emit("waterfall_foam", position + Vector3.up * 0.16f, count);
+            Emit("splash", position + Vector3.up * 0.12f, Mathf.Max(2, count / 2));
         }
 
-        public void FountainJet(Vector3 position, int count = 3)
+        public void WaterRipple(Vector3 position, int count = 1)
         {
-            Emit("fountain", position + Vector3.up * 0.35f, count);
+            Emit("water_ring", position, count);
+        }
+
+        public void SwimWake(Vector3 position, Vector3 backDir)
+        {
+            Emit("water_ring", position, 1);
+            Vector3 behind = position + backDir * 0.32f;
+            Emit("swim_foam", behind + Vector3.up * 0.01f, 2);
+        }
+
+        public void WaterfallPlunge(Vector3 position, Vector3 tangent, float halfWidth)
+        {
+            Vector3 dir = tangent.sqrMagnitude > 0.001f ? tangent.normalized : Vector3.right;
+            Vector3 at = position + dir * ((Random.value - 0.5f) * 2f * halfWidth);
+            Emit("waterfall_mist", at + Vector3.up * 0.32f, 4);
+            Emit("waterfall_foam", at + Vector3.up * 0.16f, 5);
+            Emit("water_ring", at + Vector3.up * 0.04f, 2);
+        }
+
+        public void FountainJet(Vector3 position, int count = 6)
+        {
+            Emit("fountain", position + Vector3.up * 0.28f, count);
         }
     }
 }

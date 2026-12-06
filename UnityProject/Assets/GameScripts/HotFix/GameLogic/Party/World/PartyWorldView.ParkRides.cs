@@ -96,20 +96,7 @@ namespace LobbySync.Demo.PartyIsland
                 dv.Hinge.localRotation = Quaternion.Euler(0f, dv.Angle, 0f);
             }
 
-            // 泳池焦散、瀑布滚动、浮标晃动
-            if (parkPoolWaterMat != null)
-            {
-                Vector2 uv = parkPoolWaterMat.mainTextureOffset;
-                uv.x = (uv.x + deltaTime * 0.06f) % 1f;
-                uv.y = (uv.y + deltaTime * 0.04f) % 1f;
-                parkPoolWaterMat.mainTextureOffset = uv;
-            }
-            if (parkWaterfallMat != null)
-            {
-                Vector2 uv = parkWaterfallMat.mainTextureOffset;
-                uv.y = (uv.y + deltaTime * 0.75f) % 1f;
-                parkWaterfallMat.mainTextureOffset = uv;
-            }
+            // 浮标晃动（泳池、海滨泻湖、瀑布均由各自着色器在 GPU 内部流动与焦散）
             for (int i = 0; i < parkBuoys.Count; i++)
             {
                 Vector3 o = parkBuoyOrigins[i];
@@ -118,13 +105,17 @@ namespace LobbySync.Demo.PartyIsland
                 parkBuoys[i].localRotation = Quaternion.Euler(Mathf.Sin(Time.time * 1.7f + i) * 6f, i * 45f, Mathf.Cos(Time.time * 1.4f + i) * 6f);
             }
 
-            // 喷泉和瀑布水花粒子
+            // 喷泉水柱和三处瀑布水雾/浪花粒子
             fountainTimer += deltaTime;
-            if (fountainTimer >= 0.08f)
+            if (fountainTimer >= 0.06f)
             {
                 fountainTimer = 0f;
-                for (int i = 0; i < parkFountains.Count; i++) fx.FountainJet(parkFountains[i], 2);
-                for (int i = 0; i < parkWaterfalls.Count; i++) fx.WaterSplash(parkWaterfalls[i], 2);
+                for (int i = 0; i < parkFountains.Count; i++)
+                {
+                    fx.FountainJet(parkFountains[i], 6);
+                    fx.WaterRipple(new Vector3(parkFountains[i].x, 0.03f, parkFountains[i].z), 1);
+                }
+                for (int i = 0; i < parkWaterfalls.Count; i++) fx.WaterfallPlunge(parkWaterfalls[i].Position, parkWaterfalls[i].Tangent, parkWaterfalls[i].HalfWidth);
             }
         }
 
@@ -171,6 +162,8 @@ namespace LobbySync.Demo.PartyIsland
             {
                 for (int i = 0; i < parkFountains.Count; i++)
                     fountain = Mathf.Max(fountain, 1f - Vector3.Distance(me, parkFountains[i]) / 16f);
+                for (int i = 0; i < parkWaterfalls.Count; i++)
+                    fountain = Mathf.Max(fountain, 0.85f * (1f - Vector3.Distance(me, parkWaterfalls[i].Position) / 18f));
                 waterslide = Mathf.Max(0f, 1f - Vector3.Distance(me, new Vector3(62f, 1.5f, -11f)) / 18f);
                 if (sim.Coaster.Phase == CoasterPhase.Running && parkCoasterCars.Count > 0)
                 {
@@ -217,6 +210,23 @@ namespace LobbySync.Demo.PartyIsland
         void UpdateParkOcclusion(float deltaTime)
         {
             if (parkOccluders == null || parkFadeTargets.Count == 0 || !TryGetActorPosition(client.PlayerId, out Vector3 focus)) return;
+
+            bool restoreAll = Aerial.Active || OverviewPosition.HasValue;
+            if (restoreAll)
+            {
+                for (int i = 0; i < parkFadeTargets.Count; i++)
+                {
+                    FadeTarget ft = parkFadeTargets[i];
+                    if (ft.HideOnly) { if (ft.Renderer != null) ft.Renderer.enabled = true; continue; }
+                    ft.Alpha = Mathf.MoveTowards(ft.Alpha, 1f, deltaTime * 14f);
+                    Color c = ft.BaseColor;
+                    c.a = ft.Alpha;
+                    ft.Material.color = c;
+                    ft.Renderer.enabled = true;
+                    ft.Renderer.shadowCastingMode = ft.Alpha > 0.85f ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+                return;
+            }
 
             int indoor = ParkOcclusionMath.IndoorGroup(parkOccluders, focus.x, focus.y + 0.8f, focus.z);
             Rig.DistanceScale = Mathf.Lerp(Rig.DistanceScale, indoor >= 0 ? 0.82f : 1f, 1f - Mathf.Exp(-8f * deltaTime));

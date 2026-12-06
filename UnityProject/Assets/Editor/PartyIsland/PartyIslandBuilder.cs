@@ -485,6 +485,15 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             return Save(name, material);
         }
 
+        static Material ParticleAdditive(string name, string texture, Color tint)
+        {
+            var material = new Material(Shader.Find("Legacy Shaders/Particles/Additive"));
+            material.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(texture);
+            if (material.mainTexture == null) Debug.LogError("[派对小岛] 缺少贴图 " + texture);
+            material.SetColor("_TintColor", tint);
+            return Save(name, material);
+        }
+
         static Material Save(string name, Material material)
         {
             // mat_ 前缀：材质文件和同名贴图共存时 YooAsset 按文件名定址会撞名，运行时用不到文件名所以加前缀避开。
@@ -743,12 +752,22 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             sky.SetFloat("_Exposure", 1f);
             sky.SetColor("_Tint", new Color(0.5f, 0.5f, 0.5f, 1f));
 
-            // 恢复卡通波纹海面 PartyIsland/Water：与低多边形岛屿画风和天气水色联动保持一致。
+            // 恢复卡通写实波纹海面 PartyIsland/Water：与低多边形岛屿画风和天气水色联动保持一致。
+            Texture2D oceanWaveTex = ArtTexture("water");
+            Texture2D cloudNoiseTex = WeatherTexture("weather_cloud_noise", true, true, true);
+            Texture2D causticsTex = ParkTexture("park_caustics", true, false, false, 512);
             var water = new Material(Shader.Find("PartyIsland/Water"));
-            water.mainTexture = ArtTexture("water");
-            water.SetColor("_Deep", new Color(0.11f, 0.48f, 0.83f, 1f));
-            water.SetColor("_Shallow", new Color(0.35f, 0.80f, 0.94f, 1f));
-            water.SetColor("_Foam", new Color(0.95f, 0.99f, 1f, 1f));
+            water.mainTexture = oceanWaveTex;
+            if (cloudNoiseTex != null) water.SetTexture("_FoamTex", cloudNoiseTex);
+            water.SetColor("_Deep", new Color(0.09f, 0.44f, 0.80f, 1f));
+            water.SetColor("_Shallow", new Color(0.31f, 0.83f, 0.94f, 1f));
+            water.SetColor("_Foam", new Color(0.96f, 0.99f, 1f, 1f));
+            water.SetVector("_IslandA", new Vector4(0f, 0f, 16f, 12f));
+            water.SetVector("_IslandB", new Vector4(27f, 0f, 3f, 4f));
+            water.SetVector("_IslandC", new Vector4(54f, 0f, 20f, 20f));
+            water.SetVector("_IslandD", new Vector4(-45f, 0f, 21f, 20f));
+            // 北侧“天空浮岛”悬浮于海面上空，只为北桥桥墩保留浪花，浮岛下方保持纯净深海
+            water.SetVector("_IslandE", new Vector4(0f, 16f, 2f, 4f));
 
             string particles = Kenney + "Particles/";
             var materials = new Dictionary<string, Material>
@@ -784,6 +803,9 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 { "fx_star", Particle("fx_star", particles + "star_06.png", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
                 { "fx_spark", Particle("fx_spark", particles + "spark_04.png", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
                 { "fx_circle", Particle("fx_circle", particles + "circle_02.png", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
+                { "fx_water_ring", ParticleAdditive("fx_water_ring", particles + "circle_02.png", new Color(0.55f, 0.64f, 0.70f, 0.65f)) },
+                { "fx_water_drop", ParticleAdditive("fx_water_drop", particles + "circle_05.png", new Color(0.60f, 0.68f, 0.74f, 0.75f)) },
+                { "fx_water_mist", ParticleAdditive("fx_water_mist", particles + "smoke_07.png", new Color(0.48f, 0.54f, 0.58f, 0.50f)) },
                 { "fx_magic", Particle("fx_magic", particles + "magic_03.png", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
                 { "fx_confetti", Particle("fx_confetti", WhiteTexture(), new Color(0.5f, 0.5f, 0.5f, 0.5f)) }
             };
@@ -802,7 +824,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             AddExternalMaterial("fx_coin_sparkle", "CoinPickup/Mat_Sparkle.mat");
 
             // 天气（着色器在 AssetRaw/Shaders，随材质进 AssetBundle）。
-            materials["weather_sky"] = WeatherMaterial("weather_sky", "PartyIsland/WeatherSky", "_CloudTex", WeatherTexture("weather_cloud_noise", true, true, true));
+            materials["weather_sky"] = WeatherMaterial("weather_sky", "PartyIsland/WeatherSky", "_CloudTex", cloudNoiseTex);
             Texture2D panoramicSky = AssetDatabase.LoadAssetAtPath<Texture2D>(Gms + "Sky/HL_Sky3_x4096.png");
             if (materials["weather_sky"] != null && panoramicSky != null)
             {
@@ -821,19 +843,71 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             Texture2D wallPaperB = ParkTexture("park_wallpaper_b", true, true, false, 512);
             Texture2D roofTileTex = ParkTexture("park_roof_tiles", true, true, false, 512);
             materials[ParkAssetList.Glass] = ParkTransparent(ParkAssetList.Glass, HexRgb("BDEBFF"), 0.55f, 0.85f, glassTex, true);
-            var poolWater = new Material(Shader.Find("PartyIsland/Water"));
-            poolWater.mainTexture = ArtTexture("water");
-            poolWater.SetColor("_Deep", HexRgb("28B4E8"));
-            poolWater.SetColor("_Shallow", HexRgb("6DE6FF"));
-            poolWater.SetColor("_Foam", new Color(0.95f, 0.99f, 1f, 1f));
-            poolWater.SetFloat("_Tiling", 0.20f);
-            poolWater.SetFloat("_Speed", 1.0f);
-            poolWater.SetFloat("_ShoreWidth", 1.8f);
-            poolWater.SetVector("_IslandA", new Vector4(65f, -12f, 8f, 7f));
-            poolWater.SetVector("_IslandB", new Vector4(65f, -12f, 8f, 7f));
-            poolWater.SetVector("_IslandC", new Vector4(65f, -12f, 8f, 7f));
+            var poolWater = new Material(Shader.Find("PartyIsland/PoolWater"));
+            poolWater.mainTexture = oceanWaveTex;
+            if (causticsTex != null) poolWater.SetTexture("_FoamTex", causticsTex);
+            poolWater.SetColor("_Shallow", HexRgb("5AF0FA"));
+            poolWater.SetColor("_Deep", HexRgb("178BD8"));
+            poolWater.SetColor("_Foam", new Color(0.96f, 0.99f, 1f, 1f));
+            poolWater.SetFloat("_Tiling", 0.22f);
+            poolWater.SetFloat("_Speed", 0.9f);
+            poolWater.SetFloat("_DeepEdgeX", 64f);
+            poolWater.SetFloat("_DeepDir", 1f);
+            poolWater.SetFloat("_MinAlpha", 0.42f);
+            poolWater.SetFloat("_MaxAlpha", 0.74f);
+            poolWater.SetVector("_PoolBounds", new Vector4(65f, -12f, 8f, 7f));
             materials[ParkAssetList.PoolWater] = Save(ParkAssetList.PoolWater, poolWater);
-            materials["park_waterfall"] = ParkTransparent("park_waterfall", HexRgb("7FE8FF"), 0.85f, 0.6f, ArtTexture("water"), false);
+
+            var lagoonWater = new Material(Shader.Find("PartyIsland/PoolWater"));
+            lagoonWater.mainTexture = oceanWaveTex;
+            if (causticsTex != null) lagoonWater.SetTexture("_FoamTex", causticsTex);
+            lagoonWater.SetColor("_Shallow", HexRgb("5DF4EA"));
+            lagoonWater.SetColor("_Deep", HexRgb("128FCC"));
+            lagoonWater.SetColor("_Foam", new Color(0.96f, 0.99f, 1f, 1f));
+            lagoonWater.SetFloat("_Tiling", 0.18f);
+            lagoonWater.SetFloat("_Speed", 0.85f);
+            lagoonWater.SetFloat("_DeepEdgeX", -51f);
+            lagoonWater.SetFloat("_DeepDir", -1f);
+            lagoonWater.SetFloat("_MinAlpha", 0.40f);
+            lagoonWater.SetFloat("_MaxAlpha", 0.74f);
+            lagoonWater.SetVector("_PoolBounds", new Vector4(-53.5f, 0f, 9.5f, 12f));
+            materials["beach_lagoon_water"] = Save("beach_lagoon_water", lagoonWater);
+
+            var basinWater = new Material(Shader.Find("PartyIsland/PoolWater"));
+            basinWater.mainTexture = oceanWaveTex;
+            if (causticsTex != null) basinWater.SetTexture("_FoamTex", causticsTex);
+            basinWater.SetColor("_Shallow", HexRgb("5DF0FA"));
+            basinWater.SetColor("_Deep", HexRgb("26AEE8"));
+            basinWater.SetColor("_Foam", new Color(0.96f, 0.99f, 1f, 1f));
+            basinWater.SetFloat("_Tiling", 0.35f);
+            basinWater.SetFloat("_Speed", 1.1f);
+            basinWater.SetFloat("_DeepDir", 0f);
+            basinWater.SetFloat("_MinAlpha", 0.48f);
+            basinWater.SetFloat("_MaxAlpha", 0.76f);
+            basinWater.SetVector("_PoolBounds", new Vector4(0f, 0f, 1.8f, 1.4f));
+            materials["basin_water"] = Save("basin_water", basinWater);
+
+            var wfMat = new Material(Shader.Find("PartyIsland/Waterfall"));
+            wfMat.mainTexture = causticsTex != null ? causticsTex : oceanWaveTex;
+            if (cloudNoiseTex != null) wfMat.SetTexture("_FoamTex", cloudNoiseTex);
+            wfMat.SetColor("_WaterColor", new Color(0.24f, 0.82f, 0.98f, 0.82f));
+            wfMat.SetColor("_FoamColor", new Color(0.96f, 0.99f, 1f, 0.96f));
+            wfMat.SetFloat("_Speed", 2.2f);
+            wfMat.SetFloat("_StreakScale", 2.5f);
+            wfMat.SetFloat("_EdgeSoftness", 0.16f);
+            wfMat.SetFloat("_FoamBias", 0.18f);
+            materials["park_waterfall"] = Save("park_waterfall", wfMat);
+
+            var wfFoamMat = new Material(Shader.Find("PartyIsland/Waterfall"));
+            wfFoamMat.mainTexture = causticsTex != null ? causticsTex : oceanWaveTex;
+            if (cloudNoiseTex != null) wfFoamMat.SetTexture("_FoamTex", cloudNoiseTex);
+            wfFoamMat.SetColor("_WaterColor", new Color(0.55f, 0.92f, 1f, 0.56f));
+            wfFoamMat.SetColor("_FoamColor", new Color(0.98f, 0.995f, 1f, 0.95f));
+            wfFoamMat.SetFloat("_Speed", 2.75f);
+            wfFoamMat.SetFloat("_StreakScale", 3.2f);
+            wfFoamMat.SetFloat("_EdgeSoftness", 0.22f);
+            wfFoamMat.SetFloat("_FoamBias", 0.34f);
+            materials["park_waterfall_foam"] = Save("park_waterfall_foam", wfFoamMat);
             materials[ParkAssetList.FloorWood] = ParkTiled(ParkAssetList.FloorWood, "park_floor_wood", Color.white);
             materials[ParkAssetList.PoolTile] = ParkTiled(ParkAssetList.PoolTile, "park_pool_tile", Color.white, 0.15f);
             materials["park_bridge_planks"] = ParkTiled("park_bridge_planks", "park_bridge_planks", Color.white);

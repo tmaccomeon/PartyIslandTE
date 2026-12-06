@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using LobbySync.Demo.PartyIsland.Rides;
 using LobbySync.Physics;
 using LobbySync.Unity;
 using UnityEngine;
@@ -161,6 +162,14 @@ namespace LobbySync.Demo.PartyIsland
                 ParkBlockKind k = PartyParkLevel.Blocks[i].Kind;
                 if (k == ParkBlockKind.Roof || k == ParkBlockKind.Frame || k == ParkBlockKind.Rail) continue;
                 FixBox b = PartyParkLevel.Blocks[i].Box;
+                float top = b.Max.Y.ToFloat();
+                if (position.x < b.Min.X.ToFloat() || position.x > b.Max.X.ToFloat() || position.z < b.Min.Z.ToFloat() || position.z > b.Max.Z.ToFloat()) continue;
+                if (top <= position.y + 0.3f && top > best) best = top;
+            }
+            for (int i = 0; i < PartyArchipelagoLevel.Blocks.Length; i++)
+            {
+                if (PartyArchipelagoLevel.Blocks[i].Kind == ArchipelagoBlockKind.Rail) continue;
+                FixBox b = PartyArchipelagoLevel.Blocks[i].Box;
                 float top = b.Max.Y.ToFloat();
                 if (position.x < b.Min.X.ToFloat() || position.x > b.Max.X.ToFloat() || position.z < b.Min.Z.ToFloat() || position.z > b.Max.Z.ToFloat()) continue;
                 if (top <= position.y + 0.3f && top > best) best = top;
@@ -408,6 +417,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             if (player.State == PartyPlayerState.Stunned || body.HeldBy != 0) return "dizzy";
             if (player.State == PartyPlayerState.Emote) return player.Emote == 2 ? "cry" : "happy";
+            if (player.State == PartyPlayerState.Swimming) return "happy";
             if (player.State == PartyPlayerState.GetUp) return "cry";
             return "default";
         }
@@ -470,7 +480,7 @@ namespace LobbySync.Demo.PartyIsland
                 if (player == null || body == null) continue;
 
                 var facing = new Vector3(player.FacingX.ToFloat(), 0f, player.FacingZ.ToFloat());
-                bool localControl = actor.Id == client.PlayerId && player.State == PartyPlayerState.Normal && body.HeldBy == 0 && LocalMoveHint.sqrMagnitude > 0.04f;
+                bool localControl = actor.Id == client.PlayerId && (player.State == PartyPlayerState.Normal || player.State == PartyPlayerState.Swimming) && body.HeldBy == 0 && LocalMoveHint.sqrMagnitude > 0.04f;
                 if (localControl) facing = new Vector3(LocalMoveHint.x, 0f, LocalMoveHint.y);   // 自己的角色：一按键就先转过去
                 if (facing.sqrMagnitude > 0.001f) actor.Facing = Quaternion.LookRotation(facing);
                 actor.Root.localRotation = Quaternion.Slerp(actor.Root.localRotation, actor.Facing, 1f - Mathf.Exp(-14f * deltaTime));
@@ -479,6 +489,8 @@ namespace LobbySync.Demo.PartyIsland
                 if (actor.Freeze > 0f) actor.Freeze = Mathf.Max(0f, actor.Freeze - deltaTime);
 
                 float moveSpeed = new Vector2(body.MoveVelocity.X.ToFloat(), body.MoveVelocity.Z.ToFloat()).magnitude;
+                bool isSwimming = player.State == PartyPlayerState.Swimming;
+                bool isShallow = player.Water.State == WaterState.Shallow;
                 string legacyClip = ChooseClip(player, body);
                 if (localControl && legacyClip == "idle") legacyClip = LocalSprintHint ? "sprint" : "walk";
 
@@ -488,7 +500,7 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     bool pushingCrate = player.State == PartyPlayerState.Normal && body.Grounded && body.Carrying == 0 && moveSpeed > 0.25f && IsPushingCrate(body, facing);
                     string state = ChooseHumanoidClip(player, body, localControl, moveSpeed, pushingCrate);
-                    if (state == "SwimLoop") animSpeed = 0.85f;
+                    if (state == "SwimLoop") animSpeed = moveSpeed > 0.25f ? Mathf.Lerp(1.05f, 1.48f, Mathf.Clamp01(moveSpeed / 2.0f)) : 0.72f;
                     else if (state == "RunLoop") animSpeed = player.State == PartyPlayerState.Dash ? 1.85f : Mathf.Clamp(moveSpeed / 4.2f, 0.85f, 1.45f);
                     else if (state == "WalkLoop") animSpeed = Mathf.Clamp(moveSpeed / 2.2f, 0.75f, 1.35f);
                     actor.AnimSpeed = animSpeed;
@@ -555,8 +567,16 @@ namespace LobbySync.Demo.PartyIsland
                     float s = Mathf.Clamp(actor.Squash, -0.14f, 0.16f);
                     actor.Model.localScale = new Vector3(1f + s * 0.45f, 1f - s * 0.5f, 1f + s * 0.45f);
                     actor.DashTilt = Mathf.Lerp(actor.DashTilt, player.State == PartyPlayerState.Dash ? 22f : 0f, 1f - Mathf.Exp(-18f * deltaTime));
-                    actor.Model.localRotation = Quaternion.Euler(actor.DashTilt, 0f, 0f);
-                    actor.Model.localPosition = Vector3.zero;
+                    // SwimLoop 动画片段本身已带约 +83° 俯卧倾角，需用负 X 旋转抬起头肩、下压双腿让腰腿自然没入水下
+                    float targetSwimPitch = isSwimming ? (moveSpeed > 0.25f ? -20f : -42f) : 0f;
+                    actor.SwimTilt = Mathf.Lerp(actor.SwimTilt, targetSwimPitch, 1f - Mathf.Exp(-9f * deltaTime));
+                    float swimRoll = isSwimming && moveSpeed > 0.25f ? Mathf.Sin(Time.time * 7.5f + actor.Id) * 6f : 0f;
+                    Quaternion modelRot = Quaternion.Euler(actor.DashTilt + actor.SwimTilt, 0f, swimRoll);
+                    Vector3 swimPivot = Vector3.up * 0.56f;
+                    Vector3 pivotOffset = isSwimming ? (swimPivot - modelRot * swimPivot) : Vector3.zero;
+                    float bobY = isSwimming ? -0.02f + Mathf.Sin(Time.time * 3.2f + actor.Id * 1.3f) * 0.035f : 0f;
+                    actor.Model.localRotation = modelRot;
+                    actor.Model.localPosition = pivotOffset + Vector3.up * bobY;
                     actor.Spin = 0f;
                 }
                 else
@@ -565,14 +585,45 @@ namespace LobbySync.Demo.PartyIsland
                     if (tumbling) actor.Spin += (player.State == PartyPlayerState.Dash ? 1200f : 540f) * deltaTime;
                     else actor.Spin = Mathf.MoveTowardsAngle(actor.Spin, 0f, 900f * deltaTime);
                     float wobble = body.HeldBy != 0 ? Mathf.Sin(Time.time * 18f + actor.Id) * 14f : 0f;
-                    Quaternion spin = Quaternion.Euler(actor.Spin, 0f, wobble);
+                    float targetSwimPitch = isSwimming ? (moveSpeed > 0.25f ? 26f : 8f) : 0f;
+                    actor.SwimTilt = Mathf.Lerp(actor.SwimTilt, targetSwimPitch, 1f - Mathf.Exp(-9f * deltaTime));
+                    Quaternion spin = Quaternion.Euler(actor.Spin + actor.SwimTilt, 0f, wobble);
                     Vector3 pivot = Vector3.up * 0.45f;
                     actor.Model.localRotation = spin;
-                    actor.Model.localPosition = pivot - spin * pivot;
+                    actor.Model.localPosition = pivot - spin * pivot + Vector3.up * (isSwimming ? 0.12f + Mathf.Sin(Time.time * 3.2f + actor.Id * 1.3f) * 0.04f : 0f);
 
                     actor.Squash = Mathf.MoveTowards(actor.Squash, 0f, deltaTime * 1.6f);
                     float squash = actor.Squash;
                     actor.Model.localScale = new Vector3(1f + squash * 0.6f, 1f - squash, 1f + squash * 0.6f);
+                }
+
+                if (isSwimming || (isShallow && moveSpeed > 0.25f))
+                {
+                    actor.WaterRippleTimer -= deltaTime;
+                    if (actor.WaterRippleTimer <= 0f)
+                    {
+                        Vector3 waterPos = new Vector3(position.x, 0.03f, position.z);
+                        if (isSwimming && moveSpeed > 0.25f)
+                        {
+                            actor.WaterRippleTimer = 0.18f;
+                            fx.SwimWake(waterPos, facing.sqrMagnitude > 0.001f ? -facing.normalized : Vector3.back);
+                        }
+                        else if (isSwimming)
+                        {
+                            actor.WaterRippleTimer = 0.55f;
+                            fx.WaterRipple(waterPos, 1);
+                        }
+                        else
+                        {
+                            actor.WaterRippleTimer = 0.24f;
+                            fx.WaterRipple(waterPos, 1);
+                            fx.Emit("splash", waterPos + Vector3.up * 0.06f, 2);
+                        }
+                    }
+                }
+                else
+                {
+                    actor.WaterRippleTimer = 0f;
                 }
 
                 if ((soundMode == "walk" || soundMode == "sprint") && player.State != PartyPlayerState.Swimming)

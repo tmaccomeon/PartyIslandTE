@@ -1,0 +1,317 @@
+using System.Collections.Generic;
+using LobbySync.Physics;
+using LobbySync.Unity;
+using UnityEngine;
+
+namespace LobbySync.Demo.PartyIsland
+{
+    /// <summary>
+    /// 群岛扩建视觉搭建：西侧“阳光海滨嘉年华岛”与北侧“天空浮岛与热气球观景港”。
+    /// 所有可站立碰撞均严格对齐 PartyArchipelagoLevel，水体/瀑布/热带植物仅做表现增强。
+    /// </summary>
+    public sealed partial class PartyWorldView
+    {
+        Transform archipelagoRoot;
+        Material westConveyorMaterial;
+        Material beachLagoonMat;
+
+        void BuildArchipelago()
+        {
+            archipelagoRoot = new GameObject("Archipelago").transform;
+            archipelagoRoot.SetParent(root, false);
+
+            // 主城西路延拓至西桥口（避开 (-15, 1) 树）
+            Decal("path-west-bridge", -16.0f, -1.6f, -9.8f, 0.2f, "path");
+
+            BuildArchipelagoBlocks();
+            BuildWestBeachCarnival();
+            BuildNorthSkyHarbor();
+        }
+
+        GameObject ArchMesh(string name, Mesh mesh, Vector3 pos, string matName, float yaw = 0f, bool shadows = true)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(archipelagoRoot, false);
+            go.transform.localPosition = pos;
+            go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            Material m = assets.GetMaterial(matName);
+            r.sharedMaterial = m != null ? m : assets.GetMaterial("white");
+            if (!shadows)
+            {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+            return go;
+        }
+
+        void SandIsland(Vector3 min, Vector3 max, string topMat = "sand")
+        {
+            Vector3 size = max - min;
+            var center = new Vector3((min.x + max.x) * 0.5f, 0f, (min.z + max.z) * 0.5f);
+            ArchMesh("arch-top", PartyMeshes.Box(new Vector3(size.x + 0.5f, 0.36f, size.z + 0.5f), 3f), center + Vector3.up * (max.y - 0.18f), topMat);
+            ArchMesh("arch-cliff", PartyMeshes.Frustum(new Vector3(size.x + 0.05f, 2.5f, size.z + 0.05f), new Vector2(0.92f, 0.88f)), center + Vector3.up * (max.y - 1.6f), "dirt");
+            ArchMesh("arch-root", PartyMeshes.Frustum(new Vector3(size.x * 0.88f, 2.4f, size.z * 0.85f), new Vector2(0.58f, 0.54f)), center + Vector3.up * (max.y - 4.1f), "stone");
+        }
+
+        void SkyFloatingIsland(Vector3 min, Vector3 max)
+        {
+            Vector3 size = max - min;
+            var center = new Vector3((min.x + max.x) * 0.5f, 0f, (min.z + max.z) * 0.5f);
+            ArchMesh("sky-turf", PartyMeshes.Box(new Vector3(size.x + 0.55f, 0.38f, size.z + 0.55f), 3f), center + Vector3.up * (max.y - 0.19f), "grass");
+            ArchMesh("sky-earth", PartyMeshes.Box(new Vector3(size.x, size.y - 0.38f, size.z), 3f), center + Vector3.up * (min.y + (size.y - 0.38f) * 0.5f), "dirt");
+            // 倒锥岩石底盘：悬空感明确，正下方投影落在开阔深蓝海面上
+            ArchMesh("sky-belly", PartyMeshes.Frustum(new Vector3(size.x * 0.90f, 3.6f, size.z * 0.90f), new Vector2(0.18f, 0.18f)), center + Vector3.up * (min.y - 1.8f), "stone");
+            if (size.x > 10f)
+            {
+                float sx = size.x * 0.32f, sz = size.z * 0.32f;
+                for (int c = 0; c < 4; c++)
+                {
+                    float ox = (c % 2 == 0 ? -sx : sx), oz = (c < 2 ? -sz : sz);
+                    ArchMesh("sky-spire-" + c, PartyMeshes.Frustum(new Vector3(4.2f, 2.5f, 4.2f), new Vector2(0.14f, 0.14f)),
+                        new Vector3(center.x + ox, min.y - 1.25f, center.z + oz), c % 2 == 0 ? "dirt" : "stone");
+                }
+            }
+        }
+
+        void SpawnPalm(Vector3 pos, float yaw, float height = 4.5f, float lean = 0.8f)
+        {
+            var holder = new GameObject("palm-tree").transform;
+            holder.SetParent(archipelagoRoot, false);
+            holder.localPosition = pos;
+            holder.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            GameObject trunk = ArchMesh("trunk", ParkMeshes.PalmTrunk(height, lean), Vector3.zero, "wood");
+            trunk.transform.SetParent(holder, false);
+            GameObject crown = ArchMesh("crown", ParkMeshes.PalmCrown(height, lean), Vector3.zero, "grass");
+            crown.transform.SetParent(holder, false);
+        }
+
+        void SpawnParasol(Vector3 pos, float yaw, string colorMat)
+        {
+            var holder = new GameObject("beach-parasol").transform;
+            holder.SetParent(archipelagoRoot, false);
+            holder.localPosition = pos;
+            holder.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            GameObject pole = ArchMesh("pole", ParkMeshes.Cone(0.055f, 0.045f, 2.25f, 8), Vector3.zero, "white");
+            pole.transform.SetParent(holder, false);
+            GameObject canopy = ArchMesh("canopy", ParkMeshes.BeachParasolCanopy(1.5f, 0.52f, 10), new Vector3(0f, 1.95f, 0f), colorMat);
+            canopy.transform.SetParent(holder, false);
+            GameObject towel = ArchMesh("towel", PartyMeshes.Box(new Vector3(1.1f, 0.04f, 2.1f), 1f), new Vector3(0.65f, 0.02f, 0.2f), colorMat == "coral" ? "gold" : "mint", 0f, false);
+            towel.transform.SetParent(holder, false);
+        }
+
+        void SpawnWaterfallPair(string tag, Vector3 basePos, float yaw, float width, float height, float archOut, Vector3 basinPos, Vector3 basinSize)
+        {
+            GameObject inner = ArchMesh(tag + "-core", ParkMeshes.WaterfallChute(width, height, archOut), basePos, "park_waterfall", yaw, false);
+            inner.GetComponent<Renderer>().material.mainTextureScale = Vector2.one;
+            Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            ArchMesh(tag + "-veil", ParkMeshes.WaterfallChute(width * 0.92f, height, archOut + 0.14f), basePos + fwd * 0.06f, "park_waterfall_foam", yaw, false);
+
+            ArchMesh(tag + "-basin-rim", ParkMeshes.RoundedBox(basinSize + new Vector3(0.75f, -0.02f, 0.75f), 0.1f), basinPos - Vector3.up * 0.04f, "stone_top");
+            GameObject basinWater = ArchMesh(tag + "-basin", ParkMeshes.PoolWater(basinSize.x, basinSize.z, 0.6f), basinPos + Vector3.up * 0.03f, "basin_water", 0f, false);
+            Material bm = basinWater.GetComponent<Renderer>().material;
+            bm.SetVector("_PoolBounds", new Vector4(basinPos.x, basinPos.z, basinSize.x * 0.5f, basinSize.z * 0.5f));
+
+            Vector3 right = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
+            parkWaterfalls.Add(new WaterfallSpot
+            {
+                Position = new Vector3(basePos.x + fwd.x * archOut, basePos.y + 0.05f, basePos.z + fwd.z * archOut),
+                Tangent = right,
+                HalfWidth = width * 0.42f
+            });
+        }
+
+        void BuildArchipelagoBlocks()
+        {
+            foreach (ArchipelagoBlock b in PartyArchipelagoLevel.Blocks)
+            {
+                Vector3 min = b.Box.Min.ToVector3(), max = b.Box.Max.ToVector3();
+                Vector3 center = (min + max) * 0.5f, size = max - min;
+                switch (b.Kind)
+                {
+                    case ArchipelagoBlockKind.SandGround:
+                        SandIsland(min, max, "sand");
+                        break;
+                    case ArchipelagoBlockKind.BeachPlaza:
+                        SandIsland(min, max, "path");
+                        break;
+                    case ArchipelagoBlockKind.Bridge:
+                        GameObject br = ArchMesh("arch-bridge", PartyMeshes.Box(size, 2f), center, "park_bridge_planks");
+                        br.GetComponent<Renderer>().material.mainTextureScale = new Vector2(Mathf.Max(1f, size.x / 2f), Mathf.Max(1f, size.z / 2f));
+                        break;
+                    case ArchipelagoBlockKind.Rail:
+                        ArchMesh("arch-rail", ParkMeshes.Railing(Mathf.Max(size.x, size.z), size.y, 1.6f),
+                            new Vector3(center.x, min.y, center.z), "wood", size.z > size.x ? 90f : 0f);
+                        break;
+                    case ArchipelagoBlockKind.Conveyor:
+                        float cz = center.z, len = size.x, w = size.z;
+                        ArchMesh("west-conveyor-bed", PartyMeshes.Box(new Vector3(len + 0.4f, 0.08f, w + 0.4f)), new Vector3(center.x, -0.04f, cz), "dark");
+                        GameObject belt = ArchMesh("west-conveyor-belt", PartyMeshes.Quad(), new Vector3(center.x, 0.02f, cz), "conveyor", -90f, false);
+                        belt.transform.localScale = new Vector3(w, 1f, len);
+                        westConveyorMaterial = belt.GetComponent<Renderer>().material;
+                        westConveyorMaterial.mainTextureScale = new Vector2(1f, len / 2f);
+                        ArchMesh("west-conveyor-rail-s", PartyMeshes.Box(new Vector3(len + 0.3f, 0.2f, 0.16f)), new Vector3(center.x, 0.1f, min.z - 0.1f), "mint");
+                        ArchMesh("west-conveyor-rail-n", PartyMeshes.Box(new Vector3(len + 0.3f, 0.2f, 0.16f)), new Vector3(center.x, 0.1f, max.z + 0.1f), "mint");
+                        break;
+                    case ArchipelagoBlockKind.Stage:
+                        ArchMesh("west-stage", ParkMeshes.RoundedBox(size, 0.08f), center, "coral");
+                        ArchMesh("west-stage-trim", PartyMeshes.Box(new Vector3(size.x + 0.15f, 0.12f, size.z + 0.15f)), new Vector3(center.x, max.y - 0.04f, center.z), "gold");
+                        break;
+                    case ArchipelagoBlockKind.LagoonFloor:
+                        GameObject lf = ArchMesh("west-lagoon-sand", PartyMeshes.Box(size, 3f), center, "sand");
+                        lf.GetComponent<Renderer>().material.mainTextureScale = new Vector2(size.x / 4f, size.z / 4f);
+                        break;
+                    case ArchipelagoBlockKind.Reef:
+                        ArchMesh("west-reef", ParkMeshes.RoundedBox(size, 0.24f, 3f), center, "stone");
+                        if (max.y > 1f)
+                            ArchMesh("west-reef-cap", ParkMeshes.RoundedBox(new Vector3(size.x + 0.2f, 0.35f, size.z + 0.2f), 0.15f), new Vector3(center.x, max.y - 0.12f, center.z), "grass");
+                        break;
+                    case ArchipelagoBlockKind.SkyDeck:
+                        SkyFloatingIsland(min, max);
+                        break;
+                    case ArchipelagoBlockKind.SkyStep:
+                        ArchMesh("arch-step", ParkMeshes.RoundedBox(size, 0.06f), center, "stone_top");
+                        break;
+                    case ArchipelagoBlockKind.Tower:
+                        ArchMesh("north-tower-base", ParkMeshes.RoundedBox(size, 0.12f), center, "stone");
+                        break;
+                }
+            }
+        }
+
+        void BuildWestBeachCarnival()
+        {
+            // 海滨泳湾半透明海水平面 (x -63..-44, z -12..12, y=-0.04)，能清澈看到下方金色沙滩与潜水游泳的角色！
+            GameObject lagoonWater = ArchMesh("west-lagoon-water", ParkMeshes.PoolWater(19f, 24f, 0.75f), new Vector3(-53.5f, -0.04f, 0f), "beach_lagoon_water", 0f, false);
+            beachLagoonMat = lagoonWater.GetComponent<Renderer>().material;
+
+            // 沙滩球场（东南沙地 x -41..-27, z -17..-7）
+            ArchMesh("beach-court-n", PartyMeshes.Box(new Vector3(11f, 0.03f, 0.24f)), new Vector3(-34f, 0.02f, -7.2f), "arena_line", 0f, false);
+            ArchMesh("beach-court-s", PartyMeshes.Box(new Vector3(11f, 0.03f, 0.24f)), new Vector3(-34f, 0.02f, -15.8f), "arena_line", 0f, false);
+            ArchMesh("beach-court-w", PartyMeshes.Box(new Vector3(0.24f, 0.03f, 8.8f)), new Vector3(-39.5f, 0.02f, -11.5f), "arena_line", 0f, false);
+            ArchMesh("beach-court-e", PartyMeshes.Box(new Vector3(0.24f, 0.03f, 8.8f)), new Vector3(-28.5f, 0.02f, -11.5f), "arena_line", 0f, false);
+            ArchMesh("beach-net-post-n", ParkMeshes.Cone(0.08f, 0.08f, 1.95f, 8), new Vector3(-34f, 0f, -7.2f), "white");
+            ArchMesh("beach-net-post-s", ParkMeshes.Cone(0.08f, 0.08f, 1.95f, 8), new Vector3(-34f, 0f, -15.8f), "white");
+            ArchMesh("beach-net-tape", PartyMeshes.Box(new Vector3(0.08f, 0.16f, 8.6f)), new Vector3(-34f, 1.82f, -11.5f), "coral", 0f, false);
+
+            // 嘉年华拱门、舞台两侧旗帜与摊位账篷
+            SpawnFit("opt_arch_red", new Vector3(-25.2f, 0f, 0f), 90f, new Vector3(4.2f, 4.4f, 1.8f));
+            SpawnFit("opt_heroic_holidays_banner_v1", new Vector3(-37.8f, 0.5f, 15.0f), 0f, new Vector3(1.2f, 3.4f, 1.2f));
+            SpawnFit("opt_heroic_holidays_banner_v2", new Vector3(-28.2f, 0.5f, 15.0f), 0f, new Vector3(1.2f, 3.4f, 1.2f));
+            SpawnFit("opt_carnival_tent_4", new Vector3(-28.5f, 0f, 7.2f), -135f, new Vector3(3.2f, 3.3f, 3.2f));
+            SpawnFit("opt_carnival_tent_5", new Vector3(-39.5f, 0f, 6.8f), 145f, new Vector3(3.2f, 3.3f, 3.2f));
+            SpawnFit("opt_stall2", new Vector3(-27.2f, 0f, 15.2f), -90f, new Vector3(2.8f, 2.5f, 2.0f));
+            SpawnFit("opt_stall3", new Vector3(-40.5f, 0f, 15.2f), 90f, new Vector3(2.8f, 2.5f, 2.0f));
+            SpawnFit("opt_ticketoffice", new Vector3(-26.8f, 0f, -5.8f), -45f, new Vector3(2.4f, 2.6f, 2.2f));
+            SpawnFit("opt_arcademachine01", new Vector3(-35.2f, 0.5f, 16.5f), 0f, new Vector3(1.1f, 1.8f, 1.1f));
+            SpawnFit("opt_arcademachine02", new Vector3(-31.2f, 0.5f, 16.5f), 0f, new Vector3(1.1f, 1.8f, 1.1f));
+            SpawnFit("opt_prop_picnictable", new Vector3(-36.5f, 0f, -2.5f), 0f, new Vector3(2.0f, 1.0f, 1.5f));
+            SpawnFit("opt_prop_picnictable", new Vector3(-40.2f, 0f, -2.5f), 0f, new Vector3(2.0f, 1.0f, 1.5f));
+            SpawnFit("opt_bench", new Vector3(-42.5f, 0f, 3.8f), 90f, new Vector3(1.8f, 0.95f, 0.8f));
+            SpawnFit("opt_bench", new Vector3(-42.5f, 0f, -3.8f), 90f, new Vector3(1.8f, 0.95f, 0.8f));
+
+            // 棕榈树与沙滩遮阳伞
+            SpawnPalm(new Vector3(-46.5f, 0f, 15.5f), 30f, 4.8f, 0.9f);
+            SpawnPalm(new Vector3(-56.5f, 0f, 16.2f), -40f, 5.2f, 0.8f);
+            SpawnPalm(new Vector3(-62.5f, 0f, 15.5f), 110f, 4.4f, 0.7f);
+            SpawnPalm(new Vector3(-47.5f, 0f, -16.0f), -25f, 4.9f, 0.85f);
+            SpawnPalm(new Vector3(-58.0f, 0f, -15.8f), 65f, 4.6f, 0.75f);
+            SpawnPalm(new Vector3(-26.5f, 0f, -16.5f), -70f, 4.5f, 0.8f);
+
+            SpawnParasol(new Vector3(-48.0f, 0f, 13.8f), 15f, "coral");
+            SpawnParasol(new Vector3(-53.5f, 0f, 14.0f), -20f, "gold");
+            SpawnParasol(new Vector3(-59.0f, 0f, 13.8f), 40f, "mint");
+            SpawnParasol(new Vector3(-48.5f, 0f, -14.2f), 165f, "mint");
+            SpawnParasol(new Vector3(-54.5f, 0f, -14.2f), 195f, "coral");
+
+            // 礁石防浪堤与亮面海滨岩石（明快浅石色调融于日光海水与沙岸）
+            ArchMesh("west-reef-boulder-0", ParkMeshes.RoundedBox(new Vector3(2.8f, 1.9f, 2.4f), 0.35f, 2f), new Vector3(-64.2f, 0.75f, -7.5f), "stone_top", 22f);
+            ArchMesh("west-reef-boulder-1", ParkMeshes.RoundedBox(new Vector3(2.4f, 1.6f, 2.2f), 0.32f, 2f), new Vector3(-64.2f, 0.65f, 1.5f), "stone", -18f);
+            ArchMesh("west-reef-boulder-2", ParkMeshes.RoundedBox(new Vector3(2.2f, 1.4f, 1.9f), 0.28f, 2f), new Vector3(-64.1f, 4.75f, 5.2f), "stone_top", 15f);
+            ArchMesh("west-reef-boulder-3", ParkMeshes.RoundedBox(new Vector3(2.2f, 1.4f, 1.9f), 0.28f, 2f), new Vector3(-64.1f, 4.75f, 9.8f), "stone", -25f);
+            ArchMesh("west-reef-rim-l", ParkMeshes.RoundedBox(new Vector3(1.8f, 0.9f, 1.6f), 0.25f, 2f), new Vector3(-62.5f, 0.18f, 5.4f), "stone_top", 35f);
+            ArchMesh("west-reef-rim-r", ParkMeshes.RoundedBox(new Vector3(1.8f, 0.9f, 1.6f), 0.25f, 2f), new Vector3(-62.5f, 0.18f, 9.6f), "stone_top", -35f);
+
+            // 弯曲瀑布直接落入西岛深水泳湾 (-63.25 -> -61.65, z=7.5)
+            ArchMesh("west-wf-core", ParkMeshes.WaterfallChute(2.8f, 4.25f, 1.55f), new Vector3(-63.25f, -0.02f, 7.5f), "park_waterfall", 90f, false);
+            ArchMesh("west-wf-veil", ParkMeshes.WaterfallChute(2.55f, 4.25f, 1.68f), new Vector3(-63.18f, -0.02f, 7.5f), "park_waterfall_foam", 90f, false);
+            GameObject westBasin = ArchMesh("west-wf-basin", ParkMeshes.PoolWater(1.8f, 3.0f, 0.5f), new Vector3(-61.55f, 0.01f, 7.5f), "basin_water", 0f, false);
+            westBasin.GetComponent<Renderer>().material.SetVector("_PoolBounds", new Vector4(-61.55f, 7.5f, 0.9f, 1.5f));
+            parkWaterfalls.Add(new WaterfallSpot { Position = new Vector3(-61.6f, 0.08f, 7.5f), Tangent = Vector3.forward, HalfWidth = 1.25f });
+
+            // 浮标（随海浪晃动）+ 海岸帆船 + 气球簇
+            float[,] buoySpots = { { -50.8f, 7.5f }, { -50.8f, -7.5f }, { -59.5f, -6.5f }, { -59.5f, 2.5f } };
+            for (int i = 0; i < buoySpots.GetLength(0); i++)
+            {
+                var pos = new Vector3(buoySpots[i, 0], -0.14f, buoySpots[i, 1]);
+                Transform buoy = SpawnParkModel(ParkAssetList.Buoy, pos, i * 45f, null, 0.55f);
+                parkBuoys.Add(buoy);
+                parkBuoyOrigins.Add(pos);
+            }
+            SpawnFit("opt_boat003", new Vector3(-69.5f, -3.22f, -15.5f), 32f, new Vector3(5.0f, 2.4f, 2.4f));
+            Transform westBalloon = SpawnFit("prop_balloons_pink", new Vector3(-37.8f, 0.5f, 12.6f), 20f, new Vector3(1.2f, 2.2f, 1.2f));
+            if (westBalloon != null) balloons.Add(westBalloon);
+            Transform westBalloon2 = SpawnFit("prop_balloons_blue", new Vector3(-28.2f, 0.5f, 12.6f), -20f, new Vector3(1.2f, 2.2f, 1.2f));
+            if (westBalloon2 != null) balloons.Add(westBalloon2);
+        }
+
+        void BuildNorthSkyHarbor()
+        {
+            // 北岛天梯导轨柱与标志（平台实体已在 BuildEnvironment 中生成）
+            foreach (float ex in new[] { -3.1f, -0.7f })
+                foreach (float ez in new[] { 43.9f, 46.3f })
+                    ArchMesh("sky-elev-guide", PartyMeshes.Box(new Vector3(0.16f, 4.4f, 0.16f)), new Vector3(ex, 3.7f, ez), "gold");
+
+            // 迎宾蓝拱门 & 热气球港湾设施 (下层平台 y = 2.0)
+            SpawnFit("opt_arch_blue", new Vector3(0f, 2.0f, 28.8f), 0f, new Vector3(4.0f, 4.1f, 1.6f));
+            SpawnFit("opt_sm_kiosk", new Vector3(-10.5f, 2.0f, 34.0f), 90f, new Vector3(2.8f, 2.6f, 2.4f));
+            SpawnFit("opt_bench", new Vector3(9.5f, 2.0f, 34.0f), -90f, new Vector3(1.8f, 0.95f, 0.8f));
+            SpawnFit("opt_bench", new Vector3(9.5f, 2.0f, 39.0f), -90f, new Vector3(1.8f, 0.95f, 0.8f));
+            SpawnFit("opt_autumn_flower_01", new Vector3(-5.5f, 2.0f, 31.5f), 0f, new Vector3(1.2f, 0.7f, 1.2f));
+            SpawnFit("opt_autumn_flower_02", new Vector3(5.5f, 2.0f, 31.5f), 45f, new Vector3(1.2f, 0.7f, 1.2f));
+
+            // 停泊在天空港湾周围的热气球（明确高于平台底盘并加栓绳）
+            Vector4[] skyBalloons =
+            {
+                new Vector4(-13.2f, 11.4f, 39.5f, 2.0f),
+                new Vector4(16.2f, 12.2f, 37.5f, 2.0f),
+                new Vector4(10.8f, 13.8f, 55.5f, 5.2f),
+                new Vector4(-10.8f, 13.6f, 53.5f, 5.2f)
+            };
+            for (int i = 0; i < skyBalloons.Length; i++)
+            {
+                var pos = new Vector3(skyBalloons[i].x, skyBalloons[i].y, skyBalloons[i].z);
+                float deckY = skyBalloons[i].w;
+                Transform hb = SpawnFit("opt_hotairballoon", pos, i * 52f, new Vector3(5.2f, 7.2f, 5.2f), false);
+                if (hb != null) balloons.Add(hb);
+                float anchorX = Mathf.Clamp(pos.x, -12.5f, 16.5f);
+                float ropeH = Mathf.Max(1.0f, pos.y - 3.6f - deckY);
+                GameObject rope = ArchMesh("sky-balloon-rope-" + i, ParkMeshes.Rope(0.03f), new Vector3(anchorX, deckY + ropeH, pos.z), ParkAssetList.Rope, 0f, false);
+                rope.transform.localScale = new Vector3(1f, ropeH, 1f);
+            }
+
+            // 两侧伴生浮空迷你绿洲（统一草顶+石锥造型）
+            SkyFloatingIsland(new Vector3(-22f, 2.8f, 45f), new Vector3(-16.5f, 4.0f, 50.5f));
+            SkyFloatingIsland(new Vector3(16.5f, 3.6f, 46.5f), new Vector3(22.5f, 4.8f, 52.5f));
+
+            // 全岛制高点：北岛全景灯塔（站于 y = 8.4 高台顶，顶高约 15m！）
+            var lhBase = new Vector3(2.0f, 8.4f, 56.0f);
+            ArchMesh("lighthouse-body", ParkMeshes.LighthouseBody(1.38f, 0.82f, 5.4f), lhBase, "white");
+            ArchMesh("lighthouse-stripe", ParkMeshes.Cone(1.23f, 1.06f, 1.6f, 12), lhBase + Vector3.up * 1.8f, "coral");
+            ArchMesh("lighthouse-lantern", ParkMeshes.Cone(0.75f, 0.75f, 1.05f, 10), lhBase + Vector3.up * 5.75f, "gold", 0f, false);
+            ArchMesh("lighthouse-cap", ParkMeshes.Cone(0.95f, 0.05f, 0.85f, 10), lhBase + Vector3.up * 6.80f, "coral");
+
+            // 上层天池与天空瀑布（x=2.5, z=46.05 从 y=5.2 倾泻至下层广场水潭 y=2.06, z=44.5）
+            Vector3 springPos = new Vector3(2.5f, 5.24f, 47.6f);
+            ArchMesh("sky-spring-rim", ParkMeshes.RoundedBox(new Vector3(3.1f, 0.14f, 3.1f), 0.1f), new Vector3(2.5f, 5.18f, 47.6f), "stone_top");
+            GameObject spWater = ArchMesh("sky-spring-water", ParkMeshes.PoolWater(2.5f, 2.6f, 0.5f), springPos, "basin_water", 0f, false);
+            spWater.GetComponent<Renderer>().material.SetVector("_PoolBounds", new Vector4(2.5f, 47.6f, 1.25f, 1.3f));
+
+            SpawnWaterfallPair("sky-wf", new Vector3(2.5f, 2.02f, 46.02f), 180f, 2.2f, 3.22f, 1.35f,
+                new Vector3(2.5f, 2.04f, 44.55f), new Vector3(3.2f, 0.14f, 2.5f));
+            SpawnFit("opt_rock_pile_01", new Vector3(0.7f, 2.0f, 45.1f), 20f, new Vector3(1.5f, 1.1f, 1.4f));
+            SpawnFit("opt_rock_pile_02", new Vector3(4.3f, 2.0f, 45.1f), -40f, new Vector3(1.5f, 1.1f, 1.4f));
+        }
+    }
+}

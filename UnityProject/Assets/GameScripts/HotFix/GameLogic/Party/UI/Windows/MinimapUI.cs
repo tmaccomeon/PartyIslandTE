@@ -16,7 +16,7 @@ namespace LobbySync.Demo.PartyIsland
         public const float MiniViewportW = 208f;
         public const float MiniViewportH = 128f;
         public const float MiniMapW = 440f;
-        public const float BigMapW = 920f;
+        public const float BigMapW = 860f;
 
         RectTransform _miniPanel, _miniMap, _miniArrow, _miniDots;
         RectTransform _bigPanel, _bigMap, _bigArrow, _bigDots;
@@ -65,6 +65,12 @@ namespace LobbySync.Demo.PartyIsland
         {
             if (_bigPanel != null && _bigPanel.gameObject.activeSelf != open)
                 _bigPanel.gameObject.SetActive(open);
+        }
+
+        public void SetPhotoHidden(bool hidden)
+        {
+            if (_miniPanel != null && _miniPanel.gameObject.activeSelf == hidden)
+                _miniPanel.gameObject.SetActive(!hidden);
         }
 
         public void Refresh(PartyClient client, PartyWorldView view)

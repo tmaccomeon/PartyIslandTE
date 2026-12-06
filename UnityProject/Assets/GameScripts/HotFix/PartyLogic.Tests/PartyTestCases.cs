@@ -742,7 +742,8 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 new KeyValuePair<string, Action>("游乐园·配置哈希：每个设施参数变化都会改哈希，参数真的生效", ParkConfigHash),
                 new KeyValuePair<string, Action>("游乐园·机器人 3 分钟内用过至少 5 种设施（打印每种次数）", ParkBotsUseFacilities),
                 new KeyValuePair<string, Action>("游乐园·确定性回放脚本覆盖游乐园：两次跑指纹相同，7~10 号玩了过山车、滑梯、蹦床、秋千、椅子、饮料、游泳", ParkReplay),
-                new KeyValuePair<string, Action>("游乐园·服务端每帧耗时（6 人、12 人，170 个盒子）", ParkStepCost)
+                new KeyValuePair<string, Action>("游乐园·服务端每帧耗时（6 人、12 人，170 个盒子）", ParkStepCost),
+                new KeyValuePair<string, Action>("群岛扩建·西岛海滨泳湾游泳与北岛天空浮岛弹跳重生", ArchipelagoExpansion)
             };
         }
 
@@ -1616,6 +1617,59 @@ namespace LobbySync.Demo.PartyIsland.Tests
             Console.WriteLine("    " + StepCost(6, 3300, out double average6, out _));
             Console.WriteLine("    " + StepCost(12, 3300, out double average12, out _));
             Check(average6 < 2 && average12 < 2, "平均单帧耗时应该低于 2 毫秒，实际 6 人 " + average6.ToString("0.000") + "、12 人 " + average12.ToString("0.000"));
+        }
+
+        static void ArchipelagoExpansion()
+        {
+            var rig = new Rig();
+            FixBody a = rig.Join(1);
+            PartyPlayer p = rig.Sim.GetPlayer(1);
+            rig.Run(20);
+
+            // 1. 从主城西缘 (-15.5, 0) 过西桥到达西岛广场 (-27, 0)
+            rig.Teleport(1, C(-1550), C(0), C(0));
+            rig.Run(3);
+            Check(WalkTo(rig, 1, -2700, 0, false, 600), "应该能不跳走过西海木桥踏上阳光海滨岛，实际 " + a.Position);
+            Check(a.Grounded && a.Position.Y.Raw == 0, "西岛广场地面应为 Y=0，实际 " + a.Position);
+
+            // 2. 直接从沙滩走向海滨泳湾深水区游泳，不发生重生
+            rig.Teleport(1, C(-4300), C(0), C(0));
+            rig.Run(3);
+            Check(WalkTo(rig, 1, -4800, 0, false, 400, () => p.Water.State == WaterState.Shallow), "走进海滨浅水湾应该进入涉水状态，实际 " + p.Water.State + " " + a.Position);
+            Check(WalkTo(rig, 1, -5500, 300, false, 600, () => p.State == PartyPlayerState.Swimming), "继续走入西侧深水湾应该开始游泳，实际 " + p.State + " " + a.Position);
+            rig.Run(40);
+            Check(p.State == PartyPlayerState.Swimming && a.Position.Y < Fix64.Zero && a.Position.Y > F(-8, 10), "在海滨泳湾应该漂浮在水面附近游泳，实际 " + a.Position);
+
+            // 3. 北岛天空浮岛：下层平台 y=2、弹簧跃上上层观景台 y=5.2、再跃上灯塔高台 y=8.4
+            rig.Teleport(1, C(0), C(0), C(1500));
+            rig.Run(3);
+            Check(WalkTo(rig, 1, 0, 2950, true, 700), "应该能经北栈桥跳上天空浮岛下层平台，实际 " + a.Position);
+            Check(a.Grounded && Fix64.Abs(a.Position.Y - F(2)) < F(1, 20), "下层天空浮岛高度应为 2 米，实际 " + a.Position);
+
+            rig.Teleport(1, C(700), C(220), C(4480));
+            rig.Run(2);
+            rig.Set(1, 0, 127);
+            rig.Run(35);
+            rig.Set(1, 0, 0);
+            rig.Run(35);
+            Check(a.Position.Y >= F(51, 10) && a.Position.Z >= F(46), "下层弹簧应该能把玩家弹上 5.2 米上层观景台，实际 " + a.Position);
+
+            rig.Teleport(1, C(-130), C(540), C(5590));
+            rig.Run(2);
+            rig.Set(1, 127, 0);
+            rig.Run(35);
+            rig.Set(1, 0, 0);
+            rig.Run(35);
+            Check(a.Position.Y >= F(83, 10), "上层弹簧应该能把玩家弹上 8.4 米观景灯塔高台，实际 " + a.Position);
+
+            // 4. 掉海按最近新岛重生
+            int respawnsBefore = rig.Count(PartyEventKind.Respawn);
+            rig.Teleport(1, C(-6800), C(-200), C(0));
+            rig.Run(120);
+            Check(rig.Count(PartyEventKind.Respawn) == respawnsBefore + 1 && a.Position.X < C(-2500), "西岛掉海应该重生回西岛，实际 " + a.Position);
+            rig.Teleport(1, C(200), C(-200), C(6500));
+            rig.Run(120);
+            Check(rig.Count(PartyEventKind.Respawn) == respawnsBefore + 2 && a.Position.Z > C(3000), "北岛掉海应该重生回北岛，实际 " + a.Position);
         }
     }
 }

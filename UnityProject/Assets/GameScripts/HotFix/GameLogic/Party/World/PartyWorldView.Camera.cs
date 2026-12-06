@@ -146,6 +146,22 @@ namespace LobbySync.Demo.PartyIsland
                 marker.gameObject.SetActive(false);
                 return;
             }
+            if (Aerial.Active)
+            {
+                marker.gameObject.SetActive(false);
+                Aerial.UpdateCamera(Camera, InputDevice, CameraInputBlocked, deltaTime);
+                float tAlt = Mathf.InverseLerp(PartyAerialCamera.MinAltitude, PartyAerialCamera.MaxAltitude, Aerial.Altitude);
+                Camera.farClipPlane = 900f;
+                float baseShadow = PlatformProfiles.Current.Quality.GetTier(PartySettings.Quality).ShadowDistance;
+                QualitySettings.shadowDistance = Mathf.Lerp(Mathf.Max(baseShadow, 70f), 220f, tAlt);
+                if (Weather != null) Weather.FogDistanceScale = Mathf.Lerp(1.65f, 3.6f, tAlt);
+                for (int i = 0; i < treeModels.Count; i++)
+                {
+                    float y = Mathf.Lerp(treeModels[i].localScale.y, 1.7f, 1f - Mathf.Exp(-9f * deltaTime));
+                    treeModels[i].localScale = new Vector3(1.7f, y, 1.7f);
+                }
+                return;
+            }
             if (!actors.TryGetValue(client.PlayerId, out Actor mine)) return;
             Vector3 focus = mine.Root.position;
             FixBody body = sim.Physics.GetBody(client.PlayerId);

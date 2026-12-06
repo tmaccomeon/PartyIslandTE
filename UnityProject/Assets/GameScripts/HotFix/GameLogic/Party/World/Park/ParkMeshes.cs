@@ -805,5 +805,101 @@ namespace LobbySync.Demo.PartyIsland
             geo.Quad(new Vector3(-hx, 0f, 0f), new Vector3(-hx, 0f, depth), new Vector3(hx, 0f, depth), new Vector3(hx, 0f, 0f), Vector3.down);
             return Finish(geo, "ParkStairs");
         }
+
+        // ---- 瀑布、海滨热带植被与灯塔 --------------------------------------
+
+        /// <summary>
+        /// 弯曲瀑布水帘：顶部 (y=height, z=0) 平缓溢出，沿抛物线向外抛落到 (y=0, z=archOut)。
+        /// UV 规范为 u∈[0,1]（横跨水宽）、v∈[0,1]（底 0 到顶 1），给 PartyIsland/Waterfall 使用。
+        /// </summary>
+        public static Mesh WaterfallChute(float width, float height, float archOut, int segX = 10, int segY = 18)
+        {
+            var vertices = new Vector3[(segX + 1) * (segY + 1)];
+            var uvs = new Vector2[vertices.Length];
+            var triangles = new int[segX * segY * 6];
+            for (int y = 0, v = 0; y <= segY; y++)
+            {
+                float vf = y / (float)segY;         // 0=底，1=顶
+                float fall = 1f - vf;               // 0=顶，1=底
+                float py = height * (1f - fall * fall * 0.92f - fall * 0.08f);
+                float pz = archOut * (fall * 0.42f + (1f - Mathf.Pow(1f - fall, 2f)) * 0.58f);
+                for (int x = 0; x <= segX; x++, v++)
+                {
+                    float uf = x / (float)segX;
+                    float curveSide = Mathf.Cos((uf - 0.5f) * Mathf.PI) * 0.14f * archOut;
+                    vertices[v] = new Vector3((uf - 0.5f) * width, py, pz + curveSide);
+                    uvs[v] = new Vector2(uf, vf);
+                }
+            }
+            for (int y = 0, t = 0; y < segY; y++)
+                for (int x = 0; x < segX; x++, t += 6)
+                {
+                    int a = y * (segX + 1) + x, b = a + segX + 1;
+                    triangles[t] = a; triangles[t + 1] = a + 1; triangles[t + 2] = b;
+                    triangles[t + 3] = a + 1; triangles[t + 4] = b + 1; triangles[t + 5] = b;
+                }
+            if (DryRun) { LastGeo = null; return null; }
+            var mesh = new Mesh { name = "ParkWaterfallChute" };
+            mesh.vertices = vertices;
+            mesh.uv = uvs;
+            mesh.triangles = triangles;
+            mesh.RecalculateNormals();
+            mesh.bounds = new Bounds(new Vector3(0f, height * 0.5f, archOut * 0.5f), new Vector3(width + 0.5f, height + 0.5f, archOut + 0.8f));
+            return mesh;
+        }
+
+        /// <summary>热带棕榈树弯曲树干，底面中心在原点。</summary>
+        public static Mesh PalmTrunk(float height = 4.4f, float lean = 0.85f, float bottomR = 0.24f, float topR = 0.11f)
+        {
+            var geo = new ParkGeo();
+            const int segs = 6;
+            Vector3 prev = Vector3.zero;
+            float prevR = bottomR;
+            for (int i = 1; i <= segs; i++)
+            {
+                float t = i / (float)segs;
+                Vector3 next = new Vector3(lean * t * t, height * t, lean * 0.35f * Mathf.Sin(t * Mathf.PI * 0.5f));
+                float nextR = Mathf.Lerp(bottomR, topR, t);
+                geo.Tube(prev, next, prevR, nextR, 7, i == 1, i == segs);
+                prev = next;
+                prevR = nextR;
+            }
+            return Finish(geo, "ParkPalmTrunk");
+        }
+
+        /// <summary>热带棕榈树冠（7 片舒展下垂羽叶），底面中心对应 PalmTrunk 顶端。</summary>
+        public static Mesh PalmCrown(float height = 4.4f, float lean = 0.85f, float radius = 2.15f)
+        {
+            var geo = new ParkGeo();
+            Vector3 crown = new Vector3(lean, height, lean * 0.35f);
+            const int fronds = 7;
+            for (int i = 0; i < fronds; i++)
+            {
+                float a = i * Mathf.PI * 2f / fronds + 0.25f;
+                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                Vector3 mid = crown + dir * (radius * 0.55f) + Vector3.up * 0.38f;
+                Vector3 tip = crown + dir * radius + Vector3.down * 0.45f;
+                geo.Tube(crown, mid, 0.14f, 0.24f, 5, true, false);
+                geo.Tube(mid, tip, 0.24f, 0.03f, 5, false, true);
+            }
+            return Finish(geo, "ParkPalmCrown");
+        }
+
+        /// <summary>低多边形海滨遮阳伞伞盖（原点在伞尖正下方中心）。</summary>
+        public static Mesh BeachParasolCanopy(float radius = 1.45f, float height = 0.52f, int sides = 10)
+        {
+            var geo = new ParkGeo();
+            geo.Tube(Vector3.zero, Vector3.up * height, radius, 0.06f, sides, true, true);
+            return Finish(geo, "ParkBeachParasol");
+        }
+
+        /// <summary>观景灯塔塔身（下宽上收圆台，原点在底面中心）。</summary>
+        public static Mesh LighthouseBody(float bottomR = 1.35f, float topR = 0.82f, float height = 5.4f)
+        {
+            var geo = new ParkGeo();
+            geo.Tube(Vector3.zero, Vector3.up * height, bottomR, topR, 12, true, true);
+            geo.Tube(Vector3.up * height, Vector3.up * (height + 0.35f), topR * 1.18f, topR * 1.18f, 12);
+            return Finish(geo, "ParkLighthouse");
+        }
     }
 }

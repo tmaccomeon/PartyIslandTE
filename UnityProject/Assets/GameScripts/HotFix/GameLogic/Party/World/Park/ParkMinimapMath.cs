@@ -3,16 +3,18 @@ namespace LobbySync.Demo.PartyIsland
     /// <summary>
     /// 小地图的坐标换算（纯 C#，不引用 UnityEngine）。常量必须和 gen_minimap.py 里的一致——
     /// 脚本会把它用的数写进 minimap_constants.json，控制台检查会逐项对比。
-    /// 底图 minimap_base.png：1024×512，上北（+Z）右东（+X），覆盖世界 x -22~78、z -25~25。
+    /// 底图 minimap_base.png：1280×800，上北（+Z）右东（+X），覆盖世界 x -76~84、z -28~72（4 岛全览）。
     /// </summary>
     public static class ParkMinimapMath
     {
-        public const float WorldMinX = -22f, WorldMaxX = 78f, WorldMinZ = -25f, WorldMaxZ = 25f;
-        public const int ImageWidth = 1024, ImageHeight = 512;
+        public const float WorldMinX = -76f, WorldMaxX = 84f, WorldMinZ = -28f, WorldMaxZ = 72f;
+        public const int ImageWidth = 1280, ImageHeight = 800;
         /// <summary>每米多少像素（横竖一样）。</summary>
-        public const float PixelsPerMeter = 10.24f;
+        public const float PixelsPerMeter = 8f;
 
         public const float WorldWidth = WorldMaxX - WorldMinX, WorldDepth = WorldMaxZ - WorldMinZ;
+
+        public static float MapHeight(float mapWidth) => mapWidth * (WorldDepth / WorldWidth);
 
         /// <summary>世界坐标 → 底图像素（原点在左上角，x 向右，y 向下）。</summary>
         public static void WorldToPixel(float worldX, float worldZ, out float pixelX, out float pixelY)
@@ -70,8 +72,8 @@ namespace LobbySync.Demo.PartyIsland
         /// </summary>
         public static float ArrowRotation(float yawDegrees) => -yawDegrees;
 
-        /// <summary>主城（PartyLevel）在地图上要标名字的地方：名字、世界 x、世界 z。坐标取自 PartyLevel.cs 第 60~66 行的块。</summary>
-        public static readonly string[] MainNames = { "出生广场", "小游戏场", "高台", "游乐区", "对岸小岛" };
-        public static readonly float[,] MainSpots = { { 0f, 0f }, { 9f, -7f }, { -12.5f, -8f }, { -1f, 8.5f }, { 27f, 0f } };
+        /// <summary>主城与群岛各区域在大地图上的文字地标：名字、世界 x、世界 z（与箭头及设施图标错开避免重叠）。</summary>
+        public static readonly string[] MainNames = { "出生广场", "小游戏场", "高台", "游乐区", "对岸小岛", "海滨嘉年华", "阳光泳湾", "天空浮岛", "观景灯塔" };
+        public static readonly float[,] MainSpots = { { 0f, -1.8f }, { 10.5f, -7.8f }, { -12.8f, -7.5f }, { -5.2f, 8.2f }, { 27f, -6.2f }, { -34f, 4f }, { -54f, -6.5f }, { 3f, 37f }, { 2f, 61.5f } };
     }
 }

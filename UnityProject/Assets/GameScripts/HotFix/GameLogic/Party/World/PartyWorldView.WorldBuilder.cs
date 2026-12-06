@@ -149,16 +149,9 @@ namespace LobbySync.Demo.PartyIsland
             Cube("pier-post", new Vector3(24.3f, 0.6f, -1.6f), new Vector3(0.3f, 1.2f, 0.3f), "wood");
         }
 
-        /// <summary>远景：几座雾里的小岛和漂浮的气球，只为了让画面有纵深，不参与任何逻辑。</summary>
+        /// <summary>远景：海面上空缓缓漂浮的热气球装饰。</summary>
         void BuildFarScenery()
         {
-            float[,] isles = { { -70f, 85f, 16f }, { 55f, 110f, 22f }, { 120f, 40f, 14f }, { -110f, -20f, 18f }, { 95f, -70f, 12f }, { -40f, -95f, 15f } };
-            for (int i = 0; i < isles.GetLength(0); i++)
-            {
-                float s = isles[i, 2];
-                var at = new Vector3(isles[i, 0], -3.1f + s * 0.04f, isles[i, 1]);
-                MeshObject("far-isle", PartyMeshes.Frustum(new Vector3(s * 0.45f, s * 0.16f, s * 0.36f), new Vector2(3.0f, 3.0f)), at, "far_island", false).transform.localRotation = Quaternion.Euler(0f, i * 37f, 0f);
-            }
             string[] colors = { "coral", "gold", "mint" };
             for (int i = 0; i < 6; i++)
             {
@@ -286,7 +279,7 @@ namespace LobbySync.Demo.PartyIsland
             sun.transform.rotation = Quaternion.Euler(46f, 38f, 0f);
             QualitySettings.shadowDistance = 60f;
 
-            MeshObject("water", PartyMeshes.Grid(520f, 110), new Vector3(0f, -3.1f, 0f), "water", false);
+            MeshObject("water", PartyMeshes.Grid(760f, 140), new Vector3(4f, -3.1f, 16f), "water", false);
             BuildFarScenery();
             BuildPathsAndLandmarks();
 
@@ -345,11 +338,11 @@ namespace LobbySync.Demo.PartyIsland
             for (int i = 0; i < PartyLevel.Springs.Length; i++)
             {
                 Vector3 min = PartyLevel.Springs[i].Min.ToVector3(), max = PartyLevel.Springs[i].Max.ToVector3();
-                Cube("spring-pad", new Vector3((min.x + max.x) * 0.5f, 0.03f, (min.z + max.z) * 0.5f), new Vector3(max.x - min.x + 0.5f, 0.08f, max.z - min.z + 0.5f), "pad_stripes");
-                GameObject halo = MeshObject("spring-halo", PartyMeshes.Quad(), new Vector3((min.x + max.x) * 0.5f, 0.09f, (min.z + max.z) * 0.5f), "ring", false);
+                Cube("spring-pad", new Vector3((min.x + max.x) * 0.5f, min.y + 0.03f, (min.z + max.z) * 0.5f), new Vector3(max.x - min.x + 0.5f, 0.08f, max.z - min.z + 0.5f), "pad_stripes");
+                GameObject halo = MeshObject("spring-halo", PartyMeshes.Quad(), new Vector3((min.x + max.x) * 0.5f, min.y + 0.09f, (min.z + max.z) * 0.5f), "ring", false);
                 halo.transform.localScale = Vector3.one * 2.4f;
                 springHalos.Add(halo.transform);
-                springs.Add(Spawn("spring", new Vector3((min.x + max.x) * 0.5f, 0f, (min.z + max.z) * 0.5f), 0f, 1.7f));
+                springs.Add(Spawn("spring", new Vector3((min.x + max.x) * 0.5f, min.y, (min.z + max.z) * 0.5f), 0f, 1.7f));
             }
 
             IReadOnlyList<FixPlatform> logicPlatforms = sim.Physics.Platforms;

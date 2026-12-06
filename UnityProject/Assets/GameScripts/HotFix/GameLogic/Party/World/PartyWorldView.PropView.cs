@@ -69,6 +69,12 @@ namespace LobbySync.Demo.PartyIsland
                 conveyorMaterial.mainTextureOffset = offset;
                 for (int i = 0; i < rollers.Count; i++) rollers[i].Rotate(0f, conveyorSpeed * 2f / 0.18f * Mathf.Rad2Deg * deltaTime, 0f, Space.Self);
             }
+            if (westConveyorMaterial != null)
+            {
+                Vector2 offset = westConveyorMaterial.mainTextureOffset;
+                offset.y = (offset.y - 2f * deltaTime) % 1f;
+                westConveyorMaterial.mainTextureOffset = offset;
+            }
 
             foreach (KeyValuePair<int, Transform> pair in coins)
             {

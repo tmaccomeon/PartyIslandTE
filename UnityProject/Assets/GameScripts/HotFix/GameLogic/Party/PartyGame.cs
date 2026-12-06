@@ -84,6 +84,10 @@ namespace LobbySync.Demo.PartyIsland
             hud.OnEmote = emote => inputSource.QueueEmote(emote);
             hud.OnSound = sound => view?.PlayUi(sound);
             hud.OnQuit = QuitGame;
+            hud.IsAerialActive = () => view != null && view.Aerial.Active;
+            hud.OnToggleAerial = ToggleAerialMode;
+            hud.OnToggleAerialOrbit = () => { if (view != null && view.Aerial.Active) { view.Aerial.AutoOrbit = !view.Aerial.AutoOrbit; view.PlayUi("click"); } };
+            hud.OnToggleAerialPhoto = () => { if (view != null && view.Aerial.Active) { view.Aerial.PhotoMode = !view.Aerial.PhotoMode; view.PlayUi("click"); } };
             hud.ShowLogin().Forget();
 
             if (session.BotCount > 0) ShowPreview();
@@ -112,6 +116,7 @@ namespace LobbySync.Demo.PartyIsland
                 else if (args[i] == "--shots-weather-sync" && hasValue) shotDirector.EnableWeatherSync(args[i + 1]);
                 else if (args[i] == "--shots-park" && hasValue) shotDirector.EnablePark(args[i + 1]);
                 else if (args[i] == "--shots-touch" && hasValue) shotDirector.EnableTouch(args[i + 1]);
+                else if (args[i] == "--shots-upgrade" && hasValue) shotDirector.EnableUpgrade(args[i + 1]);
                 else if (args[i] == "--replay-hash" && hasValue)
                 {
                     // 确定性回放：6000 帧固定输入每 100 帧一个状态指纹，写完退出（验证各端一致用）
@@ -187,10 +192,19 @@ namespace LobbySync.Demo.PartyIsland
             view.PlayUi("start");
         }
 
+        void ToggleAerialMode()
+        {
+            if (view == null || !view.Alive) return;
+            bool next = !view.Aerial.Active;
+            view.SetAerialMode(next);
+            view.PlayUi(next ? "open" : "close");
+        }
+
         PartyInput ReadLocalInput()
         {
             if (InputOverride != null) return InputOverride();
             if (session.HasAutoPilot) return session.ReadLocalInput(inputSource, null, false);
+            if (view != null && view.Aerial.Active) return default(PartyInput);
 
             // 键盘给的是“相对镜头”的方向，这里按相机的水平角换算成世界方向再发出去。
             // 相机角度只在本机用，发给服务器的输入里没有它。
@@ -212,6 +226,17 @@ namespace LobbySync.Demo.PartyIsland
             }
 
             hud.HandleKeys();
+#if ENABLE_LEGACY_INPUT_MANAGER
+            if (view != null && view.Alive && !hud.IsTyping && !hud.MenuOpen && !hud.BigMapOpen && !hud.LoginVisible)
+            {
+                if (Input.GetKeyDown(KeyCode.V)) ToggleAerialMode();
+                else if (view.Aerial.Active)
+                {
+                    if (Input.GetKeyDown(KeyCode.R)) { view.Aerial.AutoOrbit = !view.Aerial.AutoOrbit; view.PlayUi("click"); }
+                    if (Input.GetKeyDown(KeyCode.H)) { view.Aerial.PhotoMode = !view.Aerial.PhotoMode; view.PlayUi("click"); }
+                }
+            }
+#endif
             if (inputDevice != null)
             {
                 bool blocked = hud.IsTyping || hud.MenuOpen || hud.BigMapOpen;
@@ -226,6 +251,15 @@ namespace LobbySync.Demo.PartyIsland
             {
                 if (client.Sync.State == SyncClientState.Running)
                 {
+                    if (view != null && view.Aerial.Active && client.Sim.Phase == PartyGamePhase.Playing)
+                    {
+                        PartyPlayer me = client.Sim.GetPlayer(client.PlayerId);
+                        if (me != null && me.InGame)
+                        {
+                            view.SetAerialMode(false);
+                            hud.Toast("抢金币开始，已切回角色视角");
+                        }
+                    }
                     PartyInput input = ReadLocalInput();
                     client.Sync.SetLocalInput(input);
                     bool manual = !session.HasAutoPilot && (InputOverride == null || LeadWithOverride);

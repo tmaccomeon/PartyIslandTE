@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text;
 using GameLogic;
+using LobbySync.Demo.PartyIsland.Rides;
 using LobbySync.Physics;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -14,16 +15,19 @@ namespace LobbySync.Demo.PartyIsland
     [Window(UILayer.UI, "IslandHudUI")]
     public class IslandHudUI : UIWindow
     {
-        Text _statusText, _rosterText, _chatText, _grabLabel;
+        Text _statusText, _rosterText, _chatText, _grabLabel, _hintText, _aerialBtnText, _aerialAltText, _aerialOrbitText, _aerialPhotoText;
         Image _stallDot, _dashFill, _grabIcon, _weatherIcon;
         InputField _chatField;
-        RectTransform _rosterPanel, _chatPanel;
-        GameObject _emoteBar;
-        bool _touchMode;
+        RectTransform _rosterPanel, _chatPanel, _statusPanel, _gearRect, _aerialRect;
+        GameObject _emoteBar, _aerialBar, _photoRestoreBtn;
+        bool _touchMode, _wasAerial, _wasPhoto;
         readonly List<string> _chatLines = new List<string>();
         readonly StringBuilder _builder = new StringBuilder();
         string _lastRoster = "";
         readonly List<RectTransform> _layoutPanels = new List<RectTransform>();
+        const string DefaultHint = "WASD 移动 · 空格 跳 · Shift 跑 · V 航拍 · M 地图\n右键拖动转视角 · 滚轮缩放 · 回车聊天 · Esc 菜单";
+        const string SwimHint = "正在游泳 · WASD 划水前进 · 空格 跃出水面/上岸 · V 航拍";
+        const string ShallowHint = "涉水漫步 · 继续前进进入深水游泳 · 空格 跳跃 · V 航拍";
 
         public IReadOnlyList<RectTransform> LayoutPanels => _layoutPanels;
         public bool IsTyping => _chatField != null && _chatField.gameObject.activeInHierarchy && _chatField.isFocused;
@@ -44,8 +48,20 @@ namespace LobbySync.Demo.PartyIsland
             _dashFill = FindChildComponent<Image>("m_go_EmoteBar/m_go_DashBadge/m_img_DashCooldown");
             _grabIcon = FindChildComponent<Image>("m_go_EmoteBar/m_go_GrabBadge/m_img_GrabIcon");
             _grabLabel = FindChildComponent<Text>("m_go_EmoteBar/m_go_GrabBadge/m_text_GrabKey");
-            _layoutPanels.Add((RectTransform)FindChild("m_go_StatusPanel"));
-            _layoutPanels.Add((RectTransform)FindChild("m_btn_Gear"));
+            _statusPanel = (RectTransform)FindChild("m_go_StatusPanel");
+            _gearRect = (RectTransform)FindChild("m_btn_Gear");
+            _aerialRect = (RectTransform)FindChild("m_btn_Aerial");
+            _aerialBtnText = _aerialRect != null ? FindChildComponent<Text>("m_btn_Aerial/m_text_Label") : null;
+            _aerialBar = FindChild("m_go_AerialBar")?.gameObject;
+            _aerialAltText = FindChildComponent<Text>("m_go_AerialBar/m_go_AerialDeck/m_text_AerialAlt");
+            _aerialOrbitText = FindChildComponent<Text>("m_go_AerialBar/m_go_AerialDeck/m_btn_AerialOrbit/m_text_Label");
+            _aerialPhotoText = FindChildComponent<Text>("m_go_AerialBar/m_go_AerialDeck/m_btn_AerialPhoto/m_text_Label");
+            _photoRestoreBtn = FindChild("m_btn_AerialPhotoRestore")?.gameObject;
+            _hintText = FindChildComponent<Text>("m_go_EmoteBar/m_text_Hint");
+
+            _layoutPanels.Add(_statusPanel);
+            _layoutPanels.Add(_gearRect);
+            if (_aerialRect != null) _layoutPanels.Add(_aerialRect);
             _layoutPanels.Add(_rosterPanel);
             _layoutPanels.Add(_chatPanel);
             _layoutPanels.Add((RectTransform)_emoteBar.transform);
@@ -69,6 +85,14 @@ namespace LobbySync.Demo.PartyIsland
                     _chatPanel.anchoredPosition = new Vector2(24f, 300f);
                     _chatPanel.gameObject.SetActive(false);
                 }
+                if (_aerialRect != null)
+                {
+                    _aerialRect.anchorMin = PartyUIBuilder.TL;
+                    _aerialRect.anchorMax = PartyUIBuilder.TL;
+                    _aerialRect.pivot = PartyUIBuilder.TL;
+                    _aerialRect.anchoredPosition = new Vector2(24f, -292f);
+                    _aerialRect.sizeDelta = new Vector2(118f, 52f);
+                }
                 if (gameObject.GetComponent<SafeAreaFitter>() == null)
                     gameObject.AddComponent<SafeAreaFitter>();
             }
@@ -89,6 +113,11 @@ namespace LobbySync.Demo.PartyIsland
                 PartyHud.PlaySound("open");
                 PartyHud.Current?.ShowPause(true);
             });
+            FindChildComponent<Button>("m_btn_Aerial")?.onClick.AddListener(() => PartyHud.Current?.OnToggleAerial?.Invoke());
+            FindChildComponent<Button>("m_go_AerialBar/m_go_AerialDeck/m_btn_AerialOrbit")?.onClick.AddListener(() => PartyHud.Current?.OnToggleAerialOrbit?.Invoke());
+            FindChildComponent<Button>("m_go_AerialBar/m_go_AerialDeck/m_btn_AerialPhoto")?.onClick.AddListener(() => PartyHud.Current?.OnToggleAerialPhoto?.Invoke());
+            FindChildComponent<Button>("m_go_AerialBar/m_go_AerialDeck/m_btn_AerialExit")?.onClick.AddListener(() => PartyHud.Current?.OnToggleAerial?.Invoke());
+            FindChildComponent<Button>("m_btn_AerialPhotoRestore")?.onClick.AddListener(() => PartyHud.Current?.OnToggleAerialPhoto?.Invoke());
             FindChildComponent<Button>("m_go_ChatPanel/m_btn_ChatSend").onClick.AddListener(() =>
             {
                 PartyHud.PlaySound("click");
@@ -171,8 +200,40 @@ namespace LobbySync.Demo.PartyIsland
                 _rosterText.text = rosterNow;
             }
 
-            RefreshActions(client);
+            RefreshActions(client, view);
             RefreshWeatherIcon(view);
+            RefreshAerial(view);
+        }
+
+        void RefreshAerial(PartyWorldView view)
+        {
+            bool aerial = view != null && view.Aerial.Active;
+            bool photo = aerial && view.Aerial.PhotoMode;
+            bool suppressHint = aerial && view.Aerial.SuppressRestoreHint;
+            if (aerial != _wasAerial || photo != _wasPhoto)
+            {
+                _wasAerial = aerial;
+                _wasPhoto = photo;
+                if (_statusPanel != null) _statusPanel.gameObject.SetActive(!photo);
+                if (_gearRect != null) _gearRect.gameObject.SetActive(!photo);
+                if (_aerialRect != null) _aerialRect.gameObject.SetActive(!photo);
+                // 航拍期间收起玩家榜和聊天面板：避免左下聊天栏与航拍底栏“海拔 XXm”重叠且不遮挡西岛全景
+                if (_rosterPanel != null) _rosterPanel.gameObject.SetActive(!aerial);
+                if (_chatPanel != null) _chatPanel.gameObject.SetActive(!aerial && !_touchMode);
+                if (_emoteBar != null && !_touchMode) _emoteBar.SetActive(!aerial);
+            }
+            if (_aerialBar != null && _aerialBar.activeSelf != (aerial && !photo))
+                _aerialBar.SetActive(aerial && !photo);
+            bool showRestore = photo && !suppressHint;
+            if (_photoRestoreBtn != null && _photoRestoreBtn.activeSelf != showRestore)
+                _photoRestoreBtn.SetActive(showRestore);
+            if (_aerialBtnText != null) _aerialBtnText.text = aerial ? "返回 V" : "航拍 V";
+            if (aerial && !photo && view != null)
+            {
+                if (_aerialAltText != null) _aerialAltText.text = "海拔 " + Mathf.RoundToInt(view.Aerial.Altitude) + "m";
+                if (_aerialOrbitText != null) _aerialOrbitText.text = view.Aerial.AutoOrbit ? "停止绕岛" : "绕岛 R";
+                if (_aerialPhotoText != null) _aerialPhotoText.text = "纯享 H";
+            }
         }
 
         void RefreshWeatherIcon(PartyWorldView view)
@@ -203,7 +264,7 @@ namespace LobbySync.Demo.PartyIsland
             _weatherIcon.color = tint;
         }
 
-        void RefreshActions(PartyClient client)
+        void RefreshActions(PartyClient client, PartyWorldView view)
         {
             PartyPlayer me = client.Sim.GetPlayer(client.PlayerId);
             FixBody body = client.Sim.Physics.GetBody(client.PlayerId);
@@ -212,6 +273,12 @@ namespace LobbySync.Demo.PartyIsland
             bool carrying = body.Carrying != 0;
             _grabIcon.color = carrying ? PartyUIBuilder.Gold : Color.white;
             _grabLabel.text = carrying ? "K 扔出去" : "K 抓举";
+            if (_hintText != null && (view == null || !view.Aerial.Active))
+            {
+                string want = me.State == PartyPlayerState.Swimming ? SwimHint
+                    : (me.Water.State == WaterState.Shallow ? ShallowHint : DefaultHint);
+                if (_hintText.text != want) _hintText.text = want;
+            }
         }
     }
 }
