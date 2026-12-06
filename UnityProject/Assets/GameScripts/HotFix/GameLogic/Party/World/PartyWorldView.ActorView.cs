@@ -14,14 +14,16 @@ namespace LobbySync.Demo.PartyIsland
         void Dress(Transform model, int playerId)
         {
             Material main = ColorMaterial(ColorFor(playerId));
+            bool modularAvatar = model.name.StartsWith("PartyAvatar");
             GameObject badge = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             Object.Destroy(badge.GetComponent<Collider>());
             badge.name = "color-badge";
             badge.transform.SetParent(model, false);
-            badge.transform.localPosition = new Vector3(0f, 0.52f, 0.39f);
+            badge.transform.localPosition = modularAvatar ? new Vector3(0f, 0.68f, 0.19f) : new Vector3(0f, 0.52f, 0.39f);
             badge.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            badge.transform.localScale = new Vector3(0.17f, 0.012f, 0.17f);
+            badge.transform.localScale = modularAvatar ? new Vector3(0.12f, 0.01f, 0.12f) : new Vector3(0.17f, 0.012f, 0.17f);
             badge.GetComponent<Renderer>().sharedMaterial = main;
+            if (modularAvatar) return;   // AvatarV4 prefab 已包含整套服装/帽子/背包，不再叠几何配饰。
 
             int look = client.LookOf(playerId);
             string[] hats = { "hat_viking", "hat_sun", "hat_bear", "hat_cat", "hat_penguin", "hat_headphones" };
@@ -166,10 +168,19 @@ namespace LobbySync.Demo.PartyIsland
                 actor.Root = new GameObject("Player " + body.Id).transform;
                 actor.Root.SetParent(root, false);
                 actor.Appearance = client.ColorOf(body.Id) * 16 + client.LookOf(body.Id);
-                GameObject prefab = assets.characters[client.LookOf(body.Id) % assets.characters.Length];
+                actor.LookIndex = client.LookOf(body.Id) % assets.characters.Length;
+                GameObject prefab = assets.characters[actor.LookIndex];
                 actor.Model = Object.Instantiate(prefab, actor.Root, false).transform;
                 actor.Model.localPosition = Vector3.zero;
                 actor.Animation = actor.Model.GetComponent<Animation>();
+                actor.Humanoid = actor.Model.GetComponentInChildren<Animator>(true);
+                Transform face = actor.Model.Find("Visual/FaceHead");
+                if (face == null)
+                {
+                    foreach (Transform child in actor.Model.GetComponentsInChildren<Transform>(true))
+                        if (child.name == "FaceHead") { face = child; break; }
+                }
+                actor.FaceRenderer = face != null ? face.GetComponent<SkinnedMeshRenderer>() : null;
                 if (actor.Animation != null)
                 {
                     foreach (AnimationState state in actor.Animation)
@@ -323,6 +334,38 @@ namespace LobbySync.Demo.PartyIsland
             return speed > 0.5f ? "walk" : "idle";
         }
 
+        /// <summary>把旧逻辑动作名映射到 AvatarV4 humanoid 剪辑。保留旧名是为了兼容 Kenney 回退模型。</summary>
+        string HumanoidClip(string clip, PartyPlayer player, FixBody body)
+        {
+            switch (clip)
+            {
+                case "walk": return player.State == PartyPlayerState.Swimming ? "SwimLoop" : "WalkLoop";
+                case "sprint": return "Sprint_loop";
+                case "jump": return "Jump";
+                case "fall": return body.Velocity.Y.ToFloat() < -5f ? "HighFall_loop" : "JumpLoop";
+                case "die": return body.Grounded ? "Dizzy_loop" : "HighFall_loop";
+                case "pick-up": return "Hurt_loop";
+                case "crouch":
+                    if (player.State == PartyPlayerState.Dash) return "Dash";
+                    if (player.State == PartyPlayerState.Riding) return "JubiSlide_loop";
+                    return "BenchSitIdleLoop";
+                case "sit": return "GroundSitIdleLoop";
+                case "emote-yes": return "Cheer_loop";
+                case "emote-no": return "Laugh_loop";
+                case "interact-right": return "Peace";
+                case "holding-both": return "ItemHold_loop";
+                default: return "IdleLoop";
+            }
+        }
+
+        string AvatarFaceFor(PartyPlayer player, FixBody body)
+        {
+            if (player.State == PartyPlayerState.Stunned || body.HeldBy != 0) return "dizzy";
+            if (player.State == PartyPlayerState.Emote) return player.Emote == 2 ? "cry" : "happy";
+            if (player.State == PartyPlayerState.GetUp) return "cry";
+            return "default";
+        }
+
         /// <summary>每个渲染帧：角色的插值、动画、挤压形变、脚步声。</summary>
         void RenderActors(float alpha, float deltaTime)
         {
@@ -380,7 +423,29 @@ namespace LobbySync.Demo.PartyIsland
                     actor.Freeze -= deltaTime;
                     foreach (AnimationState state in actor.Animation) state.speed = frozen ? 0f : animSpeed;
                 }
-                if (clip != actor.Clip && actor.Animation != null && actor.Animation.GetClip(clip) != null)
+                if (actor.Humanoid != null)
+                {
+                    actor.Humanoid.speed = actor.Freeze > 0f ? 0f : animSpeed;
+                    if (clip != actor.Clip)
+                    {
+                        actor.Clip = clip;
+                        actor.Humanoid.CrossFadeInFixedTime(HumanoidClip(clip, player, body), 0.12f, 0);
+                    }
+                    if (actor.FaceRenderer != null)
+                    {
+                        string expression = AvatarFaceFor(player, body);
+                        if (expression != actor.FaceExpression)
+                        {
+                            Material faceMaterial = assets.GetMaterial("avatar_face_" + actor.LookIndex + "_" + expression);
+                            if (faceMaterial != null)
+                            {
+                                actor.FaceRenderer.sharedMaterial = faceMaterial;
+                                actor.FaceExpression = expression;
+                            }
+                        }
+                    }
+                }
+                else if (clip != actor.Clip && actor.Animation != null && actor.Animation.GetClip(clip) != null)
                 {
                     actor.Clip = clip;
                     actor.Animation.CrossFade(clip, 0.12f);
@@ -388,18 +453,30 @@ namespace LobbySync.Demo.PartyIsland
 
                 if (actor.DashTrail != null)
                     actor.DashTrail.emitting = player.State == PartyPlayerState.Dash || clip == "sprint";
-                bool tumbling = player.State == PartyPlayerState.Dash || (player.State == PartyPlayerState.Stunned && !body.Grounded);
-                if (tumbling) actor.Spin += (player.State == PartyPlayerState.Dash ? 1200f : 540f) * deltaTime;
-                else actor.Spin = Mathf.MoveTowardsAngle(actor.Spin, 0f, 900f * deltaTime);
-                float wobble = body.HeldBy != 0 ? Mathf.Sin(Time.time * 18f + actor.Id) * 14f : 0f;
-                Quaternion spin = Quaternion.Euler(actor.Spin, 0f, wobble);
-                Vector3 pivot = Vector3.up * 0.45f;
-                actor.Model.localRotation = spin;
-                actor.Model.localPosition = pivot - spin * pivot;
+                if (actor.Humanoid != null)
+                {
+                    // 人形角色有真正的 Dash/受击动画，不再像水滴玩偶一样翻滚和压扁。
+                    actor.Model.localRotation = Quaternion.identity;
+                    actor.Model.localPosition = Vector3.zero;
+                    actor.Model.localScale = Vector3.one;
+                    actor.Spin = 0f;
+                    actor.Squash = 0f;
+                }
+                else
+                {
+                    bool tumbling = player.State == PartyPlayerState.Dash || (player.State == PartyPlayerState.Stunned && !body.Grounded);
+                    if (tumbling) actor.Spin += (player.State == PartyPlayerState.Dash ? 1200f : 540f) * deltaTime;
+                    else actor.Spin = Mathf.MoveTowardsAngle(actor.Spin, 0f, 900f * deltaTime);
+                    float wobble = body.HeldBy != 0 ? Mathf.Sin(Time.time * 18f + actor.Id) * 14f : 0f;
+                    Quaternion spin = Quaternion.Euler(actor.Spin, 0f, wobble);
+                    Vector3 pivot = Vector3.up * 0.45f;
+                    actor.Model.localRotation = spin;
+                    actor.Model.localPosition = pivot - spin * pivot;
 
-                actor.Squash = Mathf.MoveTowards(actor.Squash, 0f, deltaTime * 1.6f);
-                float squash = actor.Squash;
-                actor.Model.localScale = new Vector3(1f + squash * 0.6f, 1f - squash, 1f + squash * 0.6f);
+                    actor.Squash = Mathf.MoveTowards(actor.Squash, 0f, deltaTime * 1.6f);
+                    float squash = actor.Squash;
+                    actor.Model.localScale = new Vector3(1f + squash * 0.6f, 1f - squash, 1f + squash * 0.6f);
+                }
 
                 if ((clip == "walk" || clip == "sprint") && player.State != PartyPlayerState.Swimming)
                 {
@@ -422,7 +499,7 @@ namespace LobbySync.Demo.PartyIsland
     /// </summary>
     public static class PartyAnimNaturalSpeed
     {
-        public const float Walk = 4.2f;
-        public const float Sprint = 6.4f;
+        public const float Walk = 1.8f;
+        public const float Sprint = 4.8f;
     }
 }

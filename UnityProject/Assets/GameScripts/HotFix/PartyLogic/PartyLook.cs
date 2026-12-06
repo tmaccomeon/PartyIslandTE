@@ -7,12 +7,12 @@ namespace LobbySync.Demo.PartyIsland
     public static class PartyLook
     {
         public const int Count = 12;
-        public const int CharacterCount = 5;
+        public const int CharacterCount = 12;
 
         public static readonly string[] Names =
         {
-            "圆圆", "点点", "条条", "糖糖", "团团", "企企",
-            "猫猫", "熊熊", "酷酷", "雪雪", "龟龟", "巾巾"
+            "派对背带", "雪花毛衣", "水手服", "独角兽", "熊熊装", "企鹅雪装",
+            "摇滚明星", "忍者", "英雄斗篷", "小鸡装", "机器人", "猫耳围巾"
         };
 
         // 0 维京帽、1 遮阳帽、2 熊耳帽、3 猫耳帽、4 企鹅帽、5 耳机；-1 不戴。

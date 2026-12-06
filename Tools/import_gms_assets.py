@@ -79,6 +79,13 @@ ENTRIES: list[tuple[str, str]] = [
     ("AAResourcesExtends/Avatar/AvatarEditor/Hat/Hat_Cat", "Avatar/Hat/Hat_Cat"),
     ("AAResourcesExtends/Avatar/AvatarEditor/Hat/Hat_Penguin", "Avatar/Hat/Hat_Penguin"),
     ("AAResourcesExtends/Avatar/AvatarEditor/Hat/Headphones_Apple", "Avatar/Hat/Headphones_Apple"),
+    ("AAResourcesExtends/Avatar/AvatarEditor/Hat/Chicken_Suit", "Avatar/Hat/Chicken_Suit"),
+    ("AAResourcesExtends/Avatar/AvatarEditor/Hat/Hat_ninja", "Avatar/Hat/Hat_ninja"),
+    ("AAResourcesExtends/Avatar/AvatarEditor/Hat/Heroic_Costume", "Avatar/Hat/Heroic_Costume"),
+    ("AAResourcesExtends/Avatar/AvatarEditor/Hat/Robot_Costume", "Avatar/Hat/Robot_Costume"),
+    ("AAResourcesExtends/Avatar/AvatarEditor/Hat/SailorUniform", "Avatar/Hat/SailorUniform"),
+    ("AAResourcesExtends/Avatar/AvatarEditor/Hat/UnicornPrincess", "Avatar/Hat/UnicornPrincess"),
+    ("AAResourcesExtends/Avatar/AvatarEditor/Hat/Hat_Snowman", "Avatar/Hat/Hat_Snowman"),
     ("AAResourcesExtends/Avatar/AvatarEditor/Glasses/Glasses_00", "Avatar/Glasses/Glasses_00"),
     ("AAResourcesExtends/Avatar/AvatarEditor/Glasses/Glasses_01", "Avatar/Glasses/Glasses_01"),
     ("AAResourcesExtends/Avatar/AvatarEditor/Glasses/Glasses_Ski", "Avatar/Glasses/Glasses_Ski"),
@@ -128,6 +135,164 @@ ENTRIES: list[tuple[str, str]] = [
     ("AAResourcesExtends/UI_Art/Badges/HeroBadge-Beta-Gold.png", "UI/Badges/HeroBadge-Gold.png"),
     ("AAResourcesExtends/UI_Art/Badges/HeroBadge-Beta-Amethyst.png", "UI/Badges/HeroBadge-Amethyst.png"),
 ]
+# ---------------------------------------------------------------------------
+# Second-pass carnival island overhaul set. These entries are deliberately
+# file-level (rather than whole AvatarEditor directories) so multi-color costume
+# folders do not pull hundreds of unused texture variants into the project.
+# ---------------------------------------------------------------------------
+
+AVATAR_CLIPS = [
+    "IdleLoop", "WalkLoop", "RunLoop", "Sprint_loop", "Jump", "JumpLoop", "HighFall_loop", "Dash",
+    "SwimLoop", "ItemHold_loop", "ItemGrab_loop", "ItemThrow_loop", "Hurt_loop", "Dizzy_loop",
+    "Defeated", "DefeatedLoop", "Cheer_loop", "Laugh_loop", "JubiSlide_loop", "GroundSitIdleLoop",
+    "BenchSitIdleLoop", "Push_loop", "Pull_loop", "Peace", "MartialArtsBow",
+]
+ENTRIES.extend(
+    (f"AAResourcesExtends/Avatar/AvatarV4/Clips/{clip}.anim", f"Avatar/Clips/{clip}.anim")
+    for clip in AVATAR_CLIPS
+)
+ENTRIES.extend([
+    ("AAResourcesExtends/Avatar/AvatarV4/AvatarV4Fbx.fbx", "Avatar/Core/AvatarV4Fbx.fbx"),
+    ("AAResourcesExtends/Avatar/AvatarEditor/Body/Body/Body.fbx", "Avatar/Body/Body/Body.fbx"),
+])
+ENTRIES.extend(
+    (f"AAResourcesExtends/Avatar/AvatarEditor/Head/Head_0{i}/Head_0{i}.fbx", f"Avatar/Head/Head_0{i}/Head_0{i}.fbx")
+    for i in range(4)
+)
+ENTRIES.extend(
+    (f"AAResourcesExtends/Avatar/AvatarEditor/Hair/Hair_0{i}/Hair_0{i}.fbx", f"Avatar/Hair/Hair_0{i}/Hair_0{i}.fbx")
+    for i in range(6)
+)
+ENTRIES.extend(
+    ("AAResourcesExtends/Avatar/AvatarEditor/Face/" + name, "Avatar/Face/" + name)
+    for name in ["Face_Default_color.png", "Face_Happy_color.png", "Face_Dizzy_color.png", "Face_Cry_color.png"]
+)
+
+AVATAR_OUTFIT_FILES = [
+    "Top/Shirt_Striped_Overalls/Shirt_Striped_Overalls.fbx",
+    "Bottom/Pants_Striped_Overalls/Pants_Striped_Overalls.fbx",
+    "Shoes/Shoes_Hightop_Sneakers/Shoes_Hightop_Sneakers.fbx",
+    "Top/Shirt_07_UglyXmasSweater/Shirt_07_UglyXmasSweater.fbx",
+    "Bottom/Pants_00/Pants_00.fbx",
+    "Top/SailorUniform/SailorUniform_UP.fbx",
+    "Bottom/SailorUniform/SailorUniform_Pants.fbx",
+    "Shoes/SailorUniform/SailorUniform_Shoes.fbx",
+    "Top/Shirt_ninja/Shirt_ninja.fbx",
+    "Bottom/Pants_ninja/Pants_ninja.fbx",
+    "Shoes/Shoes_ninja/Shoes_ninja.fbx",
+    "Top/UnicornPrincess/Shirt_Unicorn_Princess.fbx",
+    "Bottom/UnicornPrincess/Skirt_Unicorn_Princess.fbx",
+    "Shoes/UnicornPrincess/Shoes_Unicorn_Princess.fbx",
+    "Top/Rocker_Girl/Shirt_Rocker_Girl_Costume.fbx",
+    "Bottom/Rocker_Girl/Shorts_Rocker_Girl_Costume.fbx",
+    "Shoes/Rocker_Girl/Shoes_Rocker_Girl_Costume.fbx",
+    "Top/Heroic_Costume/Shirt_Heroic_Costume.fbx",
+    "Bottom/Heroic_Costume/Pants_Heroic_Costume.fbx",
+    "Shoes/Heroic_Costume/Shoes_Heroic_Costume.fbx",
+    "Top/Shirt_Snowflake/Shirt_Snowflake.fbx",
+    "Bottom/Pants_Snowflake/Pants_Snowflake.fbx",
+    "Shoes/Shoes_Snow/Shoes_Snow.fbx",
+    "Top/Chicken_Suit/Shirt_ChickenSuit.fbx",
+    "Bottom/Chicken_Suit/Pants_ChickenSuit.fbx",
+    "Shoes/Chicken_Suit/Shoes_ChickenSuit.fbx",
+    "Top/Bear_Costume/Shirt_Bear_Costume.fbx",
+    "Bottom/Bear_Costume/Pants_Bear_Costume.fbx",
+    "Shoes/Bear_Costume/Shoes_Bear_Costume.fbx",
+    "Top/Robot_Costume/Shirt_Robot_Costume.fbx",
+    "Bottom/Robot_Costume/Pants_Robot_Costume.fbx",
+    "Shoes/Robot_Costume/Shoes_Robot_Costume.fbx",
+]
+ENTRIES.extend(
+    ("AAResourcesExtends/Avatar/AvatarEditor/" + name, "Avatar/" + name)
+    for name in AVATAR_OUTFIT_FILES
+)
+
+for outfit in AVATAR_OUTFIT_FILES:
+    source_dir = SOURCE / "AAResourcesExtends" / "Avatar" / "AvatarEditor" / rel(outfit).parent
+    if not source_dir.exists():
+        continue
+    for material in sorted(source_dir.glob("mat_*.mat")):
+        source_rel = material.relative_to(SOURCE).as_posix()
+        dest_rel = "Avatar/" + outfit.rsplit("/", 1)[0] + "/" + material.name
+        ENTRIES.append((source_rel, dest_rel))
+for hair_index in range(6):
+    hair_dir = SOURCE / "AAResourcesExtends" / "Avatar" / "AvatarEditor" / "Hair" / f"Hair_0{hair_index}"
+    if not hair_dir.exists():
+        continue
+    for material in sorted(hair_dir.glob("mat_*.mat")):
+        source_rel = material.relative_to(SOURCE).as_posix()
+        ENTRIES.append((source_rel, f"Avatar/Hair/Hair_0{hair_index}/" + material.name))
+ENTRIES.extend([
+    ("AAResourcesExtends/Avatar/AvatarEditor/Hat/Hat_Tiara", "Avatar/Hat/Hat_Tiara"),
+    ("AAResourcesExtends/Avatar/AvatarEditor/Hat/Hat_49_PeterPan", "Avatar/Hat/Hat_49_PeterPan"),
+])
+
+OPT_PREFABS = [
+    "Island450G_1_90.prefab", "Island270G_1_90.prefab", "Island150G_1_90.prefab", "Island90G_1_90.prefab",
+    "Island50G_90.prefab", "HotAirBalloon_90.prefab", "Tree01_90.prefab", "SM_GenTrees_01_90.prefab",
+    "SM_GenTrees_02_90.prefab", "SM_GenTrees_03_90.prefab", "pine01_90.prefab", "Pine02_90.prefab",
+    "CampusTreeB_90.prefab", "CampusTreeS_90.prefab", "Autumn_Flower_01_90.prefab", "Autumn_Flower_02_90.prefab",
+    "Autumn_Flower_05_90.prefab", "Autumn_Grass_01_90.prefab", "Autumn_Grass_02_90.prefab", "Autumn_Mushroom_01_90.prefab",
+    "Hedge_01_90.prefab", "Hedge_02_90.prefab", "Rock_Pile_01_90.prefab", "Rock_Pile_02_90.prefab",
+    "LogFence01_90.prefab", "LogFence02_90.prefab", "Lamppost_90.prefab", "SM_LampPost_90.prefab",
+    "Bench_90.prefab", "SM_WoodBench_90.prefab", "Boat002_90.prefab", "Boat003_90.prefab", "Dock001_90.prefab",
+    "WelcomeSign_90.prefab", "Signboard_90.prefab", "ColorFence_90.prefab", "ArkseedStatue_90.prefab",
+    "GritsterStatue_90.prefab", "HammerInflatable_90.prefab", "ArcadeMachine01_90.prefab", "ArcadeMachine02_90.prefab",
+    "VendingMachine_90.prefab", "FoodBuildingTier1_90.prefab", "FoodBuildingTier2_90.prefab", "House_01_90.prefab",
+    "House_02_90.prefab", "House_03_90.prefab", "SM_LibraryExteriorTier1_90.prefab", "SM_SalonExteriorTier1_90.prefab",
+    "SM_StudentUnionExteriorTier1_90.prefab", "TicketOffice_90.prefab", "SM_Kiosk_90.prefab",
+    "Props/FloatingIsland_90.prefab", "Props/FT_LG_Treehouse_90.prefab", "Props/FT_Treehouse_90.prefab",
+    "Props/Arch_Blue_90.prefab", "Props/Arch_Red_90.prefab", "Props/Arch_Recess_90.prefab",
+    "Props/Carnival_Tent_1_90.prefab", "Props/Carnival_Tent_2_90.prefab", "Props/Carnival_Tent_3_90.prefab",
+    "Props/Carnival_Tent_4_90.prefab", "Props/Carnival_Tent_5_90.prefab", "Props/Carnival_Tent_6_90.prefab",
+    "Props/Carnival_Tent_7_90.prefab", "Props/Prop-CarnivalSign_90.prefab", "Props/Prop-CarnivalTent_90.prefab",
+    "Props/Prop-Banner_Combined_90.prefab", "Props/Heroic_Holidays_Banner_v1_90.prefab", "Props/Heroic_Holidays_Banner_v2_90.prefab",
+    "Props/Prop-5_Toys_UnorganizedPile_90.prefab", "Props/Prop-5_Toys_UnorganizedPile_Toy1_90.prefab",
+    "Props/Prop-5_Toys_Rubiks_90.prefab", "Props/Prop-5_Toys_SoccerBall_90.prefab", "Props/Prop-PicnicTable_90.prefab",
+    "SolidColorModel/Stall1_90.prefab", "SolidColorModel/Stall2_90.prefab", "SolidColorModel/Stall3_90.prefab",
+]
+ENTRIES.extend(
+    ("AAResourcesExtends/Assets_Opt/" + name, "Opt/" + name.split("/")[-1])
+    for name in OPT_PREFABS
+)
+
+EFFECT_PREFABS = [
+    "JMOAssets/CFX_Firework_Trails_Gravity.prefab", "VFXAssets/VFX_CoinBurst.prefab", "VFXAssets/VFX_CoinBurstLittle.prefab",
+    "VFXAssets/VFX_Spawn.prefab", "FC/TeleportEffect.prefab", "FC/JumpTrail.prefab", "FC/Buff_Spring.prefab",
+    "FC/EndFireWork.prefab", "VFXAssets/VFX_Dizzy_Stars.prefab", "FC/Poof_Effect.prefab", "FC/DefeatedSmoke.prefab",
+    "FC/Bubbles.prefab", "VFXAssets/Campus_Waterfall.prefab", "FC/Rain.prefab",
+]
+ENTRIES.extend(
+    ("AAResourcesExtends/Packages/Effect/" + name, "Effects/" + name.split("/")[-1])
+    for name in EFFECT_PREFABS
+)
+
+ENTRIES.extend([
+    ("AAResourcesExtends/Skybox/HL_Sky3_x4096.png", "Sky/HL_Sky3_x4096.png"),
+    ("AAResourcesExtends/Skybox/HL_SkyDark_x4096.png", "Sky/HL_SkyDark_x4096.png"),
+    ("AAResourcesExtends/Skybox/dawn_x4096.png", "Sky/dawn_x4096.png"),
+    ("AAResourcesExtends/Skybox/dusk1_x4096.png", "Sky/dusk1_x4096.png"),
+])
+
+CARNIVAL_UI = [
+    ("AAResourcesExtends/UI/UIicon/HL-UIs-sliced/window Sliced.png", "UI/Frames/window_sliced.png"),
+    ("AAResourcesExtends/UI/UIicon/HL-UIs-sliced/frameBG Sliced.png", "UI/Frames/frame_bg_sliced.png"),
+    ("AAResourcesExtends/UI/UIicon/HL-UIs-sliced/HL_UI-CHB-Window Sliced.png", "UI/Frames/chb_window_sliced.png"),
+    ("AAResourcesExtends/UI/UIicon/HL-UIs-sliced/HL_UI_CHB-btnLarge-Blue Sliced.png", "UI/Frames/btn_large_blue.png"),
+    ("AAResourcesExtends/UI/UIicon/HL-UIs-sliced/HL_UI_CHB-btnLarge-Orange Sliced.png", "UI/Frames/btn_large_orange.png"),
+    ("AAResourcesExtends/UI/UIicon/HL-UIs-sliced/HL_UI_CHB-btnSmall-green Sliced.png", "UI/Frames/btn_small_green.png"),
+    ("AAResourcesExtends/UI/UIicon/HL-UIs-sliced/HL_UI-Banner.png", "UI/Frames/banner.png"),
+    ("AAResourcesExtends/UI_Art/Buttons/Btn_Blue-blank.png", "UI/Buttons/btn_blue_blank.png"),
+    ("AAResourcesExtends/UI_Art/Buttons/Btn_Green-blank.png", "UI/Buttons/btn_green_blank.png"),
+    ("AAResourcesExtends/UI_Art/Buttons/Btn_Orange-blank.png", "UI/Buttons/btn_orange_blank.png"),
+    ("AAResourcesExtends/UI_Art/Buttons/Btn_QuickChat-default.png", "UI/Buttons/btn_quickchat.png"),
+    ("AAResourcesExtends/UI_Art/Buttons/Btn_home.png", "UI/Buttons/btn_home.png"),
+    ("AAResourcesExtends/2D UI Assets/UI/UI_Nameplates/UI-Nameplates_Basic_Blue_Comic.png", "UI/Nameplates/blue_comic.png"),
+    ("AAResourcesExtends/2D UI Assets/UI/UI_Nameplates/UI-Nameplates_Basic_Yellow_Stars.png", "UI/Nameplates/yellow_stars.png"),
+    ("AAResourcesExtends/2D UI Assets/UI/UI_Nameplates/UI-Nameplates_Basic_Pink_Hearts.png", "UI/Nameplates/pink_hearts.png"),
+    ("AAResourcesExtends/2D UI Assets/UI/UI_Nameplates/UI-Nameplates_Basic_SkyBlue_Sky.png", "UI/Nameplates/skyblue_sky.png"),
+]
+ENTRIES.extend(CARNIVAL_UI)
 
 
 def read_guid(meta: Path) -> str | None:
@@ -166,6 +331,27 @@ def build_index() -> dict[str, Path]:
     return index
 
 
+def strip_mesh_colliders(text: str) -> str:
+    """Remove baked-scene MeshCollider blocks from optimized visual prefabs."""
+    if "MeshCollider:" not in text:
+        return text
+    parts = re.split(r"(?m)^--- ", text)
+    out = [parts[0]]
+    removed: set[str] = set()
+    for doc in parts[1:]:
+        full = "--- " + doc
+        if re.search(r"(?m)^MeshCollider:", full):
+            m = re.match(r"--- !u!\d+ &(\d+)", full)
+            if m:
+                removed.add(m.group(1))
+            continue
+        out.append(full)
+    text = "".join(out)
+    for file_id in removed:
+        text = re.sub(rf"(?m)^\s*- component: \{{fileID: {file_id}\}}\n", "", text)
+    return text
+
+
 def copy_file(src: Path, dst: Path) -> bool:
     if not src.exists():
         print(f"[gms-import] MISSING {src}")
@@ -174,7 +360,17 @@ def copy_file(src: Path, dst: Path) -> bool:
     shutil.copy2(src, dst)
     src_meta = Path(str(src) + ".meta")
     if src_meta.exists():
-        shutil.copy2(src_meta, Path(str(dst) + ".meta"))
+        dst_meta = Path(str(dst) + ".meta")
+        shutil.copy2(src_meta, dst_meta)
+        if src.suffix.lower() in {".fbx", ".obj"}:
+            meta_text = dst_meta.read_text(encoding="utf-8", errors="ignore")
+            meta_text = re.sub(r"generateSecondaryUV:\s*1", "generateSecondaryUV: 0", meta_text)
+            dst_meta.write_text(meta_text, encoding="utf-8")
+    if src.suffix.lower() == ".prefab" and src.name.endswith("_90.prefab"):
+        text = dst.read_text(encoding="utf-8", errors="ignore")
+        stripped = strip_mesh_colliders(text)
+        if stripped != text:
+            dst.write_text(stripped, encoding="utf-8")
     return True
 
 
@@ -202,7 +398,10 @@ def copy_entry(src: Path, dst: Path, copied: set[Path]) -> int:
 def dependency_text(path: Path) -> str:
     parts = []
     if path.suffix.lower() in TEXT_EXTENSIONS and path.stat().st_size < 8 * 1024 * 1024:
-        parts.append(path.read_text(encoding="utf-8", errors="ignore"))
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        if path.suffix.lower() == ".prefab" and path.name.endswith("_90.prefab"):
+            text = strip_mesh_colliders(text)
+        parts.append(text)
     meta = Path(str(path) + ".meta")
     if meta.exists() and meta.stat().st_size < 1024 * 1024:
         parts.append(meta.read_text(encoding="utf-8", errors="ignore"))
@@ -230,6 +429,8 @@ def copy_dependencies(copied: set[Path], index: dict[str, Path]) -> int:
             seen_guids.add(guid)
             dep = index.get(guid)
             if dep is None or not dep.exists() or dep.is_dir() or dep.resolve() in copied:
+                continue
+            if dep.suffix.lower() in {".cs", ".asmdef", ".dll", ".unity"}:
                 continue
             try:
                 relative = dep.relative_to(SOURCE)

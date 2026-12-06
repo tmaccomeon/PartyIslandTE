@@ -90,43 +90,84 @@ namespace LobbySync.Demo.PartyIsland
             ps.Emit(count);
         }
 
+        bool PlayPrefab(string modelName, Vector3 position, float scale, float life)
+        {
+            GameObject prefab = assets.GetModel(modelName);
+            if (prefab == null) return false;
+            GameObject effect = Object.Instantiate(prefab, root, false);
+            effect.transform.position = position;
+            effect.transform.localScale = Vector3.one * scale;
+            foreach (Collider collider in effect.GetComponentsInChildren<Collider>(true)) Object.Destroy(collider);
+            foreach (ParticleSystem ps in effect.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                ParticleSystem.MainModule main = ps.main;
+                main.playOnAwake = true;
+                ps.Play(true);
+            }
+            Object.Destroy(effect, life);
+            return true;
+        }
+
         public void Dust(Vector3 position, int count = 8) => Emit("dust", position + Vector3.up * 0.1f, count);
 
         public void Hit(Vector3 position)
         {
-            Emit("hit", position + Vector3.up * 0.6f, 14);
-            Emit("spark", position + Vector3.up * 0.6f, 10);
+            if (!PlayPrefab("fxprefab_poof_effect", position + Vector3.up * 0.35f, 1.1f, 1.8f))
+            {
+                Emit("hit", position + Vector3.up * 0.6f, 14);
+                Emit("spark", position + Vector3.up * 0.6f, 10);
+            }
         }
 
         public void Coin(Vector3 position)
         {
-            Emit("coin", position, 14);
-            Emit("spark", position + Vector3.up * 0.15f, 6);
+            if (!PlayPrefab("fxprefab_vfx_coinburstlittle", position, 1.25f, 2.0f))
+            {
+                Emit("coin", position, 14);
+                Emit("spark", position + Vector3.up * 0.15f, 6);
+            }
         }
 
         public void Spring(Vector3 position)
         {
-            Emit("ring", position + Vector3.up * 0.3f, 3);
-            Emit("dust", position + Vector3.up * 0.3f, 6);
+            if (!PlayPrefab("fxprefab_buff_spring", position + Vector3.up * 0.15f, 1.1f, 1.7f))
+            {
+                Emit("ring", position + Vector3.up * 0.3f, 3);
+                Emit("dust", position + Vector3.up * 0.3f, 6);
+            }
         }
 
         public void Respawn(Vector3 position)
         {
-            Emit("magic", position + Vector3.up * 0.6f, 20);
-            Emit("ring", position + Vector3.up * 0.2f, 4);
-            Emit("spark", position + Vector3.up * 0.9f, 8);
+            if (!PlayPrefab("fxprefab_vfx_spawn", position, 1.1f, 2.5f) && !PlayPrefab("fxprefab_teleporteffect", position, 1.1f, 2.5f))
+            {
+                Emit("magic", position + Vector3.up * 0.6f, 20);
+                Emit("ring", position + Vector3.up * 0.2f, 4);
+                Emit("spark", position + Vector3.up * 0.9f, 8);
+            }
         }
 
         public void Confetti(Vector3 position)
         {
-            Emit("confetti", position + Vector3.up * 1.5f, 90);
-            Emit("confetti2", position + Vector3.up * 1.5f, 90);
+            if (!PlayPrefab("fxprefab_endfirework", position + Vector3.up * 0.8f, 1.25f, 4.5f))
+            {
+                Emit("confetti", position + Vector3.up * 1.5f, 90);
+                Emit("confetti2", position + Vector3.up * 1.5f, 90);
+            }
+        }
+
+        public void Dizzy(Vector3 position)
+        {
+            PlayPrefab("fxprefab_vfx_dizzy_stars", position + Vector3.up * 1.05f, 0.9f, 1.8f);
         }
 
         public void WaterSplash(Vector3 position, int count = 12)
         {
-            Emit("splash", position + Vector3.up * 0.12f, count);
-            Emit("ring", position + Vector3.up * 0.05f, 2);
+            if (!PlayPrefab("fxprefab_bubbles", position + Vector3.up * 0.15f, 1.0f, 1.6f))
+            {
+                Emit("splash", position + Vector3.up * 0.12f, count);
+                Emit("ring", position + Vector3.up * 0.05f, 2);
+            }
         }
 
         public void FountainJet(Vector3 position, int count = 3)

@@ -156,18 +156,18 @@ namespace LobbySync.Demo.PartyIsland
             {
                 float s = isles[i, 2];
                 var at = new Vector3(isles[i, 0], -3f, isles[i, 1]);
-                bool detailed = i == 1 || i == 4;
-                if (detailed && SpawnFit("prop_floating_island", at, i * 37f, new Vector3(s, s * 0.55f, s * 0.8f)) != null) continue;
+                string[] islandModels = { "opt_island150g_1", "opt_island270g_1", "opt_floatingisland", "opt_island90g_1", "opt_island450g_1", "opt_island150g_1" };
+                if (SpawnFit(islandModels[i % islandModels.Length], at + Vector3.down * (2f + i % 3), i * 37f, new Vector3(s * 1.7f, s * 0.62f, s * 1.35f)) != null) continue;
                 MeshObject("far-isle", PartyMeshes.Frustum(new Vector3(s, s * 0.35f, s * 0.8f), new Vector2(0.6f, 0.6f)), at + Vector3.up * s * 0.17f, "far_island", false).transform.localRotation = Quaternion.Euler(0f, i * 37f, 0f);
                 MeshObject("far-isle-top", PartyMeshes.Frustum(new Vector3(s * 0.55f, s * 0.3f, s * 0.45f), new Vector2(1.5f, 1.5f)), at + Vector3.up * s * 0.5f, "far_island", false).transform.localRotation = Quaternion.Euler(0f, i * 37f + 20f, 0f);
             }
             string[] colors = { "coral", "gold", "mint" };
-            string[] balloonModels = { "prop_balloons_bundle_00", "prop_balloons_bundle_01", "prop_balloons_pink", "prop_balloons_blue" };
+            string[] balloonModels = { "opt_hotairballoon", "prop_balloons_pink", "prop_balloons_blue", "opt_hotairballoon", "prop_balloons_pink", "prop_balloons_blue" };
             for (int i = 0; i < 7; i++)
             {
                 float angle = i * 51f * Mathf.Deg2Rad;
                 Vector3 at = new Vector3(Mathf.Cos(angle) * (38f + i * 5f), 9f + i % 3 * 4f, Mathf.Sin(angle) * (34f + i * 4f));
-                Transform fitted = SpawnFit(balloonModels[i % balloonModels.Length], at, i * 31f, new Vector3(2.5f, 3.3f, 2.5f));
+                Transform fitted = SpawnFit(balloonModels[i % balloonModels.Length], at, i * 31f, balloonModels[i % balloonModels.Length] == "opt_hotairballoon" ? new Vector3(5.2f, 7.2f, 5.2f) : new Vector3(2.5f, 3.3f, 2.5f));
                 if (fitted != null)
                 {
                     balloons.Add(fitted);
@@ -217,6 +217,80 @@ namespace LobbySync.Demo.PartyIsland
                 }
                 i++;
             }
+        }
+
+        /// <summary>嘉年华高密度装饰层：只放在玩法边缘和角落，不覆盖碰撞，也不遮挡主路。</summary>
+        void BuildCarnivalDressing()
+        {
+            // 成品岛体外壳：压低到玩法地面以下，只露出岩石/土层/树根轮廓，让程序方块岛变成真正的浮岛。
+            SpawnFit("opt_island90g_1", new Vector3(0f, -20.4f, 0f), 12f, new Vector3(39f, 20f, 39f));
+            SpawnFit("opt_island270g_1", new Vector3(54f, -21.2f, 0f), -8f, new Vector3(52f, 22f, 42f));
+
+            // 出生岛南侧门面：售票亭、欢迎牌、拱门、雕像和气球，让第一眼就是嘉年华入口。
+            SpawnFit("opt_arch_blue", new Vector3(0f, 0f, -10.9f), 180f, new Vector3(5.6f, 4.1f, 1.5f));
+            SpawnFit("opt_ticketoffice", new Vector3(-6.8f, 0f, -13.7f), 35f, new Vector3(3.1f, 3.1f, 2.6f));
+            SpawnFit("opt_welcomesign", new Vector3(6.2f, 0f, -13.6f), -25f, new Vector3(3.3f, 2.2f, 0.8f));
+            SpawnFit("opt_gritsterstatue", new Vector3(0f, 0f, 13.2f), 180f, new Vector3(2.0f, 3.0f, 2.0f));
+            SpawnFit("prop_balloons_bundle_00", new Vector3(-3.9f, 0f, -9.4f), 15f, new Vector3(2.0f, 3.0f, 2.0f));
+            SpawnFit("prop_balloons_bundle_01", new Vector3(3.9f, 0f, -9.4f), -15f, new Vector3(2.0f, 3.0f, 2.0f));
+
+            // 四个边缘角落放帐篷/摊位/玩具堆，中央广场和逻辑机关保持净空。
+            SpawnFit("opt_carnival_tent_1", new Vector3(-18.0f, 0f, -7.8f), 42f, new Vector3(3.5f, 3.8f, 3.5f));
+            SpawnFit("opt_carnival_tent_2", new Vector3(18.0f, 0f, -7.6f), -42f, new Vector3(3.4f, 3.8f, 3.4f));
+            SpawnFit("opt_carnival_tent_3", new Vector3(-18.0f, 0f, 8.1f), 132f, new Vector3(3.5f, 3.8f, 3.5f));
+            SpawnFit("opt_carnival_tent_4", new Vector3(18.0f, 0f, 8.0f), -132f, new Vector3(3.4f, 3.8f, 3.4f));
+            SpawnFit("opt_stall1", new Vector3(-8.2f, 0f, 13.8f), 180f, new Vector3(3.1f, 2.8f, 2.0f));
+            SpawnFit("opt_stall2", new Vector3(8.2f, 0f, 13.8f), 180f, new Vector3(3.1f, 2.8f, 2.0f));
+            SpawnFit("opt_prop_5_toys_unorganizedpile", new Vector3(-5.8f, 0f, 13.2f), 25f, new Vector3(2.2f, 1.2f, 2.2f));
+            SpawnFit("opt_prop_5_toys_unorganizedpile_toy1", new Vector3(5.8f, 0f, 13.2f), -25f, new Vector3(2.2f, 1.2f, 2.2f));
+            SpawnFit("opt_hammerinflatable", new Vector3(11.6f, 0f, -13.5f), -35f, new Vector3(1.2f, 1.9f, 1.2f));
+            SpawnFit("opt_arcademachine01", new Vector3(-9.8f, 0f, -13.5f), 35f, new Vector3(1.3f, 2.0f, 1.0f));
+            SpawnFit("opt_vendingmachine", new Vector3(-12.0f, 0f, -13.5f), 35f, new Vector3(1.1f, 1.9f, 0.9f));
+
+            // 道路节点放灯柱、长椅、标牌；尺寸小，只补氛围。
+            Vector3[] lampPositions = { new Vector3(-3.8f, 0f, -3.8f), new Vector3(3.8f, 0f, -3.8f), new Vector3(-3.8f, 0f, 3.8f), new Vector3(3.8f, 0f, 3.8f), new Vector3(-9.8f, 0f, 0.8f), new Vector3(15.2f, 0f, 0.8f) };
+            for (int i = 0; i < lampPositions.Length; i++) SpawnFit("opt_sm_lamppost", lampPositions[i], i * 31f, new Vector3(0.75f, 2.7f, 0.75f));
+            SpawnFit("opt_bench", new Vector3(-6.2f, 0f, -3.7f), 90f, new Vector3(1.8f, 1.0f, 0.75f));
+            SpawnFit("opt_bench", new Vector3(6.2f, 0f, -3.7f), -90f, new Vector3(1.8f, 1.0f, 0.75f));
+            SpawnFit("opt_prop_picnictable", new Vector3(-10.6f, 0f, 4.4f), 25f, new Vector3(2.1f, 1.2f, 1.6f));
+            SpawnFit("opt_signboard", new Vector3(9.9f, 0f, 3.6f), -65f, new Vector3(1.4f, 1.8f, 0.5f));
+
+            // 外圈自然层：真实树、树篱、岩石和花代替纯色草地边缘。
+            string[] trees = { "opt_tree01", "opt_sm_gentrees_01", "opt_sm_gentrees_02", "opt_campustreeb", "opt_pine02" };
+            Vector2[] treePositions = { new Vector2(-17f, -4f), new Vector2(-17f, 4.5f), new Vector2(17f, -4.5f), new Vector2(17f, 4.2f), new Vector2(-7f, 14f), new Vector2(7f, 14f), new Vector2(-17f, 11f), new Vector2(17f, 11f) };
+            for (int i = 0; i < treePositions.Length; i++) SpawnFit(trees[i % trees.Length], new Vector3(treePositions[i].x, 0f, treePositions[i].y), i * 47f, new Vector3(2.0f, 3.5f, 2.0f));
+            string[] nature = { "opt_autumn_flower_01", "opt_autumn_flower_02", "opt_autumn_flower_05", "opt_autumn_grass_01", "opt_autumn_grass_02", "opt_autumn_mushroom_01" };
+            for (int i = 0; i < 28; i++)
+            {
+                float angle = i * 0.77f;
+                float x = Mathf.Cos(angle) * (12.5f + (i % 3));
+                float z = Mathf.Sin(angle) * (8.8f + (i % 2));
+                if (Mathf.Abs(x) < 4.5f && Mathf.Abs(z) < 4.5f) continue;
+                SpawnFit(nature[i % nature.Length], new Vector3(x, 0f, z), i * 29f, new Vector3(0.8f, 0.65f, 0.8f));
+            }
+
+            SpawnFit("opt_heroic_holidays_banner_v1", new Vector3(-9.82f, 1.72f, -8f), 90f, new Vector3(4.6f, 0.9f, 0.3f), false);
+            SpawnFit("opt_heroic_holidays_banner_v2", new Vector3(-12.5f, 1.72f, -4.82f), 0f, new Vector3(4.4f, 0.9f, 0.3f), false);
+            SpawnFit("opt_prop_carnivalsign", new Vector3(-12.5f, 3.0f, -4.75f), 0f, new Vector3(2.4f, 1.6f, 0.5f));
+            SpawnFit("prop_balloons_pink", new Vector3(-10.0f, 3.05f, -10.7f), 20f, new Vector3(1.4f, 2.0f, 1.4f));
+            SpawnFit("prop_balloons_blue", new Vector3(-14.8f, 3.05f, -5.0f), -30f, new Vector3(1.4f, 2.0f, 1.4f));
+
+            // 码头和小船：东侧水面不再空。
+            SpawnFit("opt_dock001", new Vector3(24.7f, -0.35f, 3.2f), 0f, new Vector3(5f, 1.1f, 2.2f));
+            SpawnFit("opt_boat002", new Vector3(28.5f, -2.85f, 5.6f), -35f, new Vector3(4.2f, 2.0f, 2.0f));
+
+            // 游乐园入口和边缘补强：原版设施仍在，先用成品门面和嘉年华设备包住视觉边界。
+            SpawnFit("opt_arch_red", new Vector3(35.2f, 0f, 8f), 90f, new Vector3(5.8f, 4.2f, 1.5f));
+            SpawnFit("opt_prop_banner_combined", new Vector3(35.3f, 3.0f, 8f), 90f, new Vector3(4.8f, 1.0f, 0.35f), false);
+            SpawnFit("opt_carnival_tent_5", new Vector3(40.5f, 0f, 16.8f), 150f, new Vector3(3.8f, 4.0f, 3.8f));
+            SpawnFit("opt_carnival_tent_6", new Vector3(69.5f, 0f, 16.2f), -135f, new Vector3(3.8f, 4.0f, 3.8f));
+            SpawnFit("opt_carnival_tent_7", new Vector3(69.5f, 0f, -2.5f), -85f, new Vector3(3.8f, 4.0f, 3.8f));
+            SpawnFit("opt_foodbuildingtier1", new Vector3(39.5f, 0f, -16.8f), 25f, new Vector3(5.0f, 5.2f, 4.0f));
+            SpawnFit("opt_house_01", new Vector3(49.5f, 0f, 17.3f), 180f, new Vector3(5.0f, 4.8f, 4.0f));
+            SpawnFit("opt_sm_kiosk", new Vector3(60.5f, 0f, 17.0f), 180f, new Vector3(2.6f, 2.8f, 2.2f));
+            SpawnFit("opt_stall3", new Vector3(55.0f, 0f, -17.0f), 10f, new Vector3(3.2f, 2.8f, 2.0f));
+            SpawnFit("opt_ft_lg_treehouse", new Vector3(70.0f, 0f, 10.5f), -120f, new Vector3(7.5f, 5.8f, 7.5f));
+            SpawnFit("opt_arkseedstatue", new Vector3(45.0f, 0f, 17.0f), 170f, new Vector3(1.8f, 2.8f, 1.8f));
         }
 
         void BuildEnvironment()
@@ -290,8 +364,14 @@ namespace LobbySync.Demo.PartyIsland
                         }
                         break;
                     case PartyBlockKind.Tree:
-                        treeModels.Add(Spawn(i % 2 == 0 ? "tree-pine" : "tree", new Vector3((min.x + max.x) * 0.5f, 0f, (min.z + max.z) * 0.5f), i * 47f, 1.7f));
-                        break;
+                        {
+                            string[] logicTrees = { "opt_campustreeb", "opt_tree01", "opt_campustreeb", "opt_tree01", "opt_campustreeb" };
+                            Vector3 treePos = new Vector3((min.x + max.x) * 0.5f, 0f, (min.z + max.z) * 0.5f);
+                            Transform tree = SpawnFit(logicTrees[i % logicTrees.Length], treePos, i * 47f, new Vector3(1.45f, 2.65f, 1.45f));
+                            if (tree == null) tree = Spawn(i % 2 == 0 ? "tree-pine" : "tree", treePos, i * 47f, 1.7f);
+                            treeModels.Add(tree);
+                            break;
+                        }
                     case PartyBlockKind.Fence:
                         bool alongX = max.x - min.x > max.z - min.z;
                         Spawn("fence-straight", new Vector3(Mathf.Floor(min.x) + 0.5f, 0f, Mathf.Floor(min.z) + 0.5f), alongX ? 180f : 90f);
@@ -349,6 +429,8 @@ namespace LobbySync.Demo.PartyIsland
             Spawn("tree-pine-small", new Vector3(29f, 0f, -3f), 0f, 1.8f);
             Spawn("chest", new Vector3(28.5f, 0f, 2.5f), -120f, 1.8f);
             Spawn("rocks", new Vector3(24.8f, 0f, 3.2f), 0f, 1.6f);
+
+            BuildCarnivalDressing();
 
             Scatter("flowers", 22, -15f, 15f, -11f, 11f, 1.4f);
             Scatter("flowers-tall", 12, -15f, 15f, -11f, 11f, 1.3f);

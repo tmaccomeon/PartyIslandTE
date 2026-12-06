@@ -34,6 +34,8 @@ Shader "PartyIsland/WeatherSky"
         _GroundColor ("Below Horizon", Color) = (0.56, 0.83, 0.96, 1)
         _HorizonPower ("Horizon Power", Range(0.2, 2)) = 0.6
         [NoScaleOffset] _CloudTex ("Cloud Noise (R, G)", 2D) = "black" {}
+        [NoScaleOffset] _SkyTex ("Panoramic Sky", 2D) = "black" {}
+        _SkyTexAmount ("Panoramic Sky Amount", Range(0, 1)) = 0.55
         _CloudColor ("Cloud Color", Color) = (1, 1, 1, 1)
         _CloudShade ("Cloud Shade", Color) = (0.33, 0.38, 0.47, 1)
         _CloudAmount ("Cloud Amount", Range(0, 1)) = 0.28
@@ -66,9 +68,10 @@ Shader "PartyIsland/WeatherSky"
             #include "UnityCG.cginc"
 
             sampler2D _CloudTex;
+            sampler2D _SkyTex;
             fixed4 _SkyTop, _SkyHorizon, _GroundColor;
             fixed4 _CloudColor, _CloudShade, _SunColor, _FlashColor;
-            half _HorizonPower, _CloudAmount, _CloudDarkness, _CloudSoftness;
+            half _HorizonPower, _CloudAmount, _CloudDarkness, _CloudSoftness, _SkyTexAmount;
             half _SunAmount, _Flash, _Exposure;
             float _CloudScale, _SunSize, _Rotation;
             float4 _CloudOffset, _SunDir;
@@ -112,6 +115,12 @@ Shader "PartyIsland/WeatherSky"
                 half up = pow(saturate(h) + 0.0001, _HorizonPower);
                 half3 col = lerp(_SkyHorizon.rgb, _SkyTop.rgb, up);
                 col = lerp(col, _GroundColor.rgb, saturate(-h * 5.0));
+
+                // 真实全景天空做底色；天气系统仍然叠加渐变色、云和太阳，因此阴雨天可以正常压暗。
+                float longitude = atan2(d.z, d.x) / (2.0 * UNITY_PI) + 0.5 + _Rotation / 360.0;
+                float latitude = asin(saturate(h)) / UNITY_PI + 0.5;
+                half3 photoSky = tex2D(_SkyTex, float2(longitude, latitude)).rgb;
+                col = lerp(col, photoSky, _SkyTexAmount * smoothstep(-0.08, 0.08, h));
 
                 // 云：把视线投到头顶的一个平面上取噪声，靠近地平线淡出。
                 float2 uv = d.xz / (max(h, 0.0) + 0.12) * _CloudScale;

@@ -66,6 +66,98 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             { "prop_carnival_tent_2", "Props/Carnival_Tent_2.fbx" },
             { "prop_carnival_tent_3", "Props/Carnival_Tent_3.fbx" },
             { "prop_treehouse", "Props/FT_Treehouse.fbx" },
+            { "opt_arcademachine01", "Opt/ArcadeMachine01_90.prefab" },
+            { "opt_arcademachine02", "Opt/ArcadeMachine02_90.prefab" },
+            { "opt_arch_blue", "Opt/Arch_Blue_90.prefab" },
+            { "opt_arch_recess", "Opt/Arch_Recess_90.prefab" },
+            { "opt_arch_red", "Opt/Arch_Red_90.prefab" },
+            { "opt_arkseedstatue", "Opt/ArkseedStatue_90.prefab" },
+            { "opt_autumn_flower_01", "Opt/Autumn_Flower_01_90.prefab" },
+            { "opt_autumn_flower_02", "Opt/Autumn_Flower_02_90.prefab" },
+            { "opt_autumn_flower_05", "Opt/Autumn_Flower_05_90.prefab" },
+            { "opt_autumn_grass_01", "Opt/Autumn_Grass_01_90.prefab" },
+            { "opt_autumn_grass_02", "Opt/Autumn_Grass_02_90.prefab" },
+            { "opt_autumn_mushroom_01", "Opt/Autumn_Mushroom_01_90.prefab" },
+            { "opt_bench", "Opt/Bench_90.prefab" },
+            { "opt_boat002", "Opt/Boat002_90.prefab" },
+            { "opt_boat003", "Opt/Boat003_90.prefab" },
+            { "opt_campustreeb", "Opt/CampusTreeB_90.prefab" },
+            { "opt_campustrees", "Opt/CampusTreeS_90.prefab" },
+            { "opt_carnival_tent_1", "Opt/Carnival_Tent_1_90.prefab" },
+            { "opt_carnival_tent_2", "Opt/Carnival_Tent_2_90.prefab" },
+            { "opt_carnival_tent_3", "Opt/Carnival_Tent_3_90.prefab" },
+            { "opt_carnival_tent_4", "Opt/Carnival_Tent_4_90.prefab" },
+            { "opt_carnival_tent_5", "Opt/Carnival_Tent_5_90.prefab" },
+            { "opt_carnival_tent_6", "Opt/Carnival_Tent_6_90.prefab" },
+            { "opt_carnival_tent_7", "Opt/Carnival_Tent_7_90.prefab" },
+            { "opt_colorfence", "Opt/ColorFence_90.prefab" },
+            { "opt_dock001", "Opt/Dock001_90.prefab" },
+            { "opt_floatingisland", "Opt/FloatingIsland_90.prefab" },
+            { "opt_foodbuildingtier1", "Opt/FoodBuildingTier1_90.prefab" },
+            { "opt_foodbuildingtier2", "Opt/FoodBuildingTier2_90.prefab" },
+            { "opt_ft_lg_treehouse", "Opt/FT_LG_Treehouse_90.prefab" },
+            { "opt_ft_treehouse", "Opt/FT_Treehouse_90.prefab" },
+            { "opt_gritsterstatue", "Opt/GritsterStatue_90.prefab" },
+            { "opt_hammerinflatable", "Opt/HammerInflatable_90.prefab" },
+            { "opt_hedge_01", "Opt/Hedge_01_90.prefab" },
+            { "opt_hedge_02", "Opt/Hedge_02_90.prefab" },
+            { "opt_heroic_holidays_banner_v1", "Opt/Heroic_Holidays_Banner_v1_90.prefab" },
+            { "opt_heroic_holidays_banner_v2", "Opt/Heroic_Holidays_Banner_v2_90.prefab" },
+            { "opt_hotairballoon", "Opt/HotAirBalloon_90.prefab" },
+            { "opt_house_01", "Opt/House_01_90.prefab" },
+            { "opt_house_02", "Opt/House_02_90.prefab" },
+            { "opt_house_03", "Opt/House_03_90.prefab" },
+            { "opt_island150g_1", "Opt/Island150G_1_90.prefab" },
+            { "opt_island270g_1", "Opt/Island270G_1_90.prefab" },
+            { "opt_island450g_1", "Opt/Island450G_1_90.prefab" },
+            { "opt_island50g", "Opt/Island50G_90.prefab" },
+            { "opt_island90g_1", "Opt/Island90G_1_90.prefab" },
+            { "opt_lamppost", "Opt/Lamppost_90.prefab" },
+            { "opt_logfence01", "Opt/LogFence01_90.prefab" },
+            { "opt_logfence02", "Opt/LogFence02_90.prefab" },
+            { "opt_pine01", "Opt/pine01_90.prefab" },
+            { "opt_pine02", "Opt/Pine02_90.prefab" },
+            { "opt_prop_5_toys_rubiks", "Opt/Prop-5_Toys_Rubiks_90.prefab" },
+            { "opt_prop_5_toys_soccerball", "Opt/Prop-5_Toys_SoccerBall_90.prefab" },
+            { "opt_prop_5_toys_unorganizedpile", "Opt/Prop-5_Toys_UnorganizedPile_90.prefab" },
+            { "opt_prop_5_toys_unorganizedpile_toy1", "Opt/Prop-5_Toys_UnorganizedPile_Toy1_90.prefab" },
+            { "opt_prop_banner_combined", "Opt/Prop-Banner_Combined_90.prefab" },
+            { "opt_prop_carnivalsign", "Opt/Prop-CarnivalSign_90.prefab" },
+            { "opt_prop_carnivaltent", "Opt/Prop-CarnivalTent_90.prefab" },
+            { "opt_prop_picnictable", "Opt/Prop-PicnicTable_90.prefab" },
+            { "opt_rock_pile_01", "Opt/Rock_Pile_01_90.prefab" },
+            { "opt_rock_pile_02", "Opt/Rock_Pile_02_90.prefab" },
+            { "opt_signboard", "Opt/Signboard_90.prefab" },
+            { "opt_sm_gentrees_01", "Opt/SM_GenTrees_01_90.prefab" },
+            { "opt_sm_gentrees_02", "Opt/SM_GenTrees_02_90.prefab" },
+            { "opt_sm_gentrees_03", "Opt/SM_GenTrees_03_90.prefab" },
+            { "opt_sm_kiosk", "Opt/SM_Kiosk_90.prefab" },
+            { "opt_sm_lamppost", "Opt/SM_LampPost_90.prefab" },
+            { "opt_sm_libraryexteriortier1", "Opt/SM_LibraryExteriorTier1_90.prefab" },
+            { "opt_sm_salonexteriortier1", "Opt/SM_SalonExteriorTier1_90.prefab" },
+            { "opt_sm_studentunionexteriortier1", "Opt/SM_StudentUnionExteriorTier1_90.prefab" },
+            { "opt_sm_woodbench", "Opt/SM_WoodBench_90.prefab" },
+            { "opt_stall1", "Opt/Stall1_90.prefab" },
+            { "opt_stall2", "Opt/Stall2_90.prefab" },
+            { "opt_stall3", "Opt/Stall3_90.prefab" },
+            { "opt_ticketoffice", "Opt/TicketOffice_90.prefab" },
+            { "opt_tree01", "Opt/Tree01_90.prefab" },
+            { "opt_vendingmachine", "Opt/VendingMachine_90.prefab" },
+            { "opt_welcomesign", "Opt/WelcomeSign_90.prefab" },
+            { "fxprefab_bubbles", "Effects/Bubbles.prefab" },
+            { "fxprefab_buff_spring", "Effects/Buff_Spring.prefab" },
+            { "fxprefab_campus_waterfall", "Effects/Campus_Waterfall.prefab" },
+            { "fxprefab_cfx_firework_trails_gravity", "Effects/CFX_Firework_Trails_Gravity.prefab" },
+            { "fxprefab_defeatedsmoke", "Effects/DefeatedSmoke.prefab" },
+            { "fxprefab_endfirework", "Effects/EndFireWork.prefab" },
+            { "fxprefab_jumptrail", "Effects/JumpTrail.prefab" },
+            { "fxprefab_poof_effect", "Effects/Poof_Effect.prefab" },
+            { "fxprefab_rain", "Effects/Rain.prefab" },
+            { "fxprefab_teleporteffect", "Effects/TeleportEffect.prefab" },
+            { "fxprefab_vfx_coinburst", "Effects/VFX_CoinBurst.prefab" },
+            { "fxprefab_vfx_coinburstlittle", "Effects/VFX_CoinBurstLittle.prefab" },
+            { "fxprefab_vfx_dizzy_stars", "Effects/VFX_Dizzy_Stars.prefab" },
+            { "fxprefab_vfx_spawn", "Effects/VFX_Spawn.prefab" },
             { "prop_floating_island", "Props/FloatingIsland.fbx" }
         };
 
@@ -366,7 +458,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             var importer = AssetImporter.GetAtPath(path) as TextureImporter;
             if (importer == null) { Debug.LogError("[派对小岛] 缺少 gmsassets 图片 " + path); return null; }
             importer.textureType = TextureImporterType.Sprite;
-            importer.spriteBorder = Vector4.zero;
+            int border = relative.Contains("btn_") || relative.Contains("button") ? 16 : (relative.Contains("sliced") || relative.Contains("Frames/") ? 10 : 0);
+            importer.spriteBorder = new Vector4(border, border, border, border);
             importer.mipmapEnabled = false;
             importer.alphaIsTransparency = true;
             importer.wrapMode = TextureWrapMode.Clamp;
@@ -421,11 +514,17 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             int missing = 0;
 
             var characters = new List<GameObject>();
-            foreach (string name in Characters)
+            characters.AddRange(PartyAvatarBuilder.BuildAll());
+            if (characters.Count == 0)
             {
-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Kenney + "Platformer/" + name + ".fbx");
-                if (prefab == null) { Debug.LogError("[派对小岛] 缺少角色 " + name); missing++; continue; }
-                characters.Add(prefab);
+                Debug.LogError("[派对小岛] 模块化角色生成失败，回退到 Kenney 角色");
+                foreach (string name in Characters)
+                {
+                    var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Kenney + "Platformer/" + name + ".fbx");
+                    if (prefab == null) { Debug.LogError("[派对小岛] 缺少角色 " + name); missing++; continue; }
+                    characters.Add(prefab);
+                }
+                missing++;
             }
             catalog.characters = characters.ToArray();
 
@@ -622,6 +721,16 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             PutSprite(catalog, "rank_3", GmsSprite("UI/Ranking/rank_3"));
             PutSprite(catalog, "badge_gold", GmsSprite("UI/Badges/HeroBadge-Gold"));
             PutSprite(catalog, "badge_amethyst", GmsSprite("UI/Badges/HeroBadge-Amethyst"));
+            PutSprite(catalog, "ui_window", GmsSprite("UI/Frames/window_sliced"));
+            PutSprite(catalog, "ui_frame_bg", GmsSprite("UI/Frames/frame_bg_sliced"));
+            PutSprite(catalog, "ui_banner", GmsSprite("UI/Frames/banner"));
+            PutSprite(catalog, "ui_button_blue", GmsSprite("UI/Frames/btn_large_blue"));
+            PutSprite(catalog, "ui_button_orange", GmsSprite("UI/Frames/btn_large_orange"));
+            PutSprite(catalog, "ui_button_green", GmsSprite("UI/Frames/btn_small_green"));
+            PutSprite(catalog, "nameplate_blue", GmsSprite("UI/Nameplates/blue_comic", 1024));
+            PutSprite(catalog, "nameplate_pink", GmsSprite("UI/Nameplates/pink_hearts", 1024));
+            PutSprite(catalog, "nameplate_yellow", GmsSprite("UI/Nameplates/yellow_stars", 1024));
+            PutSprite(catalog, "nameplate_sky", GmsSprite("UI/Nameplates/skyblue_sky", 1024));
 
             catalog.uiFont = AssetDatabase.LoadAssetAtPath<Font>(Gms + "Fonts/ZhanKuKuaiLeTi2016.ttf");
             if (catalog.uiFont == null) { Debug.LogError("[派对小岛] 缺少内置中文字体 " + Gms + "Fonts/ZhanKuKuaiLeTi2016.ttf"); missing++; }
@@ -729,6 +838,12 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
 
             // 天气（着色器在 AssetRaw/Shaders，随材质进 AssetBundle）。
             materials["weather_sky"] = WeatherMaterial("weather_sky", "PartyIsland/WeatherSky", "_CloudTex", WeatherTexture("weather_cloud_noise", true, true, true));
+            Texture2D panoramicSky = AssetDatabase.LoadAssetAtPath<Texture2D>(Gms + "Sky/HL_Sky3_x4096.png");
+            if (materials["weather_sky"] != null && panoramicSky != null)
+            {
+                materials["weather_sky"].SetTexture("_SkyTex", panoramicSky);
+                materials["weather_sky"].SetFloat("_SkyTexAmount", 0.58f);
+            }
             materials["weather_rain"] = WeatherMaterial("weather_rain", "PartyIsland/Rain", "_MainTex", WeatherTexture("weather_rain_streak", false, false, true));
             materials["weather_splash"] = WeatherMaterial("weather_splash", "PartyIsland/Rain", "_MainTex", WeatherTexture("weather_splash_atlas", false, false, true));
             materials["weather_rainbow"] = WeatherMaterial("weather_rainbow", "PartyIsland/Rainbow", "_MainTex", WeatherTexture("weather_rainbow_ramp", false, false, false));
@@ -774,6 +889,14 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             }
             foreach (string signTex in ParkSignTextures)
                 materials[signTex] = ParkCutout(signTex, signTex);
+
+            for (int avatarIndex = 0; avatarIndex < PartyAvatarBuilder.Count; avatarIndex++)
+                foreach (string expression in PartyAvatarBuilder.ExpressionNames)
+                {
+                    string materialName = "avatar_face_" + avatarIndex + "_" + expression;
+                    Material faceMaterial = AssetDatabase.LoadAssetAtPath<Material>(Art + "Materials/Avatar/" + materialName + ".mat");
+                    if (faceMaterial != null) materials[materialName] = faceMaterial;
+                }
 
             foreach (KeyValuePair<string, Material> pair in materials)
                 catalog.materials.Add(new PartyCatalog.NamedMaterial { name = pair.Key, material = pair.Value });

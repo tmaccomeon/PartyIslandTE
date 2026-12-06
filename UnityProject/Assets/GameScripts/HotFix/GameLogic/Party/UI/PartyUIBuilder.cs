@@ -127,6 +127,10 @@ namespace LobbySync.Demo.PartyIsland
 
         public static Image Sprite(PartyCatalog assets, RectTransform rect, string sprite, Color color, bool sliced = true)
         {
+            // 嘉年华 UI 换皮：旧程序生成面板/按钮统一映射到 HL-UIs 的漫画切片资源；缺失时自动回退旧资源。
+            if (sprite == "panel_light" && assets.GetSprite("ui_window") != null) sprite = "ui_window";
+            else if (sprite == "panel" && assets.GetSprite("ui_window") != null) sprite = "ui_window";
+            else if (sprite == "input" && assets.GetSprite("ui_window") != null) sprite = "ui_window";
             var image = rect.gameObject.AddComponent<Image>();
             image.sprite = assets.GetSprite(sprite);
             image.type = sliced ? Image.Type.Sliced : Image.Type.Simple;
@@ -177,6 +181,11 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>带手感和音效的按钮。点击回调在运行时由窗口绑定（生成 Prefab 时只搭结构）。</summary>
         public static Button MakeButton(PartyCatalog assets, RectTransform rect, string sprite, string text, int size, Font font)
         {
+            if (sprite.StartsWith("button"))
+            {
+                string carnival = sprite == "button_green" ? "ui_button_green" : sprite == "button_red" || sprite == "button_yellow" ? "ui_button_orange" : "ui_button_blue";
+                if (assets.GetSprite(carnival) != null) sprite = carnival;
+            }
             Image image = Sprite(assets, rect, sprite, Color.white);
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
@@ -245,9 +254,21 @@ namespace LobbySync.Demo.PartyIsland
             Sprite(assets, card, "panel_light", Color.white);
             Attach<PartyPop>(card.gameObject);
 
-            Text heading = LabelAt(font, "m_text_Title", card, TC, TC, new Vector2(0f, -34f), new Vector2(640f, 96f), "派对小岛", 72, TextAnchor.MiddleCenter, new Color(0.17f, 0.5f, 0.93f));
+            if (assets.GetSprite("ui_button_orange") != null)
+            {
+                RectTransform ribbon = Box("m_img_TitleRibbon", card, TC, TC, new Vector2(0f, -58f), new Vector2(400f, 92f));
+                Sprite(assets, ribbon, "ui_button_orange", Color.white, true).raycastTarget = false;
+            }
+            else if (assets.GetSprite("ui_banner") != null)
+            {
+                RectTransform ribbon = Box("m_img_TitleRibbon", card, TC, TC, new Vector2(0f, -22f), new Vector2(430f, 96f));
+                Sprite(assets, ribbon, "ui_banner", Color.white, false).raycastTarget = false;
+            }
+            Icon(assets, "m_img_PartyPopper", card, "emote_party", TC, new Vector2(-248f, -62f), 62f, Color.white);
+            Icon(assets, "m_img_PartyBadge", card, "badge_gold", TC, new Vector2(248f, -62f), 58f, Color.white);
+            Text heading = LabelAt(font, "m_text_Title", card, TC, TC, new Vector2(0f, -34f), new Vector2(640f, 96f), "派对小岛", 68, TextAnchor.MiddleCenter, Color.white, true);
             heading.fontStyle = FontStyle.Bold;
-            LabelAt(font, "m_text_Subtitle", card, TC, TC, new Vector2(0f, -128f), new Vector2(640f, 34f), "和朋友们在小岛上跑跳、推挤、抢金币", 24, TextAnchor.MiddleCenter, InkSoft);
+            LabelAt(font, "m_text_Subtitle", card, TC, TC, new Vector2(0f, -136f), new Vector2(640f, 34f), "和朋友们在小岛上跑跳、推挤、抢金币", 24, TextAnchor.MiddleCenter, InkSoft);
 
             MakeInput(assets, font, Box("m_input_Name", card, TC, TC, new Vector2(0f, -184f), new Vector2(480f, 70f)), "给自己起个名字", 30, 8);
 
@@ -266,7 +287,7 @@ namespace LobbySync.Demo.PartyIsland
             for (int i = 0; i < PartyLook.Count; i++)
             {
                 int col = i % 6, row = i / 6;
-                MakeButton(assets, Box("m_btn_Look" + i, card, TC, CC, new Vector2(-245f + col * 98f, -438f - row * 62f), new Vector2(90f, 54f)), "button_grey", LookNames[i], 21, font);
+                MakeButton(assets, Box("m_btn_Look" + i, card, TC, CC, new Vector2(-270f + col * 108f, -438f - row * 60f), new Vector2(102f, 52f)), "button_grey", LookNames[i], 15, font);
             }
 
             MakeButton(assets, Box("m_btn_Enter", card, BC, BC, new Vector2(0f, 38f), new Vector2(480f, 84f)), "button_green", "进入小岛", 34, font);
@@ -275,8 +296,12 @@ namespace LobbySync.Demo.PartyIsland
             // 启动画面最后建：渲染顺序在最上层（登岛前盖住登录卡片，自己淡出）
             RectTransform splashRect = Stretch("m_go_Splash", parent);
             var back = splashRect.gameObject.AddComponent<Image>();
-            back.color = new Color(0.24f, 0.55f, 0.94f);
+            back.color = new Color(0.12f, 0.48f, 0.86f);
             splashRect.gameObject.AddComponent<CanvasGroup>();
+            Icon(assets, "m_img_SplashRainbow", splashRect, "weather_rainbow", CC, new Vector2(-390f, 170f), 150f, new Color(1f, 1f, 1f, 0.9f));
+            Icon(assets, "m_img_SplashPartyLeft", splashRect, "emote_party", CC, new Vector2(-270f, -10f), 105f, Color.white);
+            Icon(assets, "m_img_SplashPartyRight", splashRect, "emote_party", CC, new Vector2(270f, -10f), 105f, Color.white);
+            Icon(assets, "m_img_SplashSun", splashRect, "weather_sunny", CC, new Vector2(390f, 175f), 118f, new Color(1f, 1f, 1f, 0.9f));
             Image logo = Icon(assets, "m_img_Logo", splashRect, "app_icon", CC, new Vector2(0f, 70f), 220f, Color.white);
             var logoPop = Attach<PartyPop>(logo.gameObject);
             if (logoPop != null) logoPop.Duration = 0.5f;
@@ -290,9 +315,9 @@ namespace LobbySync.Demo.PartyIsland
         {
             RectTransform status = Box("m_go_StatusPanel", hud, TL, TL, new Vector2(24f, -24f), new Vector2(340f, 104f));
             Sprite(assets, status, "panel", Color.white);
-            Icon(assets, "m_img_PeopleIcon", status, "icon_people", TL, new Vector2(22f, -18f), 30f, Color.white);
-            Icon(assets, "m_img_PingIcon", status, "icon_ping", TL, new Vector2(22f, -54f), 30f, Color.white);
-            Text statusText = LabelAt(font, "m_text_Status", status, TL, TL, new Vector2(62f, -14f), new Vector2(262f, 80f), "", 23, TextAnchor.UpperLeft, Color.white);
+            Icon(assets, "m_img_PeopleIcon", status, "icon_people", TL, new Vector2(22f, -18f), 30f, Ink);
+            Icon(assets, "m_img_PingIcon", status, "icon_ping", TL, new Vector2(22f, -54f), 30f, Ink);
+            Text statusText = LabelAt(font, "m_text_Status", status, TL, TL, new Vector2(62f, -14f), new Vector2(262f, 80f), "", 23, TextAnchor.UpperLeft, Ink);
             statusText.lineSpacing = 1.3f;
             Icon(assets, "m_img_StallDot", status, "round", TR, new Vector2(-34f, -18f), 18f, Good);
             Icon(assets, "m_img_WeatherIcon", status, "weather_sunny", TR, new Vector2(-34f, -56f), 30f, Color.white);
@@ -303,12 +328,12 @@ namespace LobbySync.Demo.PartyIsland
 
             RectTransform roster = Box("m_go_RosterPanel", hud, TR, TR, new Vector2(-24f, -102f), new Vector2(290f, 312f));
             Sprite(assets, roster, "panel", Color.white);
-            Text rosterText = Label(font, "m_text_Roster", roster, "", 22, TextAnchor.UpperLeft, Color.white);
+            Text rosterText = Label(font, "m_text_Roster", roster, "", 22, TextAnchor.UpperLeft, Ink);
             rosterText.lineSpacing = 1.25f;
 
             RectTransform chat = Box("m_go_ChatPanel", hud, BL, BL, new Vector2(24f, 24f), new Vector2(480f, 244f));
             Sprite(assets, chat, "panel", Color.white);
-            Text chatText = Label(font, "m_text_Chat", chat, "", 21, TextAnchor.LowerLeft, Color.white);
+            Text chatText = Label(font, "m_text_Chat", chat, "", 21, TextAnchor.LowerLeft, Ink);
             chatText.rectTransform.offsetMin = new Vector2(18f, 74f);
             MakeInput(assets, font, Box("m_input_Chat", chat, BL, BL, new Vector2(12f, 12f), new Vector2(346f, 52f)), "按回车聊天", 22, 40);
             MakeButton(assets, Box("m_btn_ChatSend", chat, BR, BR, new Vector2(-12f, 10f), new Vector2(104f, 56f)), "button", "发送", 22, font);
@@ -520,6 +545,11 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>单个名字牌（运行时动态创建）。</summary>
         public static void BuildPlate(PartyCatalog assets, Font font, RectTransform plate, int id)
         {
+            if (assets.GetSprite("nameplate_blue") != null)
+            {
+                Image backplate = Sprite(assets, plate, "nameplate_blue", Color.white, false);
+                backplate.raycastTarget = false;
+            }
             Text name = MakeText(font, Stretch("m_text_Name", plate), "", 22, TextAnchor.MiddleCenter, Color.white, true);
             name.horizontalOverflow = HorizontalWrapMode.Overflow;
             name.fontStyle = FontStyle.Bold;

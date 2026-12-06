@@ -19,6 +19,10 @@ namespace LobbySync.Demo.PartyIsland
             public Transform Root;
             public Transform Model;
             public Animation Animation;
+            public Animator Humanoid;
+            public SkinnedMeshRenderer FaceRenderer;
+            public string FaceExpression = "default";
+            public int LookIndex;
             public InterpolatedVector3 Position;
             public Quaternion Facing = Quaternion.identity;
             public string Clip;
@@ -148,7 +152,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             if (actors.TryGetValue(id, out Actor actor))
             {
-                position = actor.Root.position + Vector3.up * 1.45f;
+                position = actor.Root.position + Vector3.up * 1.25f;
                 return true;
             }
             position = default;

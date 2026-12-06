@@ -49,7 +49,13 @@ namespace LobbySync.Demo.PartyIsland
                         Play("hit", at, 1f, sim.Frame);
                         // 顿帧：撞击双方的动作定格一瞬间；离得近时镜头震一下
                         if (actor != null) actor.Freeze = 0.09f;
-                        if (actors.TryGetValue(e.B, out Actor victim)) { victim.Freeze = 0.09f; victim.Squash = 0.3f; }
+                        if (actors.TryGetValue(e.B, out Actor victim))
+                        {
+                            victim.Freeze = 0.09f;
+                            victim.Squash = 0.3f;
+                            PartyPlayer victimPlayer = sim.GetPlayer(e.B);
+                            if (victimPlayer != null && victimPlayer.State == PartyPlayerState.Stunned) fx.Dizzy(at + Vector3.up * 0.25f);
+                        }
                         Rig.AddShake(Mathf.Clamp01(1.2f - DistanceToLocal(at) / 8f) * 0.7f);
                         break;
                     case PartyEventKind.Spring:

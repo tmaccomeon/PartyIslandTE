@@ -136,7 +136,7 @@ namespace LobbySync.Demo.PartyIsland
 
         public void AddSystemLine(string text)
         {
-            _chatLines.Add("<color=#9fe3ff>" + text + "</color>");
+            _chatLines.Add("<color=#2f7fbf>" + text + "</color>");
             while (_chatLines.Count > 5) _chatLines.RemoveAt(0);
             _chatText.text = string.Join("\n", _chatLines);
         }
@@ -160,8 +160,8 @@ namespace LobbySync.Demo.PartyIsland
             {
                 PartyPlayer p = sim.Players[i];
                 _builder.Append("<color=#").Append(PartyUIBuilder.Hex(view.ColorFor(p.Id))).Append(">●</color> ");
-                _builder.Append(p.Id == client.PlayerId ? "<color=#ffd75e><b>" : "<color=#ffffff>").Append(client.NameOf(p.Id)).Append(p.Id == client.PlayerId ? "</b></color>" : "</color>");
-                _builder.Append("　<color=#ffc93c>").Append(p.TotalCoins).Append("</color>\n");
+                _builder.Append(p.Id == client.PlayerId ? "<color=#e8890c><b>" : "<color=#33414f>").Append(client.NameOf(p.Id)).Append(p.Id == client.PlayerId ? "</b></color>" : "</color>");
+                _builder.Append("　<color=#d97706>").Append(p.TotalCoins).Append("</color>\n");
             }
             if (sim.Players.Count > shown) _builder.Append("…还有 ").Append(sim.Players.Count - shown).Append(" 人");
             string rosterNow = _builder.ToString();

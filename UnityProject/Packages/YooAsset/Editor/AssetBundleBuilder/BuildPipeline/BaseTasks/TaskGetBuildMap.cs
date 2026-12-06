@@ -226,6 +226,17 @@ namespace YooAsset.Editor
         private PackRuleResult GetShareBundleName(BuildAssetInfo buildAssetInfo)
         {
             string bundleName = Path.GetDirectoryName(buildAssetInfo.AssetInfo.AssetPath);
+            if (!string.IsNullOrEmpty(bundleName) && bundleName.Length > 40)
+            {
+                string normalized = bundleName.Replace((char)92, '/').ToLowerInvariant();
+                using (var md5 = System.Security.Cryptography.MD5.Create())
+                {
+                    byte[] hash = md5.ComputeHash(System.Text.Encoding.UTF8.GetBytes(normalized));
+                    System.Text.StringBuilder hex = new System.Text.StringBuilder(16);
+                    for (int i = 0; i < 8; i++) hex.Append(hash[i].ToString("x2"));
+                    bundleName = "share_" + hex;
+                }
+            }
             PackRuleResult result = new PackRuleResult(bundleName, DefaultPackRule.AssetBundleFileExtension);
             return result;
         }
