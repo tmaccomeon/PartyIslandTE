@@ -74,7 +74,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             for (int i = 0; i < _colorRings.Length; i++) _colorRings[i].color = i == _chosenColor ? PartyUIBuilder.Ink : new Color(0.84f, 0.89f, 0.96f);
             for (int i = 0; i < _lookButtons.Length; i++)
-                _lookButtons[i].sprite = PartyHud.Catalog.GetSprite(i == _chosenLook ? "ui_button_green" : "ui_button_blue");
+                _lookButtons[i].sprite = PartyHud.Catalog.GetSprite(i == _chosenLook ? "button_green" : "button_grey");
         }
 
         public bool IsTyping => _nameField != null && _nameField.isFocused;

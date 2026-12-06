@@ -118,7 +118,9 @@ namespace LobbySync.PlayModeTests
             StringAssert.Contains("分线 1", GameObject.Find("m_text_Status").GetComponent<Text>().text);
             StringAssert.Contains("测试员", GameObject.Find("m_text_Roster").GetComponent<Text>().text);
             StringAssert.Contains("测试聊天", GameObject.Find("m_text_Chat").GetComponent<Text>().text);
-            Assert.IsNotNull(GameObject.Find("Plate " + client.PlayerId), "自己头顶应该有名字牌");
+            GameObject plate = GameObject.Find("Plate " + client.PlayerId);
+            Assert.IsNotNull(plate, "自己头顶应该有名字牌");
+            Assert.AreEqual(LayerMask.NameToLayer("UI"), plate.layer, "名字牌必须在 UI 层才能被 UICamera 渲染");
 
             int compared = 0;
             foreach (KeyValuePair<int, ulong> pair in clientHashes)
@@ -203,14 +205,33 @@ namespace LobbySync.PlayModeTests
             PartyGame game = null;
             yield return LoadGame(7878, g => game = g, "--bots", "2");
             PartyCatalog assets = PartyGame.Catalog;
-            Assert.AreEqual(5, assets.characters.Length);
+            Assert.AreEqual(12, assets.characters.Length);
             foreach (GameObject character in assets.characters)
             {
                 Assert.IsNotNull(character, "角色模型缺失");
-                var animation = character.GetComponent<Animation>();
-                Assert.IsNotNull(animation, character.name + " 应该带动画");
-                foreach (string clip in new[] { "idle", "walk", "sprint", "jump", "fall", "crouch", "die", "pick-up", "holding-both", "emote-yes", "emote-no", "sit", "interact-right" })
-                    Assert.IsNotNull(animation.GetClip(clip), character.name + " 缺少动画 " + clip);
+                var animator = character.GetComponentInChildren<Animator>(true);
+                Assert.IsNotNull(animator, character.name + " 应该带 Animator");
+                Assert.IsNotNull(animator.runtimeAnimatorController, character.name + " 缺少 AnimatorController");
+                Assert.IsTrue(animator.avatar != null && animator.avatar.isHuman, character.name + " 应该配置 Humanoid Avatar");
+                Assert.Greater(animator.runtimeAnimatorController.animationClips.Length, 0, character.name + " 的 AnimatorController 缺少动画片段");
+                foreach (Renderer renderer in character.GetComponentsInChildren<Renderer>(true))
+                    foreach (Material material in renderer.sharedMaterials)
+                    {
+                        Assert.IsNotNull(material, character.name + " 有缺失的材质");
+                        Assert.IsTrue(material.shader != null && material.shader.isSupported && material.shader.name != "Hidden/InternalErrorShader", character.name + " 的着色器不可用");
+                    }
+            }
+            GameObject sample = Object.Instantiate(assets.characters[0]);
+            try
+            {
+                var sampleAnim = sample.GetComponentInChildren<Animator>(true);
+                Assert.IsNotNull(sampleAnim, "实例化角色缺少 Animator");
+                Assert.GreaterOrEqual(sampleAnim.layerCount, 2, "实例化角色应该包含 UpperHold 叠加层");
+                Assert.AreEqual("UpperHold", sampleAnim.GetLayerName(1), "实例化角色第 2 层应该是 UpperHold");
+            }
+            finally
+            {
+                Object.Destroy(sample);
             }
             foreach (PartyCatalog.Model model in assets.models)
             {

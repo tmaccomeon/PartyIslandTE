@@ -113,8 +113,8 @@ namespace LobbySync.Demo.PartyIsland
             {
                 SkyTop = Hex(0x3E8BEF), SkyHorizon = Hex(0xBFE9FF), CloudColor = Hex(0xFFFFFF),
                 CloudAmount = 0.28f, CloudDarkness = 0.08f, SunDisc = 1f,
-                SunColor = new Color(1f, 0.96f, 0.86f), SunIntensity = 1.15f, ShadowStrength = 0.55f,
-                AmbientSky = new Color(0.75f, 0.85f, 1f), AmbientEquator = new Color(0.7f, 0.72f, 0.7f), AmbientGround = new Color(0.45f, 0.5f, 0.42f),
+                SunColor = new Color(1f, 0.96f, 0.86f), SunIntensity = 0.94f, ShadowStrength = 0.50f,
+                AmbientSky = new Color(0.64f, 0.76f, 0.92f), AmbientEquator = new Color(0.58f, 0.62f, 0.62f), AmbientGround = new Color(0.38f, 0.43f, 0.36f),
                 FogColor = new Color(0.81f, 0.93f, 1f), FogDensity = 0f,
                 RainAmount = 0f, SplashAmount = 0f, Wetness = 0f, RainbowAlpha = 0f, Wind = 0.15f, WaterTint = Color.white,
                 RainLightVolume = 0f, RainHeavyVolume = 0f, BirdsVolume = 0.55f, WindVolume = 0.08f,
@@ -161,8 +161,8 @@ namespace LobbySync.Demo.PartyIsland
             {
                 SkyTop = Hex(0x4C95EE), SkyHorizon = Hex(0xCDEBFB), CloudColor = Hex(0xFFFFFF),
                 CloudAmount = 0.4f, CloudDarkness = 0.12f, SunDisc = 0.9f,
-                SunColor = new Color(1f, 0.95f, 0.84f), SunIntensity = 1.08f, ShadowStrength = 0.48f,
-                AmbientSky = new Color(0.76f, 0.85f, 0.98f), AmbientEquator = new Color(0.7f, 0.73f, 0.71f), AmbientGround = new Color(0.45f, 0.5f, 0.43f),
+                SunColor = new Color(1f, 0.95f, 0.84f), SunIntensity = 0.90f, ShadowStrength = 0.45f,
+                AmbientSky = new Color(0.65f, 0.76f, 0.90f), AmbientEquator = new Color(0.58f, 0.62f, 0.62f), AmbientGround = new Color(0.38f, 0.43f, 0.36f),
                 FogColor = new Color(0.83f, 0.93f, 0.99f), FogDensity = 0.1f,
                 RainAmount = 0f, SplashAmount = 0f, Wetness = 0.45f, RainbowAlpha = 0.6f, Wind = 0.2f, WaterTint = new Color(0.97f, 0.99f, 1f),
                 RainLightVolume = 0f, RainHeavyVolume = 0f, BirdsVolume = 0.5f, WindVolume = 0.1f,

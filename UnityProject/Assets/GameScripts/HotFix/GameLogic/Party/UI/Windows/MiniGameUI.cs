@@ -14,7 +14,7 @@ namespace LobbySync.Demo.PartyIsland
         Text _bannerText, _scoreText, _countdownText;
         Image _timerFill;
         RectTransform _bannerRect, _timerBar, _scoreRect;
-        GameObject _bannerPanel, _countdownObject;
+        GameObject _bannerPanel, _countdownObject, _scoreBg;
         readonly StringBuilder _builder = new StringBuilder();
         float _countdownPulse, _scorePunch, _goTimer;
         int _lastCountdownNumber = -1, _lastMyScore;
@@ -35,6 +35,7 @@ namespace LobbySync.Demo.PartyIsland
             _bannerText = FindChildComponent<Text>("m_go_GameBanner/m_text_Banner");
             _timerBar = (RectTransform)FindChild("m_go_GameBanner/m_go_TimerBar");
             _timerFill = FindChildComponent<Image>("m_go_GameBanner/m_go_TimerBar/m_img_TimerFill");
+            _scoreBg = FindChild("m_go_ScoreBg")?.gameObject;
             _scoreRect = (RectTransform)FindChild("m_text_Score");
             _scoreText = _scoreRect.GetComponent<Text>();
             _countdownObject = FindChild("m_go_Countdown").gameObject;
@@ -47,6 +48,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             _bannerPanel.SetActive(false);
             _timerBar.gameObject.SetActive(false);
+            if (_scoreBg != null) _scoreBg.SetActive(false);
             _countdownObject.SetActive(false);
         }
 
@@ -109,6 +111,8 @@ namespace LobbySync.Demo.PartyIsland
 
             if (_bannerPanel.activeSelf != showBanner) _bannerPanel.SetActive(showBanner);
             if (_timerBar.gameObject.activeSelf != showTimer) _timerBar.gameObject.SetActive(showTimer);
+            bool showScore = !string.IsNullOrEmpty(score);
+            if (_scoreBg != null && _scoreBg.activeSelf != showScore) _scoreBg.SetActive(showScore);
             if (_scoreText.text != score) _scoreText.text = score;
             _scorePunch = Mathf.MoveTowards(_scorePunch, 0f, dt * 3f);
             _scoreRect.localScale = Vector3.one * (1f + _scorePunch * 0.25f);

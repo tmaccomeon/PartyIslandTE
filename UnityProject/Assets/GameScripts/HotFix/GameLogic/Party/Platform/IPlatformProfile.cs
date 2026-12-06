@@ -133,7 +133,7 @@ namespace LobbySync.Demo.PartyIsland
     public sealed class DesktopPlatformProfile : IPlatformProfile
     {
         static readonly PartyTransport[] Transports = { PartyTransport.Kcp, PartyTransport.WebSocket, PartyTransport.Memory };
-        static readonly string[] Fonts = { "Microsoft YaHei", "SimHei", "PingFang SC", "Noto Sans CJK SC", "Arial Unicode MS", "Arial" };
+        static readonly string[] Fonts = { "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "SimHei", "Arial Unicode MS", "Arial" };
 
         readonly bool forceTouch, simulateMouse;
 
@@ -181,8 +181,9 @@ namespace LobbySync.Demo.PartyIsland
 
         public Font CreateUIFont()
         {
-            Font builtin = PartyGame.Catalog != null ? PartyGame.Catalog.uiFont : null;
-            return builtin != null ? builtin : Font.CreateDynamicFontFromOSFont(Fonts, 28);
+            Font osFont = Font.CreateDynamicFontFromOSFont(Fonts, 32);
+            if (osFont != null) return osFont;
+            return PartyGame.Catalog != null ? PartyGame.Catalog.uiFont : null;
         }
         public WeatherQuality GetWeatherQuality(int qualityLevel) => WeatherLooks.Quality(qualityLevel);
     }
@@ -229,8 +230,9 @@ namespace LobbySync.Demo.PartyIsland
 
         public Font CreateUIFont()
         {
-            Font builtin = PartyGame.Catalog != null ? PartyGame.Catalog.uiFont : null;
-            return builtin != null ? builtin : Font.CreateDynamicFontFromOSFont(Fonts, 28);
+            Font osFont = Font.CreateDynamicFontFromOSFont(Fonts, 32);
+            if (osFont != null) return osFont;
+            return PartyGame.Catalog != null ? PartyGame.Catalog.uiFont : null;
         }
 
         public WeatherQuality GetWeatherQuality(int qualityLevel) => WeatherLooks.Quality(Mathf.Min(qualityLevel, 1));

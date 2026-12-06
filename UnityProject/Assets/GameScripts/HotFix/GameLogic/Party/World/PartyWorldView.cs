@@ -23,6 +23,10 @@ namespace LobbySync.Demo.PartyIsland
             public SkinnedMeshRenderer FaceRenderer;
             public string FaceExpression = "default";
             public int LookIndex;
+            public string UpperClip;
+            public float UpperWeight;
+            public float DashTilt;
+            public Transform TeamRing;
             public InterpolatedVector3 Position;
             public Quaternion Facing = Quaternion.identity;
             public string Clip;
@@ -152,7 +156,9 @@ namespace LobbySync.Demo.PartyIsland
         {
             if (actors.TryGetValue(id, out Actor actor))
             {
-                position = actor.Root.position + Vector3.up * 1.25f;
+                FixBody body = sim != null ? sim.Physics.GetBody(id) : null;
+                float offset = (body != null && body.Carrying != 0) ? 2.18f : 1.62f;
+                position = actor.Root.position + Vector3.up * offset;
                 return true;
             }
             position = default;

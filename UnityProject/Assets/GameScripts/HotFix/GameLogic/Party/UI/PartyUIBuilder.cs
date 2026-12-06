@@ -127,10 +127,6 @@ namespace LobbySync.Demo.PartyIsland
 
         public static Image Sprite(PartyCatalog assets, RectTransform rect, string sprite, Color color, bool sliced = true)
         {
-            // 嘉年华 UI 换皮：旧程序生成面板/按钮统一映射到 HL-UIs 的漫画切片资源；缺失时自动回退旧资源。
-            if (sprite == "panel_light" && assets.GetSprite("ui_window") != null) sprite = "ui_window";
-            else if (sprite == "panel" && assets.GetSprite("ui_window") != null) sprite = "ui_window";
-            else if (sprite == "input" && assets.GetSprite("ui_window") != null) sprite = "ui_window";
             var image = rect.gameObject.AddComponent<Image>();
             image.sprite = assets.GetSprite(sprite);
             image.type = sliced ? Image.Type.Sliced : Image.Type.Simple;
@@ -171,9 +167,18 @@ namespace LobbySync.Demo.PartyIsland
             label.raycastTarget = false;
             if (outline)
             {
-                var o = rect.gameObject.AddComponent<Outline>();
-                o.effectColor = new Color(0.04f, 0.1f, 0.2f, 0.9f);
-                o.effectDistance = new Vector2(1.5f, -1.5f);
+                if (size <= 22)
+                {
+                    var s = rect.gameObject.AddComponent<Shadow>();
+                    s.effectColor = new Color(0.05f, 0.12f, 0.24f, 0.72f);
+                    s.effectDistance = new Vector2(0f, -1.5f);
+                }
+                else
+                {
+                    var o = rect.gameObject.AddComponent<Outline>();
+                    o.effectColor = new Color(0.06f, 0.14f, 0.28f, 0.78f);
+                    o.effectDistance = new Vector2(1.2f, -1.2f);
+                }
             }
             return label;
         }
@@ -181,11 +186,6 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>带手感和音效的按钮。点击回调在运行时由窗口绑定（生成 Prefab 时只搭结构）。</summary>
         public static Button MakeButton(PartyCatalog assets, RectTransform rect, string sprite, string text, int size, Font font)
         {
-            if (sprite.StartsWith("button"))
-            {
-                string carnival = sprite == "button_green" ? "ui_button_green" : sprite == "button_red" || sprite == "button_yellow" ? "ui_button_orange" : "ui_button_blue";
-                if (assets.GetSprite(carnival) != null) sprite = carnival;
-            }
             Image image = Sprite(assets, rect, sprite, Color.white);
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
@@ -230,7 +230,7 @@ namespace LobbySync.Demo.PartyIsland
             {
                 RectTransform shadeRect = Stretch("m_img_Dim", parent);
                 var shade = shadeRect.gameObject.AddComponent<Image>();
-                shade.color = new Color(0.04f, 0.1f, 0.2f, 0.45f);
+                shade.color = new Color(0.04f, 0.1f, 0.2f, 0.56f);
             }
             RectTransform card = Box("m_rect_Card", parent, CC, CC, new Vector2(0f, 10f), size);
             Sprite(assets, card, "panel_light", Color.white);
@@ -250,32 +250,20 @@ namespace LobbySync.Demo.PartyIsland
         {
             RectTransform dim = Stretch("m_img_Dim", parent);
             dim.gameObject.AddComponent<Image>().color = new Color(0.04f, 0.1f, 0.2f, 0.45f);
-            RectTransform card = Box("m_rect_Card", parent, CC, CC, new Vector2(0f, 10f), new Vector2(700f, 640f));
+            RectTransform card = Box("m_rect_Card", parent, CC, CC, new Vector2(0f, 8f), new Vector2(760f, 670f));
             Sprite(assets, card, "panel_light", Color.white);
             Attach<PartyPop>(card.gameObject);
 
-            if (assets.GetSprite("ui_button_orange") != null)
-            {
-                RectTransform ribbon = Box("m_img_TitleRibbon", card, TC, TC, new Vector2(0f, -58f), new Vector2(400f, 92f));
-                Sprite(assets, ribbon, "ui_button_orange", Color.white, true).raycastTarget = false;
-            }
-            else if (assets.GetSprite("ui_banner") != null)
-            {
-                RectTransform ribbon = Box("m_img_TitleRibbon", card, TC, TC, new Vector2(0f, -22f), new Vector2(430f, 96f));
-                Sprite(assets, ribbon, "ui_banner", Color.white, false).raycastTarget = false;
-            }
-            Icon(assets, "m_img_PartyPopper", card, "emote_party", TC, new Vector2(-248f, -62f), 62f, Color.white);
-            Icon(assets, "m_img_PartyBadge", card, "badge_gold", TC, new Vector2(248f, -62f), 58f, Color.white);
-            Text heading = LabelAt(font, "m_text_Title", card, TC, TC, new Vector2(0f, -34f), new Vector2(640f, 96f), "派对小岛", 68, TextAnchor.MiddleCenter, Color.white, true);
+            Text heading = LabelAt(font, "m_text_Title", card, TC, TC, new Vector2(0f, -24f), new Vector2(648f, 68f), "派对小岛", 56, TextAnchor.MiddleCenter, new Color(0.11f, 0.44f, 0.89f));
             heading.fontStyle = FontStyle.Bold;
-            LabelAt(font, "m_text_Subtitle", card, TC, TC, new Vector2(0f, -136f), new Vector2(640f, 34f), "和朋友们在小岛上跑跳、推挤、抢金币", 24, TextAnchor.MiddleCenter, InkSoft);
+            LabelAt(font, "m_text_Subtitle", card, TC, TC, new Vector2(0f, -94f), new Vector2(648f, 30f), "和朋友们在小岛上跑跳、推挤、抢金币", 21, TextAnchor.MiddleCenter, InkSoft);
 
-            MakeInput(assets, font, Box("m_input_Name", card, TC, TC, new Vector2(0f, -184f), new Vector2(480f, 70f)), "给自己起个名字", 30, 8);
+            MakeInput(assets, font, Box("m_input_Name", card, TC, TC, new Vector2(0f, -142f), new Vector2(648f, 62f)), "给自己起个名字", 26, 8);
 
-            LabelAt(font, "m_text_ColorLabel", card, TC, TC, new Vector2(0f, -274f), new Vector2(480f, 30f), "选一个颜色", 22, TextAnchor.MiddleLeft, InkSoft);
+            LabelAt(font, "m_text_ColorLabel", card, TC, TC, new Vector2(0f, -220f), new Vector2(648f, 28f), "选一个颜色", 20, TextAnchor.MiddleLeft, InkSoft);
             for (int i = 0; i < 8; i++)
             {
-                RectTransform slot = Box("m_btn_Color" + i, card, TC, CC, new Vector2(-210f + i * 60f, -338f), new Vector2(52f, 52f));
+                RectTransform slot = Box("m_btn_Color" + i, card, TC, CC, new Vector2(-245f + i * 70f, -274f), new Vector2(52f, 52f));
                 Image ring = Sprite(assets, slot, "round", Ink, false);
                 var button = slot.gameObject.AddComponent<Button>();
                 button.targetGraphic = ring;
@@ -283,31 +271,27 @@ namespace LobbySync.Demo.PartyIsland
                 Icon(assets, "m_img_Fill", slot, "round", CC, Vector2.zero, 42f, PartyWorldView.PlayerColors[i]);
             }
 
-            LabelAt(font, "m_text_LookLabel", card, TC, TC, new Vector2(0f, -384f), new Vector2(480f, 30f), "选一个造型", 22, TextAnchor.MiddleLeft, InkSoft);
+            LabelAt(font, "m_text_LookLabel", card, TC, TC, new Vector2(0f, -324f), new Vector2(648f, 28f), "选一个造型", 20, TextAnchor.MiddleLeft, InkSoft);
             for (int i = 0; i < PartyLook.Count; i++)
             {
                 int col = i % 6, row = i / 6;
-                MakeButton(assets, Box("m_btn_Look" + i, card, TC, CC, new Vector2(-270f + col * 108f, -438f - row * 60f), new Vector2(102f, 52f)), "button_grey", LookNames[i], 15, font);
+                MakeButton(assets, Box("m_btn_Look" + i, card, TC, CC, new Vector2(-275f + col * 110f, -376f - row * 60f), new Vector2(104f, 50f)), "button_grey", LookNames[i], 17, font);
             }
 
-            MakeButton(assets, Box("m_btn_Enter", card, BC, BC, new Vector2(0f, 38f), new Vector2(480f, 84f)), "button_green", "进入小岛", 34, font);
-            LabelAt(font, "m_text_Tip", card, BC, BC, new Vector2(0f, 22f), new Vector2(600f, 30f), "回车也可以进入 · 不选颜色和造型就随机分配", 20, TextAnchor.MiddleCenter, InkSoft);
+            MakeButton(assets, Box("m_btn_Enter", card, BC, BC, new Vector2(0f, 62f), new Vector2(648f, 76f)), "button_green", "进入小岛", 32, font);
+            LabelAt(font, "m_text_Tip", card, BC, BC, new Vector2(0f, 20f), new Vector2(620f, 28f), "回车也可以进入 · 不选颜色和造型就随机分配", 18, TextAnchor.MiddleCenter, InkSoft);
 
             // 启动画面最后建：渲染顺序在最上层（登岛前盖住登录卡片，自己淡出）
             RectTransform splashRect = Stretch("m_go_Splash", parent);
             var back = splashRect.gameObject.AddComponent<Image>();
-            back.color = new Color(0.12f, 0.48f, 0.86f);
+            back.color = new Color(0.14f, 0.48f, 0.90f);
             splashRect.gameObject.AddComponent<CanvasGroup>();
-            Icon(assets, "m_img_SplashRainbow", splashRect, "weather_rainbow", CC, new Vector2(-390f, 170f), 150f, new Color(1f, 1f, 1f, 0.9f));
-            Icon(assets, "m_img_SplashPartyLeft", splashRect, "emote_party", CC, new Vector2(-270f, -10f), 105f, Color.white);
-            Icon(assets, "m_img_SplashPartyRight", splashRect, "emote_party", CC, new Vector2(270f, -10f), 105f, Color.white);
-            Icon(assets, "m_img_SplashSun", splashRect, "weather_sunny", CC, new Vector2(390f, 175f), 118f, new Color(1f, 1f, 1f, 0.9f));
-            Image logo = Icon(assets, "m_img_Logo", splashRect, "app_icon", CC, new Vector2(0f, 70f), 220f, Color.white);
+            Image logo = Icon(assets, "m_img_Logo", splashRect, "app_icon", CC, new Vector2(0f, 70f), 210f, Color.white);
             var logoPop = Attach<PartyPop>(logo.gameObject);
             if (logoPop != null) logoPop.Duration = 0.5f;
-            Text title = LabelAt(font, "m_text_SplashTitle", splashRect, CC, CC, new Vector2(0f, -110f), new Vector2(900f, 110f), "派对小岛", 84, TextAnchor.MiddleCenter, Color.white, true);
+            Text title = LabelAt(font, "m_text_SplashTitle", splashRect, CC, CC, new Vector2(0f, -100f), new Vector2(900f, 96f), "派对小岛", 76, TextAnchor.MiddleCenter, Color.white, true);
             title.fontStyle = FontStyle.Bold;
-            LabelAt(font, "m_text_SplashSub", splashRect, CC, CC, new Vector2(0f, -190f), new Vector2(900f, 40f), "LobbySync 多人同步演示", 26, TextAnchor.MiddleCenter, new Color(0.86f, 0.94f, 1f));
+            LabelAt(font, "m_text_SplashSub", splashRect, CC, CC, new Vector2(0f, -172f), new Vector2(900f, 38f), "夏日多人欢乐游乐场", 26, TextAnchor.MiddleCenter, new Color(0.86f, 0.94f, 1f));
         }
 
         /// <summary>主城 HUD：状态、玩家列表、聊天、表情栏、动作徽标、操作提示。</summary>
@@ -315,52 +299,59 @@ namespace LobbySync.Demo.PartyIsland
         {
             RectTransform status = Box("m_go_StatusPanel", hud, TL, TL, new Vector2(24f, -24f), new Vector2(340f, 104f));
             Sprite(assets, status, "panel", Color.white);
-            Icon(assets, "m_img_PeopleIcon", status, "icon_people", TL, new Vector2(22f, -18f), 30f, Ink);
-            Icon(assets, "m_img_PingIcon", status, "icon_ping", TL, new Vector2(22f, -54f), 30f, Ink);
-            Text statusText = LabelAt(font, "m_text_Status", status, TL, TL, new Vector2(62f, -14f), new Vector2(262f, 80f), "", 23, TextAnchor.UpperLeft, Ink);
+            Icon(assets, "m_img_PeopleIcon", status, "icon_people", TL, new Vector2(22f, -18f), 28f, Color.white);
+            Icon(assets, "m_img_PingIcon", status, "icon_ping", TL, new Vector2(22f, -54f), 28f, Color.white);
+            Text statusText = LabelAt(font, "m_text_Status", status, TL, TL, new Vector2(58f, -14f), new Vector2(224f, 78f), "", 21, TextAnchor.UpperLeft, Color.white);
             statusText.lineSpacing = 1.3f;
-            Icon(assets, "m_img_StallDot", status, "round", TR, new Vector2(-34f, -18f), 18f, Good);
+            Icon(assets, "m_img_StallDot", status, "round", TR, new Vector2(-34f, -18f), 16f, Good);
             Icon(assets, "m_img_WeatherIcon", status, "weather_sunny", TR, new Vector2(-34f, -56f), 30f, Color.white);
 
             RectTransform gear = Box("m_btn_Gear", hud, TR, TR, new Vector2(-24f, -24f), new Vector2(72f, 66f));
             MakeButton(assets, gear, "button", "", 20, font);
             Icon(assets, "m_img_Icon", gear, "icon_gear", CC, new Vector2(0f, 4f), 38f, Color.white);
 
-            RectTransform roster = Box("m_go_RosterPanel", hud, TR, TR, new Vector2(-24f, -102f), new Vector2(290f, 312f));
+            RectTransform roster = Box("m_go_RosterPanel", hud, TR, TR, new Vector2(-24f, -102f), new Vector2(270f, 276f));
             Sprite(assets, roster, "panel", Color.white);
-            Text rosterText = Label(font, "m_text_Roster", roster, "", 22, TextAnchor.UpperLeft, Ink);
+            Text rosterText = Label(font, "m_text_Roster", roster, "", 20, TextAnchor.UpperLeft, Color.white);
             rosterText.lineSpacing = 1.25f;
 
-            RectTransform chat = Box("m_go_ChatPanel", hud, BL, BL, new Vector2(24f, 24f), new Vector2(480f, 244f));
+            RectTransform chat = Box("m_go_ChatPanel", hud, BL, BL, new Vector2(24f, 24f), new Vector2(480f, 228f));
             Sprite(assets, chat, "panel", Color.white);
-            Text chatText = Label(font, "m_text_Chat", chat, "", 21, TextAnchor.LowerLeft, Ink);
-            chatText.rectTransform.offsetMin = new Vector2(18f, 74f);
-            MakeInput(assets, font, Box("m_input_Chat", chat, BL, BL, new Vector2(12f, 12f), new Vector2(346f, 52f)), "按回车聊天", 22, 40);
-            MakeButton(assets, Box("m_btn_ChatSend", chat, BR, BR, new Vector2(-12f, 10f), new Vector2(104f, 56f)), "button", "发送", 22, font);
+            Text chatText = Label(font, "m_text_Chat", chat, "", 20, TextAnchor.LowerLeft, Color.white);
+            chatText.rectTransform.offsetMin = new Vector2(18f, 72f);
+            MakeInput(assets, font, Box("m_input_Chat", chat, BL, BL, new Vector2(12f, 12f), new Vector2(346f, 50f)), "按回车聊天", 20, 40);
+            MakeButton(assets, Box("m_btn_ChatSend", chat, BR, BR, new Vector2(-12f, 10f), new Vector2(104f, 54f)), "button", "发送", 21, font);
 
-            RectTransform actions = Box("m_go_EmoteBar", hud, BR, BR, new Vector2(-24f, 24f), new Vector2(470f, 216f));
+            RectTransform actions = Box("m_go_EmoteBar", hud, BR, BR, new Vector2(-24f, 24f), new Vector2(470f, 238f));
             for (int i = 0; i < EmoteLabels.Length; i++)
             {
                 byte emote = (byte)(i + 1);
-                RectTransform emoteRect = Box("m_btn_Emote" + emote, actions, BR, BR, new Vector2(-(3 - i) * 116f, 62f), new Vector2(110f, 62f));
-                MakeButton(assets, emoteRect, "button_yellow", "", 21, font);
-                Icon(assets, "m_img_EmoteIcon", emoteRect, "emote_" + emote, CC, new Vector2(-22f, 3f), 38f, Color.white);
-                LabelAt(font, "m_text_EmoteLabel", emoteRect, CC, CC, new Vector2(18f, -2f), new Vector2(58f, 44f), emote + "\n" + EmoteLabels[i], 17, TextAnchor.MiddleCenter, Color.white, true);
+                RectTransform emoteRect = Box("m_btn_Emote" + emote, actions, BR, BR, new Vector2(-(3 - i) * 116f, 58f), new Vector2(110f, 60f));
+                MakeButton(assets, emoteRect, "button_yellow", "", 20, font);
+                Icon(assets, "m_img_EmoteIcon", emoteRect, "emote_" + emote, CC, new Vector2(-26f, 3f), 34f, Color.white);
+                Text emoteLbl = LabelAt(font, "m_text_EmoteLabel", emoteRect, CC, CC, new Vector2(18f, 2f), new Vector2(62f, 44f), emote + "\n" + EmoteLabels[i], 16, TextAnchor.MiddleCenter, Ink);
+                emoteLbl.fontStyle = FontStyle.Bold;
             }
-            RectTransform dash = Box("m_go_DashBadge", actions, BR, BR, new Vector2(-106f, 134f), new Vector2(82f, 82f));
+            RectTransform dash = Box("m_go_DashBadge", actions, BR, BR, new Vector2(-106f, 154f), new Vector2(80f, 80f));
             Sprite(assets, dash, "badge", Color.white, false).raycastTarget = false;
-            Icon(assets, "m_img_DashIcon", dash, "icon_dash", CC, Vector2.zero, 44f, Color.white);
-            Image dashFill = Icon(assets, "m_img_DashCooldown", dash, "round", CC, Vector2.zero, 74f, new Color(0.03f, 0.08f, 0.16f, 0.72f));
+            Icon(assets, "m_img_DashIcon", dash, "icon_dash", CC, Vector2.zero, 42f, Color.white);
+            Image dashFill = Icon(assets, "m_img_DashCooldown", dash, "round", CC, Vector2.zero, 72f, new Color(0.03f, 0.08f, 0.16f, 0.72f));
             dashFill.type = Image.Type.Filled;
             dashFill.fillMethod = Image.FillMethod.Radial360;
             dashFill.fillOrigin = (int)Image.Origin360.Top;
             dashFill.fillAmount = 0f;
-            LabelAt(font, "m_text_DashKey", dash, BC, TC, new Vector2(0f, 8f), new Vector2(120f, 26f), "J 翻滚", 18, TextAnchor.MiddleCenter, Color.white, true);
-            RectTransform grab = Box("m_go_GrabBadge", actions, BR, BR, new Vector2(-6f, 134f), new Vector2(82f, 82f));
+            RectTransform dashKeyBg = Box("m_go_DashKeyBg", dash, BC, TC, new Vector2(0f, -4f), new Vector2(92f, 26f));
+            Sprite(assets, dashKeyBg, "panel", Color.white).raycastTarget = false;
+            LabelAt(font, "m_text_DashKey", dash, BC, TC, new Vector2(0f, -5f), new Vector2(110f, 24f), "J 翻滚", 16, TextAnchor.MiddleCenter, Color.white, true).fontStyle = FontStyle.Bold;
+            RectTransform grab = Box("m_go_GrabBadge", actions, BR, BR, new Vector2(-6f, 154f), new Vector2(80f, 80f));
             Sprite(assets, grab, "badge", Color.white, false).raycastTarget = false;
-            Icon(assets, "m_img_GrabIcon", grab, "icon_grab", CC, Vector2.zero, 44f, Color.white);
-            LabelAt(font, "m_text_GrabKey", grab, BC, TC, new Vector2(0f, 8f), new Vector2(120f, 26f), "K 抓举", 18, TextAnchor.MiddleCenter, Color.white, true);
-            LabelAt(font, "m_text_Hint", actions, BR, BR, new Vector2(-2f, 0f), new Vector2(468f, 52f), "WASD 移动 · 空格 跳 · Shift 跑 · 右键拖动转视角\n滚轮缩放 · 回车聊天 · Esc 菜单", 18, TextAnchor.LowerRight, Color.white, true);
+            Icon(assets, "m_img_GrabIcon", grab, "icon_grab", CC, Vector2.zero, 42f, Color.white);
+            RectTransform grabKeyBg = Box("m_go_GrabKeyBg", grab, BC, TC, new Vector2(0f, -4f), new Vector2(96f, 26f));
+            Sprite(assets, grabKeyBg, "panel", Color.white).raycastTarget = false;
+            LabelAt(font, "m_text_GrabKey", grab, BC, TC, new Vector2(0f, -5f), new Vector2(110f, 24f), "K 抓举", 16, TextAnchor.MiddleCenter, Color.white, true).fontStyle = FontStyle.Bold;
+            RectTransform hintBg = Box("m_go_HintBg", actions, BR, BR, new Vector2(0f, 0f), new Vector2(468f, 48f));
+            Sprite(assets, hintBg, "panel", new Color(1f, 1f, 1f, 0.75f)).raycastTarget = false;
+            LabelAt(font, "m_text_Hint", actions, BR, BR, new Vector2(-10f, 4f), new Vector2(448f, 40f), "WASD 移动 · 空格 跳 · Shift 跑 · 右键拖动转视角\n滚轮缩放 · 回车聊天 · Esc 菜单", 15, TextAnchor.MiddleRight, Color.white, true);
         }
 
         /// <summary>小游戏窗口：横幅、计时条、比分、中间倒计时大字。</summary>
@@ -377,8 +368,16 @@ namespace LobbySync.Demo.PartyIsland
             RectTransform fill = Box("m_img_TimerFill", timerBar, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(420f, 14f));
             Sprite(assets, fill, "bar_fill", Color.white).raycastTarget = false;
 
-            RectTransform scoreRect = Box("m_text_Score", hud, TC, TC, new Vector2(0f, -122f), new Vector2(560f, 40f));
-            MakeText(font, scoreRect, "", 24, TextAnchor.MiddleCenter, Color.white, true);
+            RectTransform scoreBg = Box("m_go_ScoreBg", hud, TC, TC, new Vector2(0f, -122f), new Vector2(600f, 38f));
+            Sprite(assets, scoreBg, "panel", Color.white).raycastTarget = false;
+            RectTransform scoreFill = Stretch("m_img_ScoreFill", scoreBg);
+            scoreFill.offsetMin = new Vector2(6f, 4f);
+            scoreFill.offsetMax = new Vector2(-6f, -4f);
+            Image scoreFillImg = scoreFill.gameObject.AddComponent<Image>();
+            scoreFillImg.color = new Color(0.08f, 0.18f, 0.30f, 0.96f);
+            scoreFillImg.raycastTarget = false;
+            RectTransform scoreRect = Box("m_text_Score", hud, TC, TC, new Vector2(0f, -122f), new Vector2(580f, 38f));
+            MakeText(font, scoreRect, "", 22, TextAnchor.MiddleCenter, Color.white, true);
 
             RectTransform count = Box("m_go_Countdown", hud, CC, CC, new Vector2(0f, 110f), new Vector2(600f, 240f));
             Text countdownText = MakeText(font, count, "", 200, TextAnchor.MiddleCenter, Color.white, true);
@@ -421,7 +420,7 @@ namespace LobbySync.Demo.PartyIsland
             MakeButton(assets, close, "button_red", "", 20, font);
             Icon(assets, "m_img_Icon", close, "icon_close", CC, new Vector2(0f, 4f), 30f, Color.white);
 
-            float y = -104f;
+            float y = -106f;
             void Row(string label, string icon)
             {
                 if (icon != null) Icon(assets, "m_img_RowIcon", card, icon, TL, new Vector2(52f, y - 6f), 34f, new Color(0.24f, 0.55f, 0.94f));
@@ -429,13 +428,13 @@ namespace LobbySync.Demo.PartyIsland
             }
 
             Row("音乐音量", "icon_music");
-            MakeSlider(assets, font, card, "m_slider_Music", new Vector2(340f, y - 3f), 400f);
+            MakeSlider(assets, font, card, "m_slider_Music", new Vector2(340f, y - 2f), 400f);
             y -= 62f;
             Row("音效音量", "icon_sound");
-            MakeSlider(assets, font, card, "m_slider_Sfx", new Vector2(340f, y - 3f), 400f);
+            MakeSlider(assets, font, card, "m_slider_Sfx", new Vector2(340f, y - 2f), 400f);
             y -= 62f;
             Row("镜头灵敏度", "icon_gear");
-            MakeSlider(assets, font, card, "m_slider_Sensitivity", new Vector2(340f, y - 3f), 400f);
+            MakeSlider(assets, font, card, "m_slider_Sensitivity", new Vector2(340f, y - 2f), 400f);
             y -= 66f;
             Row("镜头上下反向", null);
             MakeToggle(assets, font, card, "m_toggle_Invert", new Vector2(340f, y + 4f));
@@ -468,17 +467,23 @@ namespace LobbySync.Demo.PartyIsland
         static void MakeSlider(PartyCatalog assets, Font font, Transform parent, string name, Vector2 position, float width)
         {
             RectTransform root = Box(name, parent, TL, TL, position, new Vector2(width, 40f));
-            RectTransform back = Box("Back", root, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(width, 14f));
-            Sprite(assets, back, "bar_back", new Color(0.55f, 0.65f, 0.78f, 0.6f));
+            RectTransform back = Stretch("Back", root);
+            back.offsetMin = new Vector2(10f, 14f);
+            back.offsetMax = new Vector2(-10f, -14f);
+            var backImg = back.gameObject.AddComponent<Image>();
+            backImg.color = new Color(0.80f, 0.85f, 0.92f, 1f);
+            backImg.raycastTarget = false;
             RectTransform fillArea = Stretch("FillArea", root);
-            fillArea.offsetMin = new Vector2(0f, 13f);
-            fillArea.offsetMax = new Vector2(0f, -13f);
+            fillArea.offsetMin = new Vector2(10f, 14f);
+            fillArea.offsetMax = new Vector2(-10f, -14f);
             RectTransform fill = Stretch("Fill", fillArea);
-            Sprite(assets, fill, "bar_fill", new Color(0.24f, 0.55f, 0.94f));
+            var fillImg = fill.gameObject.AddComponent<Image>();
+            fillImg.color = new Color(0.24f, 0.55f, 0.94f, 1f);
+            fillImg.raycastTarget = false;
             RectTransform handleArea = Stretch("HandleArea", root);
-            handleArea.offsetMin = new Vector2(14f, 0f);
-            handleArea.offsetMax = new Vector2(-14f, 0f);
-            RectTransform handle = Box("Handle", handleArea, new Vector2(0f, 0.5f), CC, Vector2.zero, new Vector2(34f, 34f));
+            handleArea.offsetMin = new Vector2(12f, 0f);
+            handleArea.offsetMax = new Vector2(-12f, 0f);
+            RectTransform handle = Box("Handle", handleArea, new Vector2(0f, 0.5f), CC, Vector2.zero, new Vector2(24f, 24f));
             Image knob = Sprite(assets, handle, "round", Color.white, false);
             Icon(assets, "Dot", handle, "round", CC, Vector2.zero, 20f, new Color(0.24f, 0.55f, 0.94f));
             var slider = root.gameObject.AddComponent<Slider>();
@@ -508,7 +513,17 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>断线遮罩窗口。</summary>
         public static void BuildOverlay(Transform parent, PartyCatalog assets, Font font)
         {
-            RectTransform card = Card(assets, font, parent, new Vector2(620f, 220f), "", true);
+            RectTransform shadeRect = Stretch("m_img_Dim", parent);
+            shadeRect.gameObject.AddComponent<Image>().color = new Color(0.04f, 0.1f, 0.2f, 0.62f);
+            RectTransform card = Box("m_rect_Card", parent, CC, CC, new Vector2(0f, 10f), new Vector2(600f, 168f));
+            Sprite(assets, card, "panel_light", Color.white);
+            Attach<PartyPop>(card.gameObject);
+            RectTransform fill = Stretch("m_img_CardFill", card);
+            fill.offsetMin = new Vector2(10f, 10f);
+            fill.offsetMax = new Vector2(-10f, -10f);
+            Image fillImg = fill.gameObject.AddComponent<Image>();
+            fillImg.color = new Color(0.97f, 0.985f, 1f, 1f);
+            fillImg.raycastTarget = false;
             Label(font, "m_text_Overlay", card, "", 28, TextAnchor.MiddleCenter, Ink);
         }
 
@@ -545,21 +560,19 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>单个名字牌（运行时动态创建）。</summary>
         public static void BuildPlate(PartyCatalog assets, Font font, RectTransform plate, int id)
         {
-            if (assets.GetSprite("nameplate_blue") != null)
-            {
-                Image backplate = Sprite(assets, plate, "nameplate_blue", Color.white, false);
-                backplate.raycastTarget = false;
-            }
-            Text name = MakeText(font, Stretch("m_text_Name", plate), "", 22, TextAnchor.MiddleCenter, Color.white, true);
+            Image bg = Sprite(assets, Stretch("m_img_Bg", plate), "panel", new Color(0.09f, 0.2f, 0.31f, 0.84f));
+            bg.raycastTarget = false;
+            Text name = MakeText(font, Stretch("m_text_Name", plate), "", 18, TextAnchor.MiddleCenter, Color.white, true);
+            name.rectTransform.anchoredPosition = new Vector2(8f, 0f);
             name.horizontalOverflow = HorizontalWrapMode.Overflow;
             name.fontStyle = FontStyle.Bold;
-            Icon(assets, "m_img_Dot", plate, "round", CC, Vector2.zero, 16f, Color.white);
-            LabelAt(font, "m_text_Me", plate, TC, BC, new Vector2(0f, -4f), new Vector2(80f, 24f), "▼", 20, TextAnchor.MiddleCenter, Gold, true);
-            RectTransform bubble = Box("m_go_Bubble", plate, TC, BC, new Vector2(0f, 26f), new Vector2(300f, 58f));
+            Icon(assets, "m_img_Dot", plate, "round", CC, Vector2.zero, 12f, Color.white);
+            LabelAt(font, "m_text_Me", plate, TC, BC, new Vector2(0f, 4f), new Vector2(60f, 20f), "▼", 16, TextAnchor.MiddleCenter, Gold, true);
+            RectTransform bubble = Box("m_go_Bubble", plate, TC, BC, new Vector2(0f, 28f), new Vector2(280f, 54f));
             Sprite(assets, bubble, "bubble", Color.white).raycastTarget = false;
             var bubblePop = Attach<PartyPop>(bubble.gameObject);
             if (bubblePop != null) bubblePop.Duration = 0.18f;
-            Label(font, "m_text_BubbleText", bubble, "", 21, TextAnchor.MiddleCenter, Ink);
+            Label(font, "m_text_BubbleText", bubble, "", 19, TextAnchor.MiddleCenter, Ink);
             bubble.gameObject.SetActive(false);
         }
 
@@ -629,10 +642,16 @@ namespace LobbySync.Demo.PartyIsland
             Sprite(assets, bigBase, ParkAssetList.MinimapBase, Color.white, false).raycastTarget = false;
             for (int i = 0; i < MinimapIcons.Length; i++)
             {
-                ParkFacility f = PartyParkLevel.Facilities[MinimapIcons[i].group];
+                int group = MinimapIcons[i].group;
+                ParkFacility f = PartyParkLevel.Facilities[group];
                 ParkMinimapMath.WorldToMap(f.Center.X.ToFloat(), f.Center.Z.ToFloat(), bigMapW, out float ix, out float iy);
-                Icon(assets, "BigIcon_" + i, bigMap, MinimapIcons[i].sprite, CC, new Vector2(ix, iy), 26f, Color.white);
-                Text lbl = LabelAt(font, "BigLabel_" + i, bigMap, CC, TC, new Vector2(ix, iy - 13f), new Vector2(110f, 22f), f.Name, 14, TextAnchor.UpperCenter, Color.white, true);
+                bool glass = group == ParkGroup.GlassWalk;
+                bool waterPark = group == ParkGroup.WaterPark;
+                float dy = glass ? 22f : (waterPark ? -10f : 0f);
+                Icon(assets, "BigIcon_" + i, bigMap, MinimapIcons[i].sprite, CC, new Vector2(ix, iy + dy), 26f, Color.white);
+                Text lbl = glass
+                    ? LabelAt(font, "BigLabel_" + i, bigMap, CC, BC, new Vector2(ix, iy + dy + 15f), new Vector2(110f, 22f), f.Name, 14, TextAnchor.LowerCenter, Color.white, true)
+                    : LabelAt(font, "BigLabel_" + i, bigMap, CC, TC, new Vector2(ix, iy + dy - 13f), new Vector2(110f, 22f), f.Name, 14, TextAnchor.UpperCenter, Color.white, true);
                 lbl.fontStyle = FontStyle.Bold;
             }
             for (int i = 0; i < ParkMinimapMath.MainNames.Length; i++)

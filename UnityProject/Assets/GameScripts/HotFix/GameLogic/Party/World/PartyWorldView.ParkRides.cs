@@ -219,22 +219,56 @@ namespace LobbySync.Demo.PartyIsland
             if (parkOccluders == null || parkFadeTargets.Count == 0 || !TryGetActorPosition(client.PlayerId, out Vector3 focus)) return;
 
             int indoor = ParkOcclusionMath.IndoorGroup(parkOccluders, focus.x, focus.y + 0.8f, focus.z);
-            Rig.DistanceScale = Mathf.Lerp(Rig.DistanceScale, indoor >= 0 ? 0.58f : 1f, 1f - Mathf.Exp(-8f * deltaTime));
+            Rig.DistanceScale = Mathf.Lerp(Rig.DistanceScale, indoor >= 0 ? 0.82f : 1f, 1f - Mathf.Exp(-8f * deltaTime));
 
             Vector3 eye = Camera.transform.position;
             int mask = ParkOcclusionMath.FadeGroups(parkOccluders, eye.x, eye.y, eye.z, focus.x, focus.y + 0.8f, focus.z, occluderHits);
 
+            int roofMask = mask;
+            Vector3 fovStart = eye + Vector3.down * 1.6f;
+            Vector3 fovEnd = focus + Vector3.up * 0.4f;
+            for (int i = 0; i < parkOccluders.Length; i++)
+            {
+                OccluderBox box = parkOccluders[i];
+                if (box.Kind != ParkBlockKind.Roof) continue;
+                var expanded = box;
+                expanded.MinX -= 1.6f; expanded.MaxX += 1.6f;
+                expanded.MinZ -= 1.6f; expanded.MaxZ += 1.6f;
+                expanded.MinY -= 0.2f; expanded.MaxY += 2.2f;
+                bool eyeAboveRoof = eye.x >= expanded.MinX && eye.x <= expanded.MaxX && eye.z >= expanded.MinZ && eye.z <= expanded.MaxZ && eye.y < box.MaxY + 4.5f;
+                if (eyeAboveRoof || ParkOcclusionMath.SegmentBox(fovStart.x, fovStart.y, fovStart.z, fovEnd.x, fovEnd.y, fovEnd.z, in expanded, 0f, out _, out _))
+                    roofMask |= 1 << box.Group;
+            }
+
+            Vector2 toCam = new Vector2(eye.x - focus.x, eye.z - focus.z);
+            bool hasCamDir = toCam.sqrMagnitude > 1e-4f;
+            if (hasCamDir) toCam.Normalize();
+
             for (int i = 0; i < parkFadeTargets.Count; i++)
             {
                 FadeTarget ft = parkFadeTargets[i];
-                bool hit = occluderHits.Contains(ft.BlockIndex);
-                bool groupFade = (mask & (1 << ft.Group)) != 0;
-                float targetAlpha = hit ? 0.14f : (groupFade ? 0.22f : 1f);
-                ft.Alpha = Mathf.MoveTowards(ft.Alpha, targetAlpha, deltaTime * 5f);
+                bool hit = ft.BlockIndex >= 0 && occluderHits.Contains(ft.BlockIndex);
+                bool roofHide = ft.IsRoof && (roofMask & (1 << ft.Group)) != 0;
+                bool frontSide = false;
+                if (!ft.IsRoof && indoor == ft.Group && hasCamDir)
+                {
+                    Vector2 toPart = new Vector2(ft.Center.x - focus.x, ft.Center.z - focus.z);
+                    if (toPart.sqrMagnitude > 0.01f && Vector2.Dot(toPart.normalized, toCam) > 0.35f)
+                        frontSide = true;
+                }
+                bool shouldHide = hit || roofHide || frontSide;
+                if (ft.HideOnly)
+                {
+                    if (ft.Renderer != null) ft.Renderer.enabled = !shouldHide;
+                    continue;
+                }
+                float targetAlpha = shouldHide ? 0f : 1f;
+                ft.Alpha = Mathf.MoveTowards(ft.Alpha, targetAlpha, deltaTime * 14f);
                 Color c = ft.BaseColor;
                 c.a = ft.Alpha;
                 ft.Material.color = c;
                 ft.Renderer.enabled = ft.Alpha > 0.05f;
+                ft.Renderer.shadowCastingMode = ft.Alpha > 0.85f ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
             }
         }
     }

@@ -316,9 +316,9 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
         }
 
         /// <summary>带贴图的哑光材质。tiling 是“每米重复几次”，场景搭建时再按物体尺寸换算。</summary>
-        static Material Textured(string name, string texture, float smoothness = 0.05f)
+        static Material Textured(string name, string texture, float smoothness = 0.05f, Color? tint = null)
         {
-            var material = new Material(Shader.Find("Standard")) { color = Color.white };
+            var material = new Material(Shader.Find("Standard")) { color = tint ?? Color.white };
             material.mainTexture = ArtTexture(texture);
             material.SetFloat("_Glossiness", smoothness);
             return Save(name, material);
@@ -387,6 +387,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             if (tex != null) material.mainTexture = tex;
             material.SetFloat("_Glossiness", smoothness);
             material.SetFloat("_Mode", transparentMode ? 3f : 2f);
+            material.SetOverrideTag("RenderType", "Transparent");
             material.SetInt("_SrcBlend", transparentMode ? (int)UnityEngine.Rendering.BlendMode.One : (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
             material.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
             material.SetInt("_ZWrite", 0);
@@ -742,57 +743,21 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             sky.SetFloat("_Exposure", 1f);
             sky.SetColor("_Tint", new Color(0.5f, 0.5f, 0.5f, 1f));
 
-            // 海面优先试验 gmsassets 的 LowPolyWaterV2 移动端材质；缺失时回退到自写 PartyIsland/Water。
-            Material water;
-            Material lowPolyWater = AssetDatabase.LoadAssetAtPath<Material>(Gms + "LowPolyWaterV2/Materials/LPWaterMobile.mat");
-            if (lowPolyWater != null)
-            {
-                water = new Material(lowPolyWater);
-                if (water.HasProperty("_Color")) water.SetColor("_Color", new Color(0.02f, 0.58f, 0.78f, 1f));
-                if (water.HasProperty("_DeepColor")) water.SetColor("_DeepColor", new Color(0f, 0.24f, 0.48f, 1f));
-                if (water.HasProperty("_ShoreColor")) water.SetColor("_ShoreColor", new Color(0.82f, 0.97f, 1f, 1f));
-                // 移动端材质默认关波浪；PartyMeshes.LowPolyWaterGrid 会生成 LPW 专用剖分网格，
-                // 这里开低质量顶点波并把隐藏参数按变换缩放 1 重新计算（源材质是给约 2 倍缩放 prefab 调的）。
-                if (water.HasProperty("_Waves")) water.SetFloat("_Waves", 1f);
-                if (water.HasProperty("_Height")) water.SetFloat("_Height", 0.14f);
-                if (water.HasProperty("_Length")) water.SetFloat("_Length", 13f);
-                if (water.HasProperty("_Stretch")) water.SetFloat("_Stretch", 16f);
-                if (water.HasProperty("_Speed")) water.SetFloat("_Speed", 0.32f);
-                if (water.HasProperty("_Steepness")) water.SetFloat("_Steepness", 0.06f);
-                if (water.HasProperty("_RHeight")) water.SetFloat("_RHeight", 0.12f);
-                if (water.HasProperty("_RSpeed")) water.SetFloat("_RSpeed", 0.45f);
-                if (water.HasProperty("_Scale_")) water.SetFloat("_Scale_", 1f);
-                if (water.HasProperty("_TransformScale_")) water.SetFloat("_TransformScale_", 1f);
-                if (water.HasProperty("_Height_")) water.SetFloat("_Height_", water.GetFloat("_Height"));
-                if (water.HasProperty("_Speed_")) water.SetFloat("_Speed_", water.GetFloat("_Speed"));
-                if (water.HasProperty("_RHeight_")) water.SetFloat("_RHeight_", water.GetFloat("_RHeight"));
-                if (water.HasProperty("_RSpeed_")) water.SetFloat("_RSpeed_", water.GetFloat("_RSpeed"));
-                if (water.HasProperty("_Direction_"))
-                {
-                    float angle = water.GetFloat("_Direction") * Mathf.Deg2Rad;
-                    float cos = Mathf.Cos(angle), sin = Mathf.Sin(angle);
-                    float steepness = water.GetFloat("_Steepness") * water.GetFloat("_Length");
-                    water.SetVector("_Direction_", new Vector4(cos, sin, cos * steepness, sin * steepness));
-                }
-                Texture noiseTexture = water.HasProperty("_NoiseTex") ? water.GetTexture("_NoiseTex") : null;
-                if (noiseTexture != null && water.HasProperty("_TexSize_")) water.SetFloat("_TexSize_", noiseTexture.height);
-                water.DisableKeyword("_WAVES_OFF");
-                water.DisableKeyword("_WAVES_HIGHQUALITY");
-            }
-            else
-            {
-                water = new Material(Shader.Find("PartyIsland/Water"));
-                water.mainTexture = ArtTexture("water");
-            }
+            // 恢复卡通波纹海面 PartyIsland/Water：与低多边形岛屿画风和天气水色联动保持一致。
+            var water = new Material(Shader.Find("PartyIsland/Water"));
+            water.mainTexture = ArtTexture("water");
+            water.SetColor("_Deep", new Color(0.11f, 0.48f, 0.83f, 1f));
+            water.SetColor("_Shallow", new Color(0.35f, 0.80f, 0.94f, 1f));
+            water.SetColor("_Foam", new Color(0.95f, 0.99f, 1f, 1f));
 
             string particles = Kenney + "Particles/";
             var materials = new Dictionary<string, Material>
             {
                 { "sky", Save("sky", sky) },
-                { "grass", Textured("grass", "grass") },
+                { "grass", Textured("grass", "grass", 0.04f, new Color(0.84f, 0.90f, 0.82f)) },
                 { "dirt", Textured("dirt", "cliff") },
-                { "sand", Textured("sand", "sand") },
-                { "path", Textured("path", "path") },
+                { "sand", Textured("sand", "sand", 0.04f, new Color(0.90f, 0.86f, 0.78f)) },
+                { "path", Textured("path", "path", 0.06f, new Color(0.86f, 0.87f, 0.88f)) },
                 { "conveyor", Textured("conveyor", "conveyor", 0.3f) },
                 { "pad_stripes", Textured("pad_stripes", "pad_stripes", 0.3f) },
                 { "hazard", Textured("hazard", "hazard", 0.2f) },
@@ -806,8 +771,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 { "blob_shadow", Blend("blob_shadow", "blob_shadow", new Color(0.5f, 0.5f, 0.5f, 0.42f)) },
                 { "glow", Blend("glow", "glow", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
                 { "ring", Blend("ring", "ring", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
-                { "stone", Textured("stone", "stone") },
-                { "stone_top", Textured("stone_top", "stone_top") },
+                { "stone", Textured("stone", "stone", 0.05f, new Color(0.84f, 0.86f, 0.88f)) },
+                { "stone_top", Textured("stone_top", "stone_top", 0.05f, new Color(0.86f, 0.88f, 0.86f)) },
                 { "dark", Solid("dark", new Color(0.25f, 0.28f, 0.34f)) },
                 { "pad", Solid("pad", new Color(0.98f, 0.45f, 0.55f)) },
                 { "water", Save("water", water) },
@@ -852,12 +817,23 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
 
             // 游乐园材质（ParkAssetList + ParkArt 贴图 + 招牌 Cutout）
             Texture2D glassTex = ParkTexture("park_glass", true, true, true, 512);
-            Texture2D causticsTex = ParkTexture("park_caustics", true, false, false, 512);
             Texture2D wallPaperA = ParkTexture("park_wallpaper_a", true, true, false, 512);
             Texture2D wallPaperB = ParkTexture("park_wallpaper_b", true, true, false, 512);
             Texture2D roofTileTex = ParkTexture("park_roof_tiles", true, true, false, 512);
             materials[ParkAssetList.Glass] = ParkTransparent(ParkAssetList.Glass, HexRgb("BDEBFF"), 0.55f, 0.85f, glassTex, true);
-            materials[ParkAssetList.PoolWater] = ParkTransparent(ParkAssetList.PoolWater, HexRgb("63D2F2"), 0.62f, 0.78f, causticsTex, true);
+            var poolWater = new Material(Shader.Find("PartyIsland/Water"));
+            poolWater.mainTexture = ArtTexture("water");
+            poolWater.SetColor("_Deep", HexRgb("28B4E8"));
+            poolWater.SetColor("_Shallow", HexRgb("6DE6FF"));
+            poolWater.SetColor("_Foam", new Color(0.95f, 0.99f, 1f, 1f));
+            poolWater.SetFloat("_Tiling", 0.20f);
+            poolWater.SetFloat("_Speed", 1.0f);
+            poolWater.SetFloat("_ShoreWidth", 1.8f);
+            poolWater.SetVector("_IslandA", new Vector4(65f, -12f, 8f, 7f));
+            poolWater.SetVector("_IslandB", new Vector4(65f, -12f, 8f, 7f));
+            poolWater.SetVector("_IslandC", new Vector4(65f, -12f, 8f, 7f));
+            materials[ParkAssetList.PoolWater] = Save(ParkAssetList.PoolWater, poolWater);
+            materials["park_waterfall"] = ParkTransparent("park_waterfall", HexRgb("7FE8FF"), 0.85f, 0.6f, ArtTexture("water"), false);
             materials[ParkAssetList.FloorWood] = ParkTiled(ParkAssetList.FloorWood, "park_floor_wood", Color.white);
             materials[ParkAssetList.PoolTile] = ParkTiled(ParkAssetList.PoolTile, "park_pool_tile", Color.white, 0.15f);
             materials["park_bridge_planks"] = ParkTiled("park_bridge_planks", "park_bridge_planks", Color.white);

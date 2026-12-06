@@ -34,10 +34,12 @@ namespace LobbySync.Demo.PartyIsland
         }
 
         RectTransform _plateLayer, _popupLayer;
+        Camera _uiCamera;
+        int _uiLayer;
         readonly Dictionary<int, Plate> _plates = new Dictionary<int, Plate>();
         readonly List<Popup> _popups = new List<Popup>();
         readonly List<RectTransform> _flyingCoins = new List<RectTransform>();
-        readonly List<Vector3> _flyingFrom = new List<Vector3>();
+        readonly List<Vector2> _flyingFrom = new List<Vector2>();
         readonly List<float> _flyingAge = new List<float>();
         readonly List<int> _scratch = new List<int>();
 
@@ -46,6 +48,20 @@ namespace LobbySync.Demo.PartyIsland
             PartyUIBuilder.ApplyRuntimeFont(rectTransform);
             _plateLayer = (RectTransform)FindChild("m_go_Plates");
             _popupLayer = (RectTransform)FindChild("m_go_Popups");
+            _uiLayer = gameObject.layer;
+        }
+
+        protected override void OnCreate()
+        {
+            Canvas rootCanvas = Canvas != null ? Canvas.rootCanvas : null;
+            _uiCamera = rootCanvas != null && rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay ? rootCanvas.worldCamera : null;
+        }
+
+        static void SetLayerRecursive(GameObject go, int layer)
+        {
+            go.layer = layer;
+            Transform t = go.transform;
+            for (int i = 0; i < t.childCount; i++) SetLayerRecursive(t.GetChild(i).gameObject, layer);
         }
 
         /// <summary>这个玩家发了言：聊天行之外，头顶再冒个气泡。</summary>
@@ -62,22 +78,24 @@ namespace LobbySync.Demo.PartyIsland
 
         void AddPopup(string text, Vector3 world, Color color, int size, float life)
         {
-            var popup = new Popup { Root = PartyUIBuilder.Box("Popup", _popupLayer, PartyUIBuilder.BL, PartyUIBuilder.CC, Vector2.zero, new Vector2(200f, 60f)), World = world, Life = life, Color = color };
+            var popup = new Popup { Root = PartyUIBuilder.Box("Popup", _popupLayer, PartyUIBuilder.CC, PartyUIBuilder.CC, Vector2.zero, new Vector2(200f, 60f)), World = world, Life = life, Color = color };
             popup.Group = popup.Root.gameObject.AddComponent<CanvasGroup>();
             popup.Label = PartyUIBuilder.MakeText(PartyHud.UIFont, PartyUIBuilder.Stretch("Text", popup.Root), text, size, TextAnchor.MiddleCenter, color, true);
             popup.Label.fontStyle = FontStyle.Bold;
+            SetLayerRecursive(popup.Root.gameObject, _uiLayer);
             _popups.Add(popup);
         }
 
         /// <summary>用导入的表情贴图做头顶表情弹泡，表情本体保持清晰，文字符号只作旧资源缺失时的兜底。</summary>
         void AddSpritePopup(string spriteName, Vector3 world, float life)
         {
-            var popup = new Popup { Root = PartyUIBuilder.Box("EmotePopup", _popupLayer, PartyUIBuilder.BL, PartyUIBuilder.CC, Vector2.zero, new Vector2(96f, 96f)), World = world, Life = life, Color = Color.white };
+            var popup = new Popup { Root = PartyUIBuilder.Box("EmotePopup", _popupLayer, PartyUIBuilder.CC, PartyUIBuilder.CC, Vector2.zero, new Vector2(96f, 96f)), World = world, Life = life, Color = Color.white };
             popup.Group = popup.Root.gameObject.AddComponent<CanvasGroup>();
             Image back = PartyUIBuilder.Sprite(PartyHud.Catalog, popup.Root, "round", new Color(1f, 1f, 1f, 0.88f), false);
             back.raycastTarget = false;
             RectTransform iconRect = PartyUIBuilder.Box("Icon", popup.Root, PartyUIBuilder.CC, PartyUIBuilder.CC, Vector2.zero, new Vector2(82f, 82f));
             PartyUIBuilder.Icon(PartyHud.Catalog, "m_img_Emote", iconRect, spriteName, PartyUIBuilder.CC, Vector2.zero, 78f, Color.white);
+            SetLayerRecursive(popup.Root.gameObject, _uiLayer);
             _popups.Add(popup);
         }
 
@@ -94,11 +112,13 @@ namespace LobbySync.Demo.PartyIsland
                     Vector3 screen = view.Camera.WorldToScreenPoint(at);
                     if (screen.z > 0.5f)
                     {
-                        RectTransform coin = PartyUIBuilder.Box("FlyingCoin", _popupLayer, PartyUIBuilder.BL, PartyUIBuilder.CC, Vector2.zero, new Vector2(44f, 44f));
+                        RectTransform coin = PartyUIBuilder.Box("FlyingCoin", _popupLayer, PartyUIBuilder.CC, PartyUIBuilder.CC, Vector2.zero, new Vector2(44f, 44f));
                         PartyUIBuilder.Sprite(PartyHud.Catalog, coin, "icon_coin", Color.white, false).raycastTarget = false;
-                        coin.position = new Vector3(screen.x, screen.y, 0f);
+                        SetLayerRecursive(coin.gameObject, _uiLayer);
+                        RectTransformUtility.ScreenPointToLocalPointInRectangle(_popupLayer, screen, _uiCamera, out Vector2 fromLocal);
+                        coin.anchoredPosition = fromLocal;
                         _flyingCoins.Add(coin);
-                        _flyingFrom.Add(coin.position);
+                        _flyingFrom.Add(fromLocal);
                         _flyingAge.Add(0f);
                     }
                 }
@@ -121,8 +141,9 @@ namespace LobbySync.Demo.PartyIsland
 
         Plate CreatePlate(int id)
         {
-            var plate = new Plate { Root = PartyUIBuilder.Box("Plate " + id, _plateLayer, PartyUIBuilder.BL, PartyUIBuilder.BC, Vector2.zero, new Vector2(260f, 34f)) };
+            var plate = new Plate { Root = PartyUIBuilder.Box("Plate " + id, _plateLayer, PartyUIBuilder.CC, PartyUIBuilder.BC, Vector2.zero, new Vector2(110f, 30f)) };
             PartyUIBuilder.BuildPlate(PartyHud.Catalog, PartyHud.UIFont, plate.Root, id);
+            SetLayerRecursive(plate.Root.gameObject, _uiLayer);
             plate.Name = plate.Root.Find("m_text_Name").GetComponent<Text>();
             plate.Dot = plate.Root.Find("m_img_Dot").GetComponent<Image>();
             plate.Me = plate.Root.Find("m_text_Me").gameObject;
@@ -147,7 +168,9 @@ namespace LobbySync.Demo.PartyIsland
                 if (plate.Name.text != name) plate.Name.text = name;
                 plate.Name.color = mine ? PartyUIBuilder.Gold : Color.white;
                 plate.Dot.color = view.ColorFor(id);
-                plate.Dot.rectTransform.anchoredPosition = new Vector2(-plate.Name.preferredWidth * 0.5f - 14f, 0f);
+                float nameW = plate.Name.preferredWidth;
+                plate.Root.sizeDelta = new Vector2(Mathf.Clamp(nameW + 44f, 88f, 220f), 30f);
+                plate.Dot.rectTransform.anchoredPosition = new Vector2(8f - nameW * 0.5f - 12f, 0f);
                 if (plate.Me.activeSelf != mine) plate.Me.SetActive(mine);
                 if (plate.Bubble.activeSelf && Time.unscaledTime > plate.BubbleUntil) plate.Bubble.SetActive(false);
 
@@ -155,7 +178,8 @@ namespace LobbySync.Demo.PartyIsland
                 Vector3 screen = visible ? view.Camera.WorldToScreenPoint(head) : Vector3.zero;
                 visible &= screen.z > 0.5f && screen.z < 70f;
                 if (plate.Root.gameObject.activeSelf != visible) plate.Root.gameObject.SetActive(visible);
-                if (visible) plate.Root.position = new Vector3(screen.x, screen.y, 0f);
+                if (visible && RectTransformUtility.ScreenPointToLocalPointInRectangle(_plateLayer, screen, _uiCamera, out Vector2 localPos))
+                    plate.Root.anchoredPosition = localPos;
             }
             for (int i = 0; i < _scratch.Count; i++)
             {
@@ -167,6 +191,13 @@ namespace LobbySync.Demo.PartyIsland
         public void RefreshPopups(PartyWorldView view, float dt)
         {
             RectTransform scoreRect = PartyHud.Current?.ScoreRect;
+            Vector2 scoreTarget = Vector2.zero;
+            bool hasScoreTarget = false;
+            if (_flyingCoins.Count > 0 && scoreRect != null)
+            {
+                Vector2 scoreScreen = RectTransformUtility.WorldToScreenPoint(_uiCamera, scoreRect.position);
+                hasScoreTarget = RectTransformUtility.ScreenPointToLocalPointInRectangle(_popupLayer, scoreScreen, _uiCamera, out scoreTarget);
+            }
             for (int i = _flyingCoins.Count - 1; i >= 0; i--)
             {
                 _flyingAge[i] += dt / 0.55f;
@@ -181,10 +212,10 @@ namespace LobbySync.Demo.PartyIsland
                     continue;
                 }
                 float k = t * t;
-                Vector3 to = scoreRect != null ? (Vector3)scoreRect.position : (Vector3)_flyingCoins[i].position;
-                Vector3 p = Vector3.Lerp(_flyingFrom[i], to, k);
+                Vector2 to = hasScoreTarget ? scoreTarget : _flyingCoins[i].anchoredPosition;
+                Vector2 p = Vector2.Lerp(_flyingFrom[i], to, k);
                 p.y += Mathf.Sin(t * Mathf.PI) * 60f;
-                _flyingCoins[i].position = p;
+                _flyingCoins[i].anchoredPosition = p;
                 _flyingCoins[i].localScale = Vector3.one * Mathf.Lerp(1.2f, 0.6f, k);
             }
 
@@ -202,7 +233,8 @@ namespace LobbySync.Demo.PartyIsland
                 Vector3 screen = view.Camera.WorldToScreenPoint(popup.World + Vector3.up * t * 1.4f);
                 bool visible = screen.z > 0.5f;
                 if (popup.Root.gameObject.activeSelf != visible) popup.Root.gameObject.SetActive(visible);
-                popup.Root.position = new Vector3(screen.x, screen.y, 0f);
+                if (visible && RectTransformUtility.ScreenPointToLocalPointInRectangle(_popupLayer, screen, _uiCamera, out Vector2 localPos))
+                    popup.Root.anchoredPosition = localPos;
                 popup.Root.localScale = Vector3.one * (t < 0.15f ? Mathf.Lerp(0.4f, 1.25f, t / 0.15f) : Mathf.Lerp(1.25f, 1f, Mathf.Clamp01((t - 0.15f) / 0.2f)));
                 float alpha = 1f - Mathf.Clamp01((t - 0.6f) / 0.4f);
                 if (popup.Group != null) popup.Group.alpha = alpha;

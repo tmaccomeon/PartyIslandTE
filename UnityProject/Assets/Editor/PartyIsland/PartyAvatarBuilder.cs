@@ -17,12 +17,14 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
         const string OutDir = "Assets/AssetRaw/Actor/PartyAvatars/";
         const string MaterialDir = "Assets/AssetRaw/Materials/Avatar/";
         const string ControllerPath = OutDir + "PartyHumanoid.controller";
+        const string CarryClipPath = OutDir + "PartyCarryOverhead.anim";
+        const string UpperMaskPath = OutDir + "PartyUpperBody.mask";
 
         sealed class Preset
         {
             public string Name;
             public int Head, Hair;
-            public string Top, Bottom, Shoes, Hat, Glasses, Back;
+            public string Top, Bottom, Shoes, Hat, Glasses, Back, Accessory;
             public Color Skin;
         }
 
@@ -32,9 +34,19 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             new Color(0.72f, 0.48f, 0.34f), new Color(1f, 0.88f, 0.74f)
         };
 
-        static Preset P(string name, int head, int hair, string top, string bottom, string shoes, string hat = null, string glasses = null, string back = null, int skin = 0)
+        static readonly Color[] HairColors =
         {
-            return new Preset { Name = name, Head = head, Hair = hair, Top = top, Bottom = bottom, Shoes = shoes, Hat = hat, Glasses = glasses, Back = back, Skin = Skins[skin % Skins.Length] };
+            new Color(0.28f, 0.18f, 0.12f), new Color(0.90f, 0.70f, 0.26f),
+            new Color(0.18f, 0.22f, 0.36f), new Color(0.94f, 0.44f, 0.68f),
+            new Color(0.38f, 0.22f, 0.13f), new Color(0.20f, 0.24f, 0.30f),
+            new Color(0.74f, 0.22f, 0.28f), new Color(0.16f, 0.17f, 0.22f),
+            new Color(0.84f, 0.48f, 0.18f), new Color(0.45f, 0.28f, 0.16f),
+            new Color(0.22f, 0.54f, 0.84f), new Color(0.55f, 0.32f, 0.20f)
+        };
+
+        static Preset P(string name, int head, int hair, string top, string bottom, string shoes, string hat = null, string glasses = null, string back = null, int skin = 0, string accessory = null)
+        {
+            return new Preset { Name = name, Head = head, Hair = hair, Top = top, Bottom = bottom, Shoes = shoes, Hat = hat, Glasses = glasses, Back = back, Accessory = accessory, Skin = Skins[skin % Skins.Length] };
         }
 
         public static readonly string[] ExpressionNames = { "default", "happy", "dizzy", "cry" };
@@ -52,14 +64,14 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             P("Heroic", 0, 2, "Top/Heroic_Costume/Shirt_Heroic_Costume.fbx", "Bottom/Heroic_Costume/Pants_Heroic_Costume.fbx", "Shoes/Heroic_Costume/Shoes_Heroic_Costume.fbx", "Hat/Heroic_Costume/Hat_Heroic_Costume.fbx", null, "Back/Bag_TurtleShell/Bag_TurtleShell.fbx", 0),
             P("Chicken", 1, 3, "Top/Chicken_Suit/Shirt_ChickenSuit.fbx", "Bottom/Chicken_Suit/Pants_ChickenSuit.fbx", "Shoes/Chicken_Suit/Shoes_ChickenSuit.fbx", "Hat/Chicken_Suit/Hat_ChickenSuit.fbx", null, null, 3),
             P("Robot", 2, 4, "Top/Robot_Costume/Shirt_Robot_Costume.fbx", "Bottom/Robot_Costume/Pants_Robot_Costume.fbx", "Shoes/Robot_Costume/Shoes_Robot_Costume.fbx", "Hat/Robot_Costume/Hat_Robot_Costume.fbx", null, null, 2),
-            P("CatScarf", 3, 5, "Top/Shirt_Striped_Overalls/Shirt_Striped_Overalls.fbx", "Bottom/Pants_00/Pants_00.fbx", "Shoes/Shoes_Hightop_Sneakers/Shoes_Hightop_Sneakers.fbx", "Hat/Hat_Cat/Hat_Cat.fbx", "Glasses/Glasses_00/Glasses_00.fbx", "Back/Bag_Cat/Bag_Cat.fbx", 1),
+            P("CatScarf", 3, 5, "Top/Shirt_Striped_Overalls/Shirt_Striped_Overalls.fbx", "Bottom/Pants_00/Pants_00.fbx", "Shoes/Shoes_Hightop_Sneakers/Shoes_Hightop_Sneakers.fbx", "Hat/Hat_Cat/Hat_Cat.fbx", "Glasses/Glasses_00/Glasses_00.fbx", "Back/Bag_Cat/Bag_Cat.fbx", 1, "Accessory/Accessory_Striped/Accessory_Striped_Scarf.fbx"),
         };
 
         static readonly string[] ClipNames =
         {
-            "IdleLoop", "WalkLoop", "RunLoop", "Sprint_loop", "Jump", "JumpLoop", "HighFall_loop", "Dash", "SwimLoop",
-            "ItemHold_loop", "ItemGrab_loop", "ItemThrow_loop", "Hurt_loop", "Dizzy_loop", "Defeated", "DefeatedLoop",
-            "Cheer_loop", "Laugh_loop", "JubiSlide_loop", "GroundSitIdleLoop", "BenchSitIdleLoop", "Push_loop", "Pull_loop", "Peace", "MartialArtsBow"
+            "IdleLoop", "WalkLoop", "RunLoop", "JumpLoop", "HighFall_loop", "SwimLoop",
+            "ItemHold_loop", "ItemGrab_loop", "ItemThrow_loop", "Hurt_loop", "Dizzy_loop", "DefeatedLoop",
+            "Cheer_loop", "Laugh_loop", "JubiSlide_loop", "GroundSitIdleLoop", "BenchSitIdleLoop", "Push_loop", "Peace"
         };
 
         public static int Count => Presets.Length;
@@ -87,8 +99,63 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             return result.ToArray();
         }
 
+        static AnimationClip BuildCarryOverheadClip()
+        {
+            AssetDatabase.DeleteAsset(CarryClipPath);
+            var clip = new AnimationClip { name = "PartyCarryOverhead", frameRate = 30f };
+            void SetMuscle(string attr, float value)
+            {
+                clip.SetCurve("", typeof(Animator), attr, AnimationCurve.Constant(0f, 1f, value));
+            }
+            SetMuscle("Left Shoulder Down-Up", 0.85f);
+            SetMuscle("Right Shoulder Down-Up", 0.85f);
+            SetMuscle("Left Shoulder Front-Back", 0.25f);
+            SetMuscle("Right Shoulder Front-Back", 0.25f);
+            SetMuscle("Left Arm Down-Up", 1.0f);
+            SetMuscle("Right Arm Down-Up", 1.0f);
+            SetMuscle("Left Arm Front-Back", 0.30f);
+            SetMuscle("Right Arm Front-Back", 0.30f);
+            SetMuscle("Left Arm Twist In-Out", 0.40f);
+            SetMuscle("Right Arm Twist In-Out", 0.40f);
+            SetMuscle("Left Forearm Stretch", 0.45f);
+            SetMuscle("Right Forearm Stretch", 0.45f);
+            SetMuscle("Left Forearm Twist In-Out", 0.15f);
+            SetMuscle("Right Forearm Twist In-Out", 0.15f);
+            SetMuscle("Left Hand Down-Up", 0.55f);
+            SetMuscle("Right Hand Down-Up", 0.55f);
+            SetMuscle("Left Hand In-Out", -0.25f);
+            SetMuscle("Right Hand In-Out", -0.25f);
+
+            var settings = AnimationUtility.GetAnimationClipSettings(clip);
+            settings.loopTime = true;
+            settings.keepOriginalOrientation = true;
+            settings.keepOriginalPositionY = true;
+            settings.keepOriginalPositionXZ = true;
+            AnimationUtility.SetAnimationClipSettings(clip, settings);
+
+            AssetDatabase.CreateAsset(clip, CarryClipPath);
+            return AssetDatabase.LoadAssetAtPath<AnimationClip>(CarryClipPath);
+        }
+
+        static AvatarMask BuildUpperBodyMask()
+        {
+            AssetDatabase.DeleteAsset(UpperMaskPath);
+            var mask = new AvatarMask();
+            int partCount = (int)AvatarMaskBodyPart.LastBodyPart;
+            for (int i = 0; i < partCount; i++)
+                mask.SetHumanoidBodyPartActive((AvatarMaskBodyPart)i, false);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftArm, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightArm, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftFingers, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFingers, true);
+            AssetDatabase.CreateAsset(mask, UpperMaskPath);
+            return AssetDatabase.LoadAssetAtPath<AvatarMask>(UpperMaskPath);
+        }
+
         static AnimatorController BuildController()
         {
+            AnimationClip carryClip = BuildCarryOverheadClip();
+            AvatarMask upperMask = BuildUpperBodyMask();
             AssetDatabase.DeleteAsset(ControllerPath);
             var controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
             AnimatorStateMachine sm = controller.layers[0].stateMachine;
@@ -106,6 +173,24 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 states[clipName] = state;
             }
             if (states.TryGetValue("IdleLoop", out AnimatorState idle)) sm.defaultState = idle;
+
+            controller.AddLayer("UpperHold");
+            AnimatorControllerLayer[] layers = controller.layers;
+            layers[1].avatarMask = upperMask;
+            layers[1].blendingMode = AnimatorLayerBlendingMode.Override;
+            layers[1].defaultWeight = 0f;
+            AnimatorStateMachine upperSm = layers[1].stateMachine;
+            AnimatorState empty = upperSm.AddState("Empty");
+            upperSm.defaultState = empty;
+            AnimatorState carryState = upperSm.AddState("CarryOverhead");
+            carryState.motion = carryClip;
+            if (states.TryGetValue("ItemHold_loop", out AnimatorState holdState))
+            {
+                AnimatorState upperHold = upperSm.AddState("ItemHold_loop");
+                upperHold.motion = holdState.motion;
+            }
+            controller.layers = layers;
+
             AssetDatabase.SaveAssets();
             return controller;
         }
@@ -123,7 +208,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             var root = new GameObject("PartyAvatar_" + index.ToString("00") + "_" + preset.Name);
             var visual = new GameObject("Visual").transform;
             visual.SetParent(root.transform, false);
-            visual.localRotation = Quaternion.Euler(0f, 90f, 0f); // Avatar 源前方约 -X；游戏逻辑前方是 +Z。
+            visual.localRotation = Quaternion.identity; // AvatarV4Skeleton 骨骼与 Humanoid 剪辑天然面向 +Z。
 
             GameObject rig = Object.Instantiate(rigPrefab, visual, false);
             rig.name = "AvatarV4Skeleton";
@@ -150,26 +235,33 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             if (!string.IsNullOrEmpty(preset.Hat)) AddPiece(Gms + "Avatar/" + preset.Hat, skeleton, visual, skinned, "hat", index);
             if (!string.IsNullOrEmpty(preset.Glasses)) AddPiece(Gms + "Avatar/" + preset.Glasses, skeleton, visual, skinned, "glasses", index);
             if (!string.IsNullOrEmpty(preset.Back)) AddPiece(Gms + "Avatar/" + preset.Back, skeleton, visual, skinned, "back", index);
+            if (!string.IsNullOrEmpty(preset.Accessory)) AddPiece(Gms + "Avatar/" + preset.Accessory, skeleton, visual, skinned, "accessory", index);
 
             Material bodyMat = BuildTintMaterial(index, preset.Skin);
             Material faceMat = BuildFaceMaterial(preset, index, "default");
+            Material hairMat = null;
             foreach (SkinnedMeshRenderer smr in skinned)
             {
                 smr.updateWhenOffscreen = true;
                 smr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-                string n = smr.name.ToLowerInvariant();
-                if (n.Contains("head"))
+                string n = smr.gameObject.name;
+                if (n.StartsWith("head_"))
                 {
                     smr.sharedMaterial = faceMat;
                     smr.gameObject.name = "FaceHead";
                 }
-                else if (n.Contains("body"))
+                else if (n.StartsWith("body_"))
                 {
                     smr.sharedMaterial = bodyMat;
                 }
+                else if (n.StartsWith("hair_"))
+                {
+                    if (hairMat == null) hairMat = BuildHairMaterial(smr.sharedMaterial, index, HairColors[index % HairColors.Length]);
+                    if (hairMat != null) smr.sharedMaterial = hairMat;
+                }
             }
 
-            NormalizeVisual(root.transform, visual, 1.06f);
+            NormalizeVisual(root.transform, visual, 1.26f);
             string path = OutDir + root.name + ".prefab";
             AssetDatabase.DeleteAsset(path);
             GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, path);
@@ -216,11 +308,13 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 var rebound = new Transform[bones.Length];
                 for (int i = 0; i < bones.Length; i++)
                 {
-                    rebound[i] = bones[i] == null ? null : FindDeep(skeleton, bones[i].name);
-                    if (rebound[i] == null) rebound[i] = skeleton;
+                    Transform found = bones[i] == null ? null : ResolveBone(skeleton, bones[i].name);
+                    if (found == null && bones[i] != null)
+                        Debug.LogWarning("[派对小岛] 骨骼绑定缺失：" + pieceName + " -> " + bones[i].name);
+                    rebound[i] = found != null ? found : skeleton;
                 }
                 target.bones = rebound;
-                target.rootBone = source.rootBone != null ? FindDeep(skeleton, source.rootBone.name) ?? skeleton : skeleton;
+                target.rootBone = source.rootBone != null ? ResolveBone(skeleton, source.rootBone.name) ?? skeleton : skeleton;
                 target.localBounds = source.localBounds;
                 target.updateWhenOffscreen = true;
                 output.Add(target);
@@ -250,6 +344,15 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             return AssetDatabase.LoadAssetAtPath<Material>(paths[Mathf.Abs(variantSeed) % paths.Count]);
         }
 
+        static Transform ResolveBone(Transform skeleton, string boneName)
+        {
+            Transform exact = FindDeep(skeleton, boneName);
+            if (exact != null) return exact;
+            string stripped = System.Text.RegularExpressions.Regex.Replace(boneName, @"(_[MLR])\d+$", "$1");
+            if (stripped != boneName) return FindDeep(skeleton, stripped);
+            return null;
+        }
+
         static Transform FindDeep(Transform root, string name)
         {
             if (root.name == name) return root;
@@ -259,6 +362,17 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 if (found != null) return found;
             }
             return null;
+        }
+
+        static Material BuildHairMaterial(Material source, int index, Color hairColor)
+        {
+            if (source == null) return null;
+            string path = MaterialDir + "avatar_hair_" + index + ".mat";
+            var mat = new Material(source);
+            mat.color = hairColor;
+            AssetDatabase.DeleteAsset(path);
+            AssetDatabase.CreateAsset(mat, path);
+            return mat;
         }
 
         static Material BuildTintMaterial(int index, Color skin)
@@ -275,8 +389,6 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
         static Material BuildFaceMaterial(Preset preset, int index, string expression)
         {
             string path = MaterialDir + "avatar_face_" + index + "_" + expression + ".mat";
-            Material existing = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (existing != null) return existing;
             Material headSource = AssetDatabase.LoadAssetAtPath<Material>(Gms + "Deps/AAResourcesExtends/Mats/Head_0" + preset.Head + "/M_Head.mat");
             Texture headTex = headSource != null ? headSource.mainTexture : null;
             string faceName = expression == "default" ? "Default" : expression == "happy" ? "Happy" : expression == "dizzy" ? "Dizzy" : "Cry";
@@ -286,19 +398,35 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             mat.SetTexture("_MainTex", headTex);
             mat.SetTexture("_FaceTex", faceTex);
             mat.SetColor("_Color", preset.Skin);
+            AssetDatabase.DeleteAsset(path);
             AssetDatabase.CreateAsset(mat, path);
             return mat;
         }
 
         static void NormalizeVisual(Transform root, Transform visual, float targetHeight)
         {
-            if (!TryBounds(root, out Bounds bounds) || bounds.size.y < 0.01f) return;
+            if (!TryCoreBounds(root, out Bounds bounds) || bounds.size.y < 0.01f) return;
             float scale = targetHeight / bounds.size.y;
-            visual.localScale = Vector3.one * scale;
-            if (!TryBounds(root, out bounds)) return;
+            visual.localScale = new Vector3(scale * 1.15f, scale, scale * 1.15f);
+            if (!TryCoreBounds(root, out bounds)) return;
             Vector3 correction = root.position - bounds.center;
             correction.y = root.position.y - bounds.min.y;
             visual.position += correction;
+        }
+
+        static bool TryCoreBounds(Transform root, out Bounds bounds)
+        {
+            bounds = new Bounds(root.position, Vector3.zero);
+            bool any = false;
+            foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+            {
+                string n = renderer.gameObject.name;
+                if (!n.StartsWith("body_") && n != "FaceHead" && !n.StartsWith("shoes_")) continue;
+                if (!any) { bounds = renderer.bounds; any = true; }
+                else bounds.Encapsulate(renderer.bounds);
+            }
+            if (!any) return TryBounds(root, out bounds);
+            return true;
         }
 
         static bool TryBounds(Transform root, out Bounds bounds)

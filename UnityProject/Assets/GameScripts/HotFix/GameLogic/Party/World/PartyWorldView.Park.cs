@@ -15,6 +15,9 @@ namespace LobbySync.Demo.PartyIsland
         {
             public int Group;
             public int BlockIndex;
+            public bool IsRoof;
+            public bool HideOnly;
+            public Vector3 Center;
             public Renderer Renderer;
             public Material Material;
             public Color BaseColor;
@@ -96,12 +99,20 @@ namespace LobbySync.Demo.PartyIsland
         Material CloneFadeMaterial(string baseMatName, Color fallback)
         {
             Material src = assets.GetMaterial(baseMatName);
-            if (src != null) return new Material(src);
-            var m = new Material(assets.GetMaterial("white")) { color = fallback };
+            Material m = src != null ? new Material(src) : new Material(assets.GetMaterial("white")) { color = fallback };
+            m.SetFloat("_Mode", 2f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetInt("_ZWrite", 0);
+            m.DisableKeyword("_ALPHATEST_ON");
+            m.EnableKeyword("_ALPHABLEND_ON");
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.renderQueue = 3000;
             return m;
         }
 
-        void RegisterFadeRenderer(int group, int blockIndex, Renderer r, string fadeMatName, Color fallback)
+        void RegisterFadeRenderer(int group, int blockIndex, Renderer r, string fadeMatName, Color fallback, bool isRoof, Vector3 center)
         {
             Material mat = CloneFadeMaterial(fadeMatName, fallback);
             r.sharedMaterial = mat;
@@ -109,9 +120,27 @@ namespace LobbySync.Demo.PartyIsland
             {
                 Group = group,
                 BlockIndex = blockIndex,
+                IsRoof = isRoof,
+                HideOnly = false,
+                Center = center,
                 Renderer = r,
                 Material = mat,
                 BaseColor = mat.color,
+                Alpha = 1f
+            });
+        }
+
+        void RegisterHideOnly(int group, Renderer r, Vector3 center)
+        {
+            if (r == null) return;
+            parkFadeTargets.Add(new FadeTarget
+            {
+                Group = group,
+                BlockIndex = -1,
+                IsRoof = false,
+                HideOnly = true,
+                Center = center,
+                Renderer = r,
                 Alpha = 1f
             });
         }
@@ -207,16 +236,17 @@ namespace LobbySync.Demo.PartyIsland
                     case ParkBlockKind.Wall:
                     case ParkBlockKind.Roof:
                         {
-                            string prefix = b.Kind == ParkBlockKind.Roof ? ParkAssetList.RoofPrefix : ParkAssetList.WallPrefix;
+                            bool isRoof = b.Kind == ParkBlockKind.Roof;
+                            string prefix = isRoof ? ParkAssetList.RoofPrefix : ParkAssetList.WallPrefix;
                             string fadeName = prefix + b.Group + ParkAssetList.FadeSuffix;
                             GameObject go = ParkMesh("park-shell-" + i, PartyMeshes.Box(size, 2f), center, fadeName);
-                            RegisterFadeRenderer(b.Group, i, go.GetComponent<Renderer>(), fadeName, Color.white);
-                            if (b.Kind == ParkBlockKind.Roof)
+                            RegisterFadeRenderer(b.Group, i, go.GetComponent<Renderer>(), fadeName, Color.white, isRoof, center);
+                            if (isRoof)
                             {
                                 bool alongX = size.x >= size.z;
                                 GameObject gable = ParkMesh("park-gable-" + i, ParkMeshes.GableRoof(size.x, size.z, 1.25f, 0.35f, 0.2f, alongX),
                                     new Vector3(center.x, max.y - 0.02f, center.z), fadeName);
-                                RegisterFadeRenderer(b.Group, i, gable.GetComponent<Renderer>(), fadeName, Color.white);
+                                RegisterFadeRenderer(b.Group, i, gable.GetComponent<Renderer>(), fadeName, Color.white, true, center);
                             }
                         }
                         break;
@@ -258,6 +288,24 @@ namespace LobbySync.Demo.PartyIsland
                         break;
                 }
             }
+            // 玻璃栈道支撑柱、东端电梯导柱与水滑梯入口门框（纯视觉，不增加逻辑碰撞）
+            foreach (float px in new[] { 60.5f, 65.0f, 69.5f })
+            {
+                float bottomY = px < 64f ? -0.6f : -1.5f;
+                float h = 5.8f - bottomY;
+                foreach (float pz in new[] { -10.08f, -11.92f })
+                    ParkMesh("park-glass-pillar", PartyMeshes.Box(new Vector3(0.24f, h, 0.24f)), new Vector3(px, bottomY + h * 0.5f, pz), ParkAssetList.Metal);
+            }
+            foreach (float ex in new[] { 71.06f, 72.94f })
+                foreach (float pz in new[] { -11.94f, -10.06f })
+                    ParkMesh("park-elev-guide", PartyMeshes.Box(new Vector3(0.18f, 7.8f, 0.18f)), new Vector3(ex, 2.4f, pz), "mint");
+            foreach (float pz in new[] { -11.94f, -10.06f })
+                ParkMesh("park-elev-top-x", PartyMeshes.Box(new Vector3(2.06f, 0.16f, 0.16f)), new Vector3(72.0f, 6.3f, pz), "mint");
+            foreach (float ex in new[] { 71.06f, 72.94f })
+                ParkMesh("park-elev-top-z", PartyMeshes.Box(new Vector3(0.16f, 0.16f, 2.06f)), new Vector3(ex, 6.3f, -11.0f), "mint");
+            ParkMesh("park-wslide-post-l", PartyMeshes.Box(new Vector3(0.20f, 1.15f, 0.20f)), new Vector3(57.58f, 4.05f, -7.02f), ParkAssetList.Trim);
+            ParkMesh("park-wslide-post-r", PartyMeshes.Box(new Vector3(0.20f, 1.15f, 0.20f)), new Vector3(58.92f, 4.05f, -7.02f), ParkAssetList.Trim);
+            ParkMesh("park-wslide-lintel", PartyMeshes.Box(new Vector3(1.54f, 0.22f, 0.24f)), new Vector3(58.25f, 4.60f, -7.02f), ParkAssetList.Trim);
         }
 
         void BuildParkGateAndSigns()
@@ -297,11 +345,16 @@ namespace LobbySync.Demo.PartyIsland
                 MakeSignFace("face-front", w * 0.95f, h * 0.92f, new Vector3(0f, 0f, -0.052f), Quaternion.identity, matName, signHolder);
                 if (spot.Standing)
                     MakeSignFace("face-back", w * 0.95f, h * 0.92f, new Vector3(0f, 0f, 0.052f), Quaternion.Euler(0f, 180f, 0f), matName, signHolder);
+                if (spot.Group == ParkGroup.Market || spot.Group == ParkGroup.House || spot.Group == ParkGroup.Cafe)
+                {
+                    foreach (Renderer r in signHolder.GetComponentsInChildren<Renderer>(true))
+                        RegisterHideOnly(spot.Group, r, signHolder.localPosition);
+                }
             }
 
             // 主城桥头路牌（去游乐园）和游乐园西口路牌（回广场）
             SpawnDirectionalSign("park-sign-to-park", new Vector3(15.2f, 1.15f, 5.2f), 25f, "park_sign_to_park");
-            SpawnDirectionalSign("park-sign-to-plaza", new Vector3(36.4f, 1.15f, 10.9f), -25f, "park_sign_to_plaza");
+            SpawnDirectionalSign("park-sign-to-plaza", new Vector3(36.4f, 1.15f, 4.9f), 25f, "park_sign_to_plaza");
         }
 
         void SpawnDirectionalSign(string name, Vector3 pos, float yaw, string matName)
@@ -457,10 +510,12 @@ namespace LobbySync.Demo.PartyIsland
                 ParkMesh("park-fountain-base-" + i, ParkMeshes.Cone(0.65f, 0.45f, 0.65f, 10), basePos, ParkAssetList.PoolEdge);
                 parkFountains.Add(new Vector3(fc.x, 0.05f, fc.z));
             }
-            // 假山小瀑布：从顶侧东面滑向水池边缘
+            // 假山小瀑布：使用可垂直滚动的水瀑材质并在落点补一个小水潭底座
             var wfPos = new Vector3(67.2f, 2.5f, 5.6f);
-            GameObject wf = ParkMesh("park-waterfall", PartyMeshes.Box(new Vector3(1.5f, 5.0f, 0.2f), 2f), wfPos, ParkAssetList.PoolWater, null, false);
+            GameObject wf = ParkMesh("park-waterfall", PartyMeshes.Box(new Vector3(1.5f, 5.0f, 0.2f), 2f), wfPos, "park_waterfall", null, false);
             parkWaterfallMat = wf.GetComponent<Renderer>().material;
+            ParkMesh("park-waterfall-rim", ParkMeshes.RoundedBox(new Vector3(2.8f, 0.16f, 2.2f), 0.08f), new Vector3(67.2f, 0.06f, 6.2f), ParkAssetList.PoolEdge);
+            ParkMesh("park-waterfall-basin", ParkMeshes.RoundedBox(new Vector3(2.2f, 0.18f, 1.6f), 0.06f), new Vector3(67.2f, 0.07f, 6.2f), ParkAssetList.PoolWater, null, false);
             parkWaterfalls.Add(new Vector3(67.2f, 0.1f, 5.6f));
         }
 
@@ -476,7 +531,8 @@ namespace LobbySync.Demo.PartyIsland
                 hinge.SetParent(parkRoot, false);
                 hinge.localPosition = new Vector3(min.x + 0.05f, 0f, center.z);
                 float width = max.x - min.x - 0.1f;
-                ParkMesh("leaf", ParkMeshes.RoundedBox(new Vector3(width, 1.92f, 0.12f), 0.02f), new Vector3(width * 0.5f, 0.96f, 0f), "wood", hinge);
+                GameObject leafGo = ParkMesh("leaf", ParkMeshes.RoundedBox(new Vector3(width, 1.92f, 0.12f), 0.02f), new Vector3(width * 0.5f, 0.96f, 0f), "wood", hinge);
+                RegisterHideOnly(d.Group, leafGo.GetComponent<Renderer>(), center);
                 parkDoors.Add(new DoorVisual { Center = center, Hinge = hinge });
             }
 
@@ -518,11 +574,14 @@ namespace LobbySync.Demo.PartyIsland
                 float scale = meta != null && !meta.Fit ? meta.Scale : 1.5f;
                 SpawnParkModel(d.Model, new Vector3(d.X, 0f, d.Z), d.Yaw, null, scale);
             }
-            // 嘉年华摊位与树屋地标都是纯视觉装饰，放在入口草地和假山边缘，不增加任何逻辑碰撞。
-            SpawnFit("prop_carnival_tent_1", new Vector3(37.2f, 0f, 1.7f), 115f, new Vector3(2.7f, 2.7f, 2.7f));
-            SpawnFit("prop_carnival_tent_2", new Vector3(40.8f, 0f, 1.8f), -115f, new Vector3(2.7f, 2.7f, 2.7f));
-            SpawnFit("prop_carnival_tent_3", new Vector3(58.5f, 0f, 16.8f), 180f, new Vector3(3.0f, 3.0f, 3.0f));
-            SpawnFit("prop_treehouse", new Vector3(72.2f, 0f, 16.4f), -135f, new Vector3(4.8f, 5.8f, 4.8f));
+            // 仅在严格空旷、远离道路和游乐设施的草地角落点缀少量嘉年华帐篷，绝不穿模。
+            var parkTentSpots = new[] { new Vector3(38.0f, 0f, 14.5f), new Vector3(64.5f, 0f, -14.5f) };
+            for (int i = 0; i < parkTentSpots.Length; i++)
+            {
+                Vector3 spot = parkTentSpots[i];
+                if (ParkDecorPlan.IsFree(spot.x, spot.z, 1.6f) && !ParkDecorPlan.OnRoad(spot.x, spot.z, 1.2f))
+                    SpawnFit(i == 0 ? "prop_carnival_tent_1" : "prop_carnival_tent_2", spot, i == 0 ? 150f : -35f, new Vector3(2.5f, 2.6f, 2.5f));
+            }
             for (int i = 0; i < ParkDecorPlan.Buoys.GetLength(0); i++)
             {
                 var pos = new Vector3(ParkDecorPlan.Buoys[i, 0], -0.15f, ParkDecorPlan.Buoys[i, 1]);
@@ -531,11 +590,11 @@ namespace LobbySync.Demo.PartyIsland
                 parkBuoyOrigins.Add(pos);
             }
             string[] bColors = { "coral", "gold", "mint" };
-            string[] parkBalloonModels = { "prop_balloons_bundle_00", "prop_balloons_bundle_01", "prop_balloons_pink" };
+            string[] parkBalloonModels = { "prop_balloons_pink", "prop_balloons_blue" };
             for (int i = 0; i < ParkDecorPlan.Balloons.GetLength(0); i++)
             {
                 var basePos = new Vector3(ParkDecorPlan.Balloons[i, 0], ParkDecorPlan.Balloons[i, 1], ParkDecorPlan.Balloons[i, 2]);
-                Transform bundle = SpawnFit(parkBalloonModels[i % parkBalloonModels.Length], basePos + Vector3.up * 0.2f, i * 37f, new Vector3(1.55f, 2.45f, 1.55f));
+                Transform bundle = SpawnFit(parkBalloonModels[i % parkBalloonModels.Length], basePos, i * 37f, new Vector3(1.25f, 2.2f, 1.25f));
                 if (bundle != null)
                 {
                     balloons.Add(bundle);

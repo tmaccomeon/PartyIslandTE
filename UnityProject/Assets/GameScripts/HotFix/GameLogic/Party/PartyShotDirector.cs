@@ -33,7 +33,7 @@ namespace LobbySync.Demo.PartyIsland
         Vector2? walkTarget;
         bool sprint;
         byte tapButtons, holdButtons, emote;
-        int tapFrames;
+        float tapUntil;
         readonly List<PartyEvent> recent = new List<PartyEvent>();
 
         // --perf：周期性输出平均帧率
@@ -90,11 +90,8 @@ namespace LobbySync.Demo.PartyIsland
         {
             if (useBrain) return brain.Think(sim, client.PlayerId);
             var input = new PartyInput { Buttons = holdButtons, Emote = emote };
-            if (tapFrames > 0)
-            {
-                tapFrames--;
+            if (Time.realtimeSinceStartup < tapUntil)
                 input.Buttons |= tapButtons;
-            }
             if (walkTarget.HasValue && Me != null)
             {
                 Vector2 delta = walkTarget.Value - MyPosition;
@@ -112,7 +109,7 @@ namespace LobbySync.Demo.PartyIsland
         void Tap(byte buttons)
         {
             tapButtons = buttons;
-            tapFrames = 4;
+            tapUntil = Time.realtimeSinceStartup + 0.09f;
         }
 
         static UniTask WaitRealtime(float seconds) => UniTask.Delay(TimeSpan.FromSeconds(seconds), ignoreTimeScale: true);
@@ -196,6 +193,8 @@ namespace LobbySync.Demo.PartyIsland
         async UniTaskVoid Run()
         {
             await UniTask.Yield();      // 等首帧画出来
+            PartySettings.Prefix = "PartyIslandTE.Shots.";
+            PartySettings.ResetToDefaults();
             Directory.CreateDirectory(folder);
             if (layoutOnly) prefix = Screen.width + "x" + Screen.height + "_";
             deadline = Time.realtimeSinceStartup + (layoutOnly ? 150f : (specialMode == 4 ? 460f : 330f));
@@ -602,7 +601,7 @@ namespace LobbySync.Demo.PartyIsland
             // 静止时的近景
             await Look("20_prop_conveyor", new Vector3(-1f, 3.6f, 1.2f), new Vector3(-1f, 0f, 6f));
             await Look("21_prop_spring", new Vector3(-0.25f, 2.6f, 6.6f), new Vector3(-0.25f, 0.3f, 9.75f));
-            await Look("22_prop_ferry", new Vector3(14.5f, 4f, -6.5f), new Vector3(19f, 0f, 0f));
+            await Look("22_prop_ferry", new Vector3(14.5f, 5.2f, -8.5f), new Vector3(20.5f, 0f, 2.5f));
             await Look("23_prop_elevator", new Vector3(-5.5f, 4.5f, -3f), new Vector3(-9.2f, 1.2f, -7f));
             FixBody crate = Nearest(b => b.Shape == FixShape.Box);
             if (crate != null)
@@ -644,7 +643,7 @@ namespace LobbySync.Demo.PartyIsland
                 await WaitRealtime(0.3f);
                 Tap(PartyInput.Grab);
                 await WaitEvent(PartyEventKind.Grab, true, 1.5f);
-                walkTarget = MyPosition + new Vector2(3f, 0f);
+                walkTarget = MyPosition + new Vector2(2.2f, -2.2f);
                 await ActShot("33_act_carry", 0.6f);
                 Tap(PartyInput.Grab);
                 await WaitEvent(PartyEventKind.Throw, true, 1.5f);
@@ -696,24 +695,29 @@ namespace LobbySync.Demo.PartyIsland
             await WalkTo(14.6f, 0f, 12f, 0.5f);
             FixPlatform ferry = sim.Physics.Platforms[0];
             float wait = Time.realtimeSinceStartup + 9f;
-            while (ferry.Current.X.ToFloat() > 16.25f && Time.realtimeSinceStartup < wait) await UniTask.Yield();
-            await WalkTo(17.3f, 0f, 3f, 0.3f, false);
+            while (ferry.Current.X.ToFloat() > 16.3f && Time.realtimeSinceStartup < wait) await UniTask.Yield();
             wait = Time.realtimeSinceStartup + 6f;
-            while (ferry.Current.X.ToFloat() < 18.3f && Time.realtimeSinceStartup < wait)
+            while (Time.realtimeSinceStartup < wait)
             {
-                walkTarget = new Vector2(ferry.Current.X.ToFloat() + 1.5f, 0f);
+                float cx = ferry.Current.X.ToFloat() + 1.5f;
+                walkTarget = new Vector2(cx, 0f);
+                if (Mathf.Abs(MyPosition.x - cx) < 0.25f && ferry.Current.X.ToFloat() >= 18.6f) break;
                 await UniTask.Yield();
             }
-            await ActShot("37_act_ferry_ride");
-            wait = Time.realtimeSinceStartup + 6f;
-            while (ferry.Current.X.ToFloat() < 20.7f && Time.realtimeSinceStartup < wait)
+            walkTarget = null;
+            await ActShot("37_act_ferry_ride", 0.1f);
+            wait = Time.realtimeSinceStartup + 7f;
+            while (Time.realtimeSinceStartup < wait)
             {
-                walkTarget = new Vector2(ferry.Current.X.ToFloat() + 1.5f, 0f);
+                float cx = ferry.Current.X.ToFloat() + 1.5f;
+                walkTarget = new Vector2(cx, 0f);
+                if (ferry.Current.X.ToFloat() >= 20.6f) break;
                 await UniTask.Yield();
             }
-            await WalkTo(26.75f, -0.25f, 6f, 0.3f);
-            await WaitEvent(PartyEventKind.Spring, true, 2.5f);
-            await Shot("38_act_islet_spring", 0.3f);
+            await WalkTo(24.8f, 0f, 5f, 0.4f);
+            await WalkTo(26.75f, -0.25f, 5f, 0.35f, false);
+            await WaitEvent(PartyEventKind.Spring, true, 3f);
+            await Shot("38_act_islet_spring", 0.22f);
             walkTarget = null;
             game.View.Rig.Pitch = 40f;
         }

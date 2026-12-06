@@ -112,11 +112,8 @@ namespace LobbySync.Demo.PartyIsland
 
         public void Hit(Vector3 position)
         {
-            if (!PlayPrefab("fxprefab_poof_effect", position + Vector3.up * 0.35f, 1.1f, 1.8f))
-            {
-                Emit("hit", position + Vector3.up * 0.6f, 14);
-                Emit("spark", position + Vector3.up * 0.6f, 10);
-            }
+            Emit("hit", position + Vector3.up * 0.6f, 14);
+            Emit("spark", position + Vector3.up * 0.6f, 10);
         }
 
         public void Coin(Vector3 position)
@@ -130,11 +127,9 @@ namespace LobbySync.Demo.PartyIsland
 
         public void Spring(Vector3 position)
         {
-            if (!PlayPrefab("fxprefab_buff_spring", position + Vector3.up * 0.15f, 1.1f, 1.7f))
-            {
-                Emit("ring", position + Vector3.up * 0.3f, 3);
-                Emit("dust", position + Vector3.up * 0.3f, 6);
-            }
+            Emit("ring", position + Vector3.up * 0.3f, 3);
+            Emit("hit", position + Vector3.up * 0.35f, 8);
+            Emit("dust", position + Vector3.up * 0.3f, 6);
         }
 
         public void Respawn(Vector3 position)
@@ -158,7 +153,7 @@ namespace LobbySync.Demo.PartyIsland
 
         public void Dizzy(Vector3 position)
         {
-            PlayPrefab("fxprefab_vfx_dizzy_stars", position + Vector3.up * 1.05f, 0.9f, 1.8f);
+            PlayPrefab("fxprefab_vfx_dizzy_stars", position + Vector3.up * 1.42f, 0.9f, 1.8f);
         }
 
         public void WaterSplash(Vector3 position, int count = 12)

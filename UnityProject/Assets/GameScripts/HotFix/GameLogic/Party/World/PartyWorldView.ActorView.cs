@@ -10,20 +10,20 @@ namespace LobbySync.Demo.PartyIsland
     /// </summary>
     public sealed partial class PartyWorldView
     {
-        /// <summary>给角色换上 gmsassets 的真实配饰；外观整数由 PartyLook 确定性解释，颜色胸针继续承担队伍色识别。</summary>
+        /// <summary>给角色换上 gmsassets 的真实配饰；外观整数由 PartyLook 确定性解释，人形角色由脚下色环标识队伍色。</summary>
         void Dress(Transform model, int playerId)
         {
+            if (model.name.StartsWith("PartyAvatar")) return;   // AvatarV4 prefab 已包含整套服装/帽子/背包，脚下用 TeamRing 标识队伍色。
+
             Material main = ColorMaterial(ColorFor(playerId));
-            bool modularAvatar = model.name.StartsWith("PartyAvatar");
             GameObject badge = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             Object.Destroy(badge.GetComponent<Collider>());
             badge.name = "color-badge";
             badge.transform.SetParent(model, false);
-            badge.transform.localPosition = modularAvatar ? new Vector3(0f, 0.68f, 0.19f) : new Vector3(0f, 0.52f, 0.39f);
+            badge.transform.localPosition = new Vector3(0f, 0.52f, 0.39f);
             badge.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            badge.transform.localScale = modularAvatar ? new Vector3(0.12f, 0.01f, 0.12f) : new Vector3(0.17f, 0.012f, 0.17f);
+            badge.transform.localScale = new Vector3(0.17f, 0.012f, 0.17f);
             badge.GetComponent<Renderer>().sharedMaterial = main;
-            if (modularAvatar) return;   // AvatarV4 prefab 已包含整套服装/帽子/背包，不再叠几何配饰。
 
             int look = client.LookOf(playerId);
             string[] hats = { "hat_viking", "hat_sun", "hat_bear", "hat_cat", "hat_penguin", "hat_headphones" };
@@ -127,6 +127,23 @@ namespace LobbySync.Demo.PartyIsland
             return shadow.transform;
         }
 
+        Transform CreateTeamRing(int playerId)
+        {
+            Material baseMat = assets.GetMaterial("white");
+            GameObject ring = MeshObject("team-ring", PartyMeshes.Ring(0.44f, 0.62f, 24), Vector3.zero, "white", false);
+            if (baseMat != null)
+            {
+                var mat = new Material(baseMat);
+                Color ringColor = Color.Lerp(ColorFor(playerId), Color.black, 0.14f);
+                ringColor.a = 1f;
+                mat.color = ringColor;
+                mat.SetFloat("_Glossiness", 0.05f);
+                ring.GetComponent<Renderer>().sharedMaterial = mat;
+            }
+            ring.transform.localScale = Vector3.one;
+            return ring.transform;
+        }
+
         /// <summary>某个位置正下方最近的地面高度（只看静态地形和平台），没有地面返回一个很低的值。只用于画阴影。</summary>
         float GroundHeightBelow(Vector3 position)
         {
@@ -193,12 +210,12 @@ namespace LobbySync.Demo.PartyIsland
                 Dress(actor.Model, body.Id);
                 var trailObject = new GameObject("dash-trail");
                 trailObject.transform.SetParent(actor.Root, false);
-                trailObject.transform.localPosition = new Vector3(0f, 0.45f, -0.28f);
+                trailObject.transform.localPosition = new Vector3(0f, 0.55f, -0.15f);
                 actor.DashTrail = trailObject.AddComponent<TrailRenderer>();
-                actor.DashTrail.time = 0.32f;
+                actor.DashTrail.time = 0.28f;
                 actor.DashTrail.minVertexDistance = 0.08f;
-                actor.DashTrail.startWidth = 0.34f;
-                actor.DashTrail.endWidth = 0.03f;
+                actor.DashTrail.startWidth = 0.24f;
+                actor.DashTrail.endWidth = 0.02f;
                 actor.DashTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 actor.DashTrail.sharedMaterial = assets.GetMaterial("fx_trail") ?? assets.GetMaterial("fx_spark");
                 Color trailColor = ColorFor(body.Id);
@@ -206,6 +223,7 @@ namespace LobbySync.Demo.PartyIsland
                 actor.DashTrail.endColor = new Color(1f, 1f, 1f, 0f);
                 actor.DashTrail.emitting = false;
                 actor.Shadow = CreateShadow(1.25f);
+                if (actor.Humanoid != null) actor.TeamRing = CreateTeamRing(body.Id);
             }
             else if (actor.IsBall)
             {
@@ -227,7 +245,7 @@ namespace LobbySync.Demo.PartyIsland
                 string crateModel = crateModels[body.Id % crateModels.Length];
                 actor.Root = Spawn(crateModel, Vector3.zero, 0f, body.Height.ToFloat() / (crateModel == "crate-strong" ? 0.6f : 0.5f));
                 actor.Root.name = "Crate " + body.Id;
-                actor.Model = actor.Root;
+                actor.Model = actor.Root.childCount > 0 ? actor.Root.GetChild(0) : actor.Root;
             }
             actor.Position.Reset(body.Position.ToVector3());
             actor.LastShown = body.Position.ToVector3();
@@ -251,6 +269,7 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     // 名单晚到了：外观和一开始猜的不一样，重建这个角色
                     if (stale.Shadow != null) Object.Destroy(stale.Shadow.gameObject);
+                    if (stale.TeamRing != null) Object.Destroy(stale.TeamRing.gameObject);
                     Object.Destroy(stale.Root.gameObject);
                     actors.Remove(body.Id);
                 }
@@ -294,8 +313,10 @@ namespace LobbySync.Demo.PartyIsland
                 if (!pair.Value.Seen) scratch.Add(pair.Key);
             for (int i = 0; i < scratch.Count; i++)
             {
-                if (actors[scratch[i]].Shadow != null) Object.Destroy(actors[scratch[i]].Shadow.gameObject);
-                Object.Destroy(actors[scratch[i]].Root.gameObject);
+                Actor victim = actors[scratch[i]];
+                if (victim.Shadow != null) Object.Destroy(victim.Shadow.gameObject);
+                if (victim.TeamRing != null) Object.Destroy(victim.TeamRing.gameObject);
+                Object.Destroy(victim.Root.gameObject);
                 actors.Remove(scratch[i]);
             }
 
@@ -334,28 +355,53 @@ namespace LobbySync.Demo.PartyIsland
             return speed > 0.5f ? "walk" : "idle";
         }
 
-        /// <summary>把旧逻辑动作名映射到 AvatarV4 humanoid 剪辑。保留旧名是为了兼容 Kenney 回退模型。</summary>
-        string HumanoidClip(string clip, PartyPlayer player, FixBody body)
+        bool IsPushingCrate(FixBody playerBody, Vector3 facing)
         {
-            switch (clip)
+            Vector3 pPos = playerBody.Position.ToVector3();
+            Vector2 f = new Vector2(facing.x, facing.z);
+            if (f.sqrMagnitude < 0.001f) return false;
+            f.Normalize();
+            IReadOnlyList<FixBody> bodies = sim.Physics.Bodies;
+            for (int i = 0; i < bodies.Count; i++)
             {
-                case "walk": return player.State == PartyPlayerState.Swimming ? "SwimLoop" : "WalkLoop";
-                case "sprint": return "Sprint_loop";
-                case "jump": return "Jump";
-                case "fall": return body.Velocity.Y.ToFloat() < -5f ? "HighFall_loop" : "JumpLoop";
-                case "die": return body.Grounded ? "Dizzy_loop" : "HighFall_loop";
-                case "pick-up": return "Hurt_loop";
-                case "crouch":
-                    if (player.State == PartyPlayerState.Dash) return "Dash";
-                    if (player.State == PartyPlayerState.Riding) return "JubiSlide_loop";
-                    return "BenchSitIdleLoop";
-                case "sit": return "GroundSitIdleLoop";
-                case "emote-yes": return "Cheer_loop";
-                case "emote-no": return "Laugh_loop";
-                case "interact-right": return "Peace";
-                case "holding-both": return "ItemHold_loop";
-                default: return "IdleLoop";
+                FixBody b = bodies[i];
+                if (b.Id < PartyLevel.FirstPropId || b.Shape != FixShape.Box || !b.Dynamic || b.HeldBy != 0) continue;
+                Vector3 bPos = b.Position.ToVector3();
+                if (Mathf.Abs(bPos.y - pPos.y) > 0.6f) continue;
+                Vector2 d = new Vector2(bPos.x - pPos.x, bPos.z - pPos.z);
+                float dist = d.magnitude;
+                if (dist < 1.35f && dist > 0.05f && Vector2.Dot(d / dist, f) > 0.45f) return true;
             }
+            return false;
+        }
+
+        string ChooseHumanoidClip(PartyPlayer player, FixBody body, bool localControl, float moveSpeed, bool pushingCrate)
+        {
+            if (body.HeldBy != 0) return "HighFall_loop";
+            switch (player.State)
+            {
+                case PartyPlayerState.Stunned: return body.Grounded ? "Dizzy_loop" : "HighFall_loop";
+                case PartyPlayerState.GetUp: return "Hurt_loop";
+                case PartyPlayerState.Dash: return "RunLoop";
+                case PartyPlayerState.Riding:
+                    return player.Ride.Kind == Rides.RideKind.Slide || player.Ride.Kind == Rides.RideKind.WaterSlide ? "JubiSlide_loop" : "BenchSitIdleLoop";
+                case PartyPlayerState.Swimming:
+                    return "SwimLoop";
+                case PartyPlayerState.Emote:
+                    switch (player.Emote)
+                    {
+                        case 1: return "Cheer_loop";
+                        case 2: return "Laugh_loop";
+                        case 3: return "GroundSitIdleLoop";
+                        default: return "Peace";
+                    }
+            }
+            if (!body.Grounded) return body.Velocity.Y.ToFloat() < -5f ? "HighFall_loop" : "JumpLoop";
+            if (pushingCrate) return "Push_loop";
+            float runSpeed = sim.Config.RunSpeedMmps / 1000f;
+            if (moveSpeed > runSpeed * 0.78f || (localControl && LocalSprintHint && moveSpeed > 0.2f)) return "RunLoop";
+            if (moveSpeed > 0.35f || localControl) return "WalkLoop";
+            return "IdleLoop";
         }
 
         string AvatarFaceFor(PartyPlayer player, FixBody body)
@@ -376,17 +422,26 @@ namespace LobbySync.Demo.PartyIsland
                 Vector3 moved = position - actor.LastShown;
                 actor.LastShown = position;
                 actor.Root.localPosition = position;
-                if (actor.Shadow != null)
+                if (actor.Shadow != null || actor.TeamRing != null)
                 {
                     FixBody shadowBody = sim.Physics.GetBody(actor.Id);
                     float ground = GroundHeightBelow(position);
                     float height = Mathf.Max(0f, position.y - ground);
                     bool show = ground > -50f && (shadowBody == null || shadowBody.HeldBy == 0);
-                    actor.Shadow.gameObject.SetActive(show);
                     float shrink = Mathf.Clamp01(1f - height / 6f);
-                    float baseSize = actor.IsPlayer ? 1.25f : actor.Model.localScale.x * 1.15f;
-                    actor.Shadow.localPosition = new Vector3(position.x, ground + 0.04f, position.z);
-                    actor.Shadow.localScale = Vector3.one * baseSize * (0.55f + 0.45f * shrink);
+                    if (actor.Shadow != null)
+                    {
+                        actor.Shadow.gameObject.SetActive(show);
+                        float baseSize = actor.IsPlayer ? 1.25f : actor.Model.localScale.x * 1.15f;
+                        actor.Shadow.localPosition = new Vector3(position.x, ground + 0.04f, position.z);
+                        actor.Shadow.localScale = Vector3.one * baseSize * (0.55f + 0.45f * shrink);
+                    }
+                    if (actor.TeamRing != null)
+                    {
+                        actor.TeamRing.gameObject.SetActive(show);
+                        actor.TeamRing.localPosition = new Vector3(position.x, ground + 0.048f, position.z);
+                        actor.TeamRing.localScale = Vector3.one;
+                    }
                 }
 
                 if (actor.IsBall)
@@ -396,7 +451,19 @@ namespace LobbySync.Demo.PartyIsland
                         actor.Model.Rotate(Vector3.Cross(Vector3.up, flat.normalized), flat.magnitude / (actor.Model.localScale.x * 0.5f) * Mathf.Rad2Deg, Space.World);
                     continue;
                 }
-                if (!actor.IsPlayer) continue;
+                if (!actor.IsPlayer)
+                {
+                    if (actor.Model != actor.Root)
+                    {
+                        FixBody crateBody = sim.Physics.GetBody(actor.Id);
+                        bool held = crateBody != null && crateBody.HeldBy != 0;
+                        Vector3 targetPos = held ? new Vector3(0f, 0.08f, 0f) : Vector3.zero;
+                        Vector3 targetScale = held ? Vector3.one * 0.62f : Vector3.one;
+                        actor.Model.localPosition = Vector3.Lerp(actor.Model.localPosition, targetPos, 1f - Mathf.Exp(-18f * deltaTime));
+                        actor.Model.localScale = Vector3.Lerp(actor.Model.localScale, targetScale, 1f - Mathf.Exp(-18f * deltaTime));
+                    }
+                    continue;
+                }
 
                 PartyPlayer player = sim.GetPlayer(actor.Id);
                 FixBody body = sim.Physics.GetBody(actor.Id);
@@ -408,28 +475,45 @@ namespace LobbySync.Demo.PartyIsland
                 if (facing.sqrMagnitude > 0.001f) actor.Facing = Quaternion.LookRotation(facing);
                 actor.Root.localRotation = Quaternion.Slerp(actor.Root.localRotation, actor.Facing, 1f - Mathf.Exp(-14f * deltaTime));
 
-                string clip = ChooseClip(player, body);
-                if (localControl && clip == "idle") clip = LocalSprintHint ? "sprint" : "walk";   // 一按键就先迈步
-                float animSpeed = 1f;
+                bool frozen = actor.Freeze > 0f;
+                if (actor.Freeze > 0f) actor.Freeze = Mathf.Max(0f, actor.Freeze - deltaTime);
+
                 float moveSpeed = new Vector2(body.MoveVelocity.X.ToFloat(), body.MoveVelocity.Z.ToFloat()).magnitude;
-                // 走跑动画倍速 = 实际水平速度 ÷ 动画自然速度，夹在 0.6~1.4；自然速度标定见 PartyAnimNaturalSpeed
-                if (player.State == PartyPlayerState.Swimming) animSpeed = 0.85f;
-                else if (clip == "walk") animSpeed = Mathf.Clamp(moveSpeed / PartyAnimNaturalSpeed.Walk, 0.6f, 1.4f);
-                else if (clip == "sprint") animSpeed = Mathf.Clamp(moveSpeed / PartyAnimNaturalSpeed.Sprint, 0.6f, 1.4f);
-                actor.AnimSpeed = animSpeed;
-                if (actor.Animation != null)
-                {
-                    bool frozen = actor.Freeze > 0f;
-                    actor.Freeze -= deltaTime;
-                    foreach (AnimationState state in actor.Animation) state.speed = frozen ? 0f : animSpeed;
-                }
+                string legacyClip = ChooseClip(player, body);
+                if (localControl && legacyClip == "idle") legacyClip = LocalSprintHint ? "sprint" : "walk";
+
+                string soundMode = legacyClip;
+                float animSpeed = 1f;
                 if (actor.Humanoid != null)
                 {
-                    actor.Humanoid.speed = actor.Freeze > 0f ? 0f : animSpeed;
-                    if (clip != actor.Clip)
+                    bool pushingCrate = player.State == PartyPlayerState.Normal && body.Grounded && body.Carrying == 0 && moveSpeed > 0.25f && IsPushingCrate(body, facing);
+                    string state = ChooseHumanoidClip(player, body, localControl, moveSpeed, pushingCrate);
+                    if (state == "SwimLoop") animSpeed = 0.85f;
+                    else if (state == "RunLoop") animSpeed = player.State == PartyPlayerState.Dash ? 1.85f : Mathf.Clamp(moveSpeed / 4.2f, 0.85f, 1.45f);
+                    else if (state == "WalkLoop") animSpeed = Mathf.Clamp(moveSpeed / 2.2f, 0.75f, 1.35f);
+                    actor.AnimSpeed = animSpeed;
+                    actor.Humanoid.speed = frozen ? 0f : animSpeed;
+                    if (state != actor.Clip)
                     {
-                        actor.Clip = clip;
-                        actor.Humanoid.CrossFadeInFixedTime(HumanoidClip(clip, player, body), 0.12f, 0);
+                        actor.Clip = state;
+                        actor.Humanoid.CrossFadeInFixedTime(state, 0.12f, 0);
+                    }
+                    if (actor.Humanoid.layerCount > 1)
+                    {
+                        string wantedUpper = body.Carrying != 0 ? "CarryOverhead" : (sim.TryGetHeldItem(player.Id, out _) ? "ItemHold_loop" : null);
+                        float targetWeight = wantedUpper != null ? 1f : 0f;
+                        actor.UpperWeight = Mathf.MoveTowards(actor.UpperWeight, targetWeight, deltaTime * 8f);
+                        actor.Humanoid.SetLayerWeight(1, actor.UpperWeight);
+                        if (wantedUpper != null && wantedUpper != actor.UpperClip)
+                        {
+                            actor.UpperClip = wantedUpper;
+                            actor.Humanoid.CrossFadeInFixedTime(wantedUpper, 0.1f, 1);
+                        }
+                        else if (wantedUpper == null && actor.UpperClip != null && actor.UpperWeight <= 0.01f)
+                        {
+                            actor.UpperClip = null;
+                            actor.Humanoid.CrossFadeInFixedTime("Empty", 0.05f, 1);
+                        }
                     }
                     if (actor.FaceRenderer != null)
                     {
@@ -444,23 +528,36 @@ namespace LobbySync.Demo.PartyIsland
                             }
                         }
                     }
+                    soundMode = state == "RunLoop" ? "sprint" : (state == "WalkLoop" ? "walk" : "");
                 }
-                else if (clip != actor.Clip && actor.Animation != null && actor.Animation.GetClip(clip) != null)
+                else
                 {
-                    actor.Clip = clip;
-                    actor.Animation.CrossFade(clip, 0.12f);
+                    if (player.State == PartyPlayerState.Swimming) animSpeed = 0.85f;
+                    else if (legacyClip == "walk") animSpeed = Mathf.Clamp(moveSpeed / PartyAnimNaturalSpeed.Walk, 0.6f, 1.4f);
+                    else if (legacyClip == "sprint") animSpeed = Mathf.Clamp(moveSpeed / PartyAnimNaturalSpeed.Sprint, 0.6f, 1.4f);
+                    actor.AnimSpeed = animSpeed;
+                    if (actor.Animation != null)
+                    {
+                        foreach (AnimationState state in actor.Animation) state.speed = frozen ? 0f : animSpeed;
+                        if (legacyClip != actor.Clip && actor.Animation.GetClip(legacyClip) != null)
+                        {
+                            actor.Clip = legacyClip;
+                            actor.Animation.CrossFade(legacyClip, 0.12f);
+                        }
+                    }
                 }
 
                 if (actor.DashTrail != null)
-                    actor.DashTrail.emitting = player.State == PartyPlayerState.Dash || clip == "sprint";
+                    actor.DashTrail.emitting = player.State == PartyPlayerState.Dash;
                 if (actor.Humanoid != null)
                 {
-                    // 人形角色有真正的 Dash/受击动画，不再像水滴玩偶一样翻滚和压扁。
-                    actor.Model.localRotation = Quaternion.identity;
+                    actor.Squash = Mathf.MoveTowards(actor.Squash, 0f, deltaTime * 2.2f);
+                    float s = Mathf.Clamp(actor.Squash, -0.14f, 0.16f);
+                    actor.Model.localScale = new Vector3(1f + s * 0.45f, 1f - s * 0.5f, 1f + s * 0.45f);
+                    actor.DashTilt = Mathf.Lerp(actor.DashTilt, player.State == PartyPlayerState.Dash ? 22f : 0f, 1f - Mathf.Exp(-18f * deltaTime));
+                    actor.Model.localRotation = Quaternion.Euler(actor.DashTilt, 0f, 0f);
                     actor.Model.localPosition = Vector3.zero;
-                    actor.Model.localScale = Vector3.one;
                     actor.Spin = 0f;
-                    actor.Squash = 0f;
                 }
                 else
                 {
@@ -478,14 +575,14 @@ namespace LobbySync.Demo.PartyIsland
                     actor.Model.localScale = new Vector3(1f + squash * 0.6f, 1f - squash, 1f + squash * 0.6f);
                 }
 
-                if ((clip == "walk" || clip == "sprint") && player.State != PartyPlayerState.Swimming)
+                if ((soundMode == "walk" || soundMode == "sprint") && player.State != PartyPlayerState.Swimming)
                 {
                     actor.StepTimer -= deltaTime;
                     if (actor.StepTimer <= 0f)
                     {
-                        actor.StepTimer = (clip == "sprint" ? 0.22f : 0.33f) / Mathf.Max(0.3f, actor.AnimSpeed);
+                        actor.StepTimer = (soundMode == "sprint" ? 0.22f : 0.33f) / Mathf.Max(0.3f, actor.AnimSpeed);
                         Play("step", position, 0.25f, FootstepSurface(position));
-                        if (clip == "sprint") fx.Dust(position, 1);
+                        if (soundMode == "sprint") fx.Dust(position, 1);
                     }
                 }
             }

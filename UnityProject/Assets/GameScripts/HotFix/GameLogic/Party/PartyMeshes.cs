@@ -131,5 +131,38 @@ namespace LobbySync.Demo.PartyIsland
             mesh.RecalculateNormals();
             return mesh;
         }
+
+        /// <summary>贴地圆环网格（用于角色脚下清晰的纯色队伍光环），朝上。</summary>
+        public static Mesh Ring(float innerRadius, float outerRadius, int segments = 24)
+        {
+            var vertices = new Vector3[segments * 2];
+            var uvs = new Vector2[segments * 2];
+            var triangles = new int[segments * 6];
+            for (int i = 0; i < segments; i++)
+            {
+                float a = (i / (float)segments) * Mathf.PI * 2f;
+                float cos = Mathf.Cos(a), sin = Mathf.Sin(a);
+                vertices[i * 2] = new Vector3(cos * innerRadius, 0f, sin * innerRadius);
+                vertices[i * 2 + 1] = new Vector3(cos * outerRadius, 0f, sin * outerRadius);
+                uvs[i * 2] = new Vector2(i / (float)segments, 0f);
+                uvs[i * 2 + 1] = new Vector2(i / (float)segments, 1f);
+                int next = (i + 1) % segments;
+                int t = i * 6;
+                triangles[t] = i * 2;
+                triangles[t + 1] = next * 2 + 1;
+                triangles[t + 2] = i * 2 + 1;
+                triangles[t + 3] = i * 2;
+                triangles[t + 4] = next * 2;
+                triangles[t + 5] = next * 2 + 1;
+            }
+            var mesh = new Mesh { name = "PartyRing" };
+            mesh.vertices = vertices;
+            mesh.uv = uvs;
+            mesh.triangles = triangles;
+            var normals = new Vector3[vertices.Length];
+            for (int i = 0; i < normals.Length; i++) normals[i] = Vector3.up;
+            mesh.normals = normals;
+            return mesh;
+        }
     }
 }

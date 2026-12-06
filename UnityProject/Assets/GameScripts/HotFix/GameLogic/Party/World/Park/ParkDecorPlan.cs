@@ -83,14 +83,14 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>装饰物（模型名见 ParkAssetList）。都没有碰撞。</summary>
         public static readonly ParkDecorItem[] Decor =
         {
-            D(ParkAssetList.Lantern, 36.5f, 4.9f), D(ParkAssetList.Lantern, 44.6f, 4.9f), D(ParkAssetList.Lantern, 41.8f, -5f),
-            D(ParkAssetList.Lantern, 45f, -10.5f), D(ParkAssetList.Lantern, 52.5f, -10.5f), D(ParkAssetList.Lantern, 47f, -0.1f),
+            D(ParkAssetList.Lantern, 36.5f, 4.9f), D(ParkAssetList.Lantern, 44.6f, 4.9f), D(ParkAssetList.Lantern, 40.6f, -5.2f),
+            D(ParkAssetList.Lantern, 45.6f, -11.4f), D(ParkAssetList.Lantern, 52.5f, -10.5f), D(ParkAssetList.Lantern, 47f, -0.1f),
             D(ParkAssetList.Lantern, 56.4f, -0.1f), D(ParkAssetList.Lantern, 59.7f, 3.2f), D(ParkAssetList.Lantern, 61f, 14f),
             D(ParkAssetList.Bench, 37.2f, 4.9f, 0f), D(ParkAssetList.Bench, 43f, 11.2f, 180f), D(ParkAssetList.Bench, 45.6f, -0.1f, 0f), D(ParkAssetList.Bench, 64.8f, 3.2f, 0f),
             D(ParkAssetList.Trash, 43.2f, 11.2f), D(ParkAssetList.Trash, 55.2f, 2.9f),
             D(ParkAssetList.Tree, 35.2f, 2f), D(ParkAssetList.Tree, 35f, -6f), D(ParkAssetList.Tree, 35.2f, -11f), D(ParkAssetList.Tree, 45f, 19f),
             D(ParkAssetList.Tree, 52f, 19f), D(ParkAssetList.Tree, 60f, 19f), D(ParkAssetList.Tree, 73f, 3f), D(ParkAssetList.Tree, 73f, -2f),
-            D(ParkAssetList.Tree, 45f, -18f), D(ParkAssetList.Tree, 55f, -16f),
+            D(ParkAssetList.Tree, 34.8f, -18.5f), D(ParkAssetList.Tree, 55f, -16f),
             D(ParkAssetList.Palm, 60.5f, -2.6f), D(ParkAssetList.Palm, 68f, -2.2f), D(ParkAssetList.Palm, 72.6f, -2.8f),
             D(ParkAssetList.Lounger, 64.6f, -2.8f, 180f), D(ParkAssetList.Lounger, 66.4f, -2.8f, 180f), D(ParkAssetList.Lounger, 69.6f, -2.8f, 180f), D(ParkAssetList.Lounger, 71.2f, -2.8f, 180f),
             D(ParkAssetList.Parasol, 65.5f, -2.3f), D(ParkAssetList.Parasol, 70.4f, -2.3f),
