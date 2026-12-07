@@ -88,6 +88,8 @@ namespace LobbySync.Demo.PartyIsland
             hud.ViewProvider = () => view;
             hud.OnInteractRequested = TriggerLocalInteract;
             hud.OnAppearanceSaved = packed => LocalClient?.SendAppearance(packed);
+            hud.OnPetSaved = (kind, color, petName) => LocalClient?.SendPet(kind, color, petName);
+            hud.OnPetActionRequested = HandleLocalPetAction;
             hud.OnToggleAerial = ToggleAerialMode;
             hud.OnToggleAerialOrbit = () => { if (view != null && view.Aerial.Active) { view.Aerial.AutoOrbit = !view.Aerial.AutoOrbit; view.PlayUi("click"); } };
             hud.OnToggleAerialPhoto = () => { if (view != null && view.Aerial.Active) { view.Aerial.PhotoMode = !view.Aerial.PhotoMode; view.PlayUi("click"); } };
@@ -121,6 +123,7 @@ namespace LobbySync.Demo.PartyIsland
                 else if (args[i] == "--shots-touch" && hasValue) shotDirector.EnableTouch(args[i + 1]);
                 else if (args[i] == "--shots-upgrade" && hasValue) shotDirector.EnableUpgrade(args[i + 1]);
                 else if (args[i] == "--shots-polish" && hasValue) shotDirector.EnablePolish(args[i + 1]);
+                else if (args[i] == "--shots-kids" && hasValue) shotDirector.EnableKids(args[i + 1]);
                 else if (args[i] == "--time" && hasValue && int.TryParse(args[i + 1], out int timePreset))
                     PartyWeatherSource.TimeOverride = timePreset;
                 else if (args[i] == "--replay-hash" && hasValue)
@@ -206,6 +209,23 @@ namespace LobbySync.Demo.PartyIsland
             view.PlayUi(next ? "open" : "close");
         }
 
+        void HandleLocalPetAction(int actionKind)
+        {
+            PartyClient c = session.LocalClient;
+            if (c == null || view == null || !view.Alive) return;
+            c.SendPetAction(actionKind);
+            view.TriggerPetActionVisual(c.PlayerId, actionKind);
+            if (!view.PetCameraActive && view.TryGetPetHeadPosition(c.PlayerId, out Vector3 headPos))
+            {
+                PartyPetInfo info = c.PetOf(c.PlayerId);
+                string petName = PartyPet.DisplayName(in info);
+                string msg = actionKind == PartyPet.ActionFeed ? "真好吃 ★" : (actionKind == PartyPet.ActionSpin ? "转圈圈 ♪" : "好开心 ♥");
+                hud?.AddPetPopup(headPos, msg, PartyWorldView.PetCollarColors[PartyPet.ClampColor(info.Color)]);
+                if (!string.IsNullOrEmpty(petName))
+                    hud?.Toast("摸了摸「" + petName + "」，它开心地直摇尾巴！");
+            }
+        }
+
         void TriggerLocalInteract()
         {
             if (view == null || !view.Alive || !view.CurrentInteract.Valid) return;
@@ -267,7 +287,12 @@ namespace LobbySync.Demo.PartyIsland
                     hud.OpenWardrobe();
                     view.PlayUi(hud.WardrobeVisible ? "open" : "close");
                 }
-                else if (!hud.WardrobeVisible)
+                else if (Input.GetKeyDown(KeyCode.P))
+                {
+                    hud.OpenPet();
+                    view.PlayUi(hud.PetVisible ? "open" : "close");
+                }
+                else if (!hud.WardrobeVisible && !hud.PetVisible)
                 {
                     if (Input.GetKeyDown(KeyCode.F)) TriggerLocalInteract();
                     else if (Input.GetKeyDown(KeyCode.T)) CycleTimePreset();

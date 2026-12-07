@@ -11,13 +11,15 @@ namespace LobbySync.Demo.PartyIsland
         public int Scarf;
         public int HairDye;
         public int SkinTone;
+        public int HairStyle;
     }
 
     /// <summary>
     /// 外观编码与换装部位映射表（纯 C#，客户端与服务端共同校验和解释）：
     /// - 兼容旧编码 0~127：`color * 16 + outfit`（HasCustom = false，直接沿用预制整套模型）。
-    /// - 扩展编码（bit7 = 1）：在保留 outfit(0..3) 与 color(4..6) 的同时携带头饰、眼镜、背包、
-    ///   围巾、发色和肤色（bits 8..25），支持局内换装 RPC 实时同步给全房间玩家。
+    /// - 扩展编码（bit7 = 1，31 位非负整数）：在保留 outfit(0..3) 与 color(4..6) 的同时携带
+    ///   帽子(8..11)、眼镜(12..14)、翅膀背包(15..18)、围巾(19..20)、发色(21..23)、肤色(24..26)、
+    ///   独立发型(27..30)，支持局内换装 RPC 实时同步给全房间玩家。
     /// </summary>
     public static class PartyLook
     {
@@ -53,22 +55,36 @@ namespace LobbySync.Demo.PartyIsland
 
         public static readonly string[] GlassesChoices =
         {
-            "套装默认", "不戴眼镜", "圆框眼镜", "运动墨镜", "滑雪护目镜"
+            "套装默认", "不戴眼镜", "圆框眼镜", "运动墨镜", "滑雪护镜", "爱心眼镜", "蝴蝶眼镜", "猫耳眼镜"
         };
 
         public static readonly string[] GlassesModelKeys =
         {
-            null, null, "glasses_round", "glasses_sport", "glasses_ski"
+            null, null, "glasses_round", "glasses_sport", "glasses_ski", "glasses_heart", "glasses_butterfly", "glasses_cat"
         };
 
         public static readonly string[] BackChoices =
         {
-            "套装默认", "不背包", "帆布书包", "猫咪背包", "企鹅背包", "龟壳背包"
+            "套装默认", "不背包", "帆布书包", "猫咪背包", "企鹅背包", "龟壳背包",
+            "天使白翼", "粉紫仙翼", "蝴蝶翅膀", "独角披风", "小兔背包", "小狐背包"
         };
 
         public static readonly string[] BackModelKeys =
         {
-            null, null, "back_bag", "back_cat", "back_penguin", "back_shell"
+            null, null, "back_bag", "back_cat", "back_penguin", "back_shell",
+            "back_angel_white", "back_angel_pink", "back_butterfly", "back_unicorn", "back_bunny", "back_fox"
+        };
+
+        public static readonly string[] HairStyleChoices =
+        {
+            "套装默认", "波波头", "双马尾", "侧马尾", "高马尾", "丸子头",
+            "八字短发", "双丸子", "公主卷发", "小花苞", "金扣麻花", "发夹长卷"
+        };
+
+        public static readonly string[] HairStyleModelKeys =
+        {
+            null, "hair_bob", "hair_pigtails", "hair_sidepony", "hair_highpony", "hair_bun",
+            "hair_curtain", "hair_twinbuns", "hair_wavy", "hair_multibuns", "hair_braids", "hair_clipcurl"
         };
 
         public static readonly string[] ScarfChoices = { "套装默认", "无围巾", "条纹围巾" };
@@ -105,10 +121,11 @@ namespace LobbySync.Demo.PartyIsland
                 HasCustom = custom,
                 Hat = custom ? ClampRange((packed >> 8) & 15, HatChoices.Length) : 0,
                 Glasses = custom ? ClampRange((packed >> 12) & 7, GlassesChoices.Length) : 0,
-                Back = custom ? ClampRange((packed >> 15) & 7, BackChoices.Length) : 0,
-                Scarf = custom ? ClampRange((packed >> 18) & 3, ScarfChoices.Length) : 0,
-                HairDye = custom ? ClampRange((packed >> 20) & 7, HairDyeNames.Length) : 0,
-                SkinTone = custom ? ClampRange((packed >> 23) & 7, SkinToneNames.Length) : 0
+                Back = custom ? ClampRange((packed >> 15) & 15, BackChoices.Length) : 0,
+                Scarf = custom ? ClampRange((packed >> 19) & 3, ScarfChoices.Length) : 0,
+                HairDye = custom ? ClampRange((packed >> 21) & 7, HairDyeNames.Length) : 0,
+                SkinTone = custom ? ClampRange((packed >> 24) & 7, SkinToneNames.Length) : 0,
+                HairStyle = custom ? ClampRange((packed >> 27) & 15, HairStyleChoices.Length) : 0
             };
         }
 
@@ -116,16 +133,17 @@ namespace LobbySync.Demo.PartyIsland
         {
             int outfit = Clamp(a.Outfit);
             int color = ClampRange(a.Color, 8);
-            bool anyCustom = a.HasCustom || a.Hat != 0 || a.Glasses != 0 || a.Back != 0 || a.Scarf != 0 || a.HairDye != 0 || a.SkinTone != 0;
+            bool anyCustom = a.HasCustom || a.Hat != 0 || a.Glasses != 0 || a.Back != 0 || a.Scarf != 0 || a.HairDye != 0 || a.SkinTone != 0 || a.HairStyle != 0;
             if (!anyCustom) return color * 16 + outfit;
 
             int value = outfit | (color << 4) | CustomFlag;
             value |= ClampRange(a.Hat, HatChoices.Length) << 8;
             value |= ClampRange(a.Glasses, GlassesChoices.Length) << 12;
             value |= ClampRange(a.Back, BackChoices.Length) << 15;
-            value |= ClampRange(a.Scarf, ScarfChoices.Length) << 18;
-            value |= ClampRange(a.HairDye, HairDyeNames.Length) << 20;
-            value |= ClampRange(a.SkinTone, SkinToneNames.Length) << 23;
+            value |= ClampRange(a.Scarf, ScarfChoices.Length) << 19;
+            value |= ClampRange(a.HairDye, HairDyeNames.Length) << 21;
+            value |= ClampRange(a.SkinTone, SkinToneNames.Length) << 24;
+            value |= ClampRange(a.HairStyle, HairStyleChoices.Length) << 27;
             return value;
         }
 

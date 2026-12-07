@@ -18,7 +18,9 @@ namespace LobbySync.Demo.PartyIsland
         PropLighthouse,
         PropTicketOffice,
         PropBeachTowel,
-        PropWardrobeMirror
+        PropWardrobeMirror,
+        PropPetHouse,
+        PetCompanion
     }
 
     public struct InteractOption
@@ -54,8 +56,9 @@ namespace LobbySync.Demo.PartyIsland
         {
             var list = new List<PropSpot>
             {
-                // 主城换装镜与休闲物件
-                new PropSpot { Kind = InteractKind.PropWardrobeMirror, Verb = "使用", Name = "换装镜", Pos = new Vector3(-4.45f, 0f, 3.8f), Radius = 2.8f, BeaconHeight = 1.94f },
+                // 主城换装镜、萌宠小屋与休闲物件
+                new PropSpot { Kind = InteractKind.PropWardrobeMirror, Verb = "使用", Name = "换装镜", Pos = new Vector3(-4.45f, 0f, 3.8f), Radius = 2.8f, BeaconHeight = 2.28f },
+                new PropSpot { Kind = InteractKind.PropPetHouse, Verb = "领养", Name = "萌宠小屋", Pos = PartyWorldView.PetHousePos, Radius = 3.2f, BeaconHeight = 1.48f },
                 new PropSpot { Kind = InteractKind.PropBenchSit, Verb = "坐下", Name = "广场长椅", Pos = new Vector3(-5.8f, 0f, 3.6f), Radius = 2.4f },
                 new PropSpot { Kind = InteractKind.PropBenchSit, Verb = "坐下", Name = "野餐桌", Pos = new Vector3(-6.2f, 0f, -8.8f), Radius = 2.5f },
                 new PropSpot { Kind = InteractKind.PropBenchSit, Verb = "坐下", Name = "野餐桌", Pos = new Vector3(-5.2f, 0f, -7.8f), Radius = 2.5f },
@@ -213,7 +216,26 @@ namespace LobbySync.Demo.PartyIsland
                     };
                 }
             }
-            return bestProp;
+            if (bestProp.Valid) return bestProp;
+
+            // 5. 身边跟随的小宠物：按 F 摸摸头冒爱心
+            if (view.TryGetPetPosition(client.PlayerId, out Vector3 petPos) && Mathf.Abs(petPos.y - myPos.y) <= 1.6f)
+            {
+                float pdx = petPos.x - myPos.x, pdz = petPos.z - myPos.z;
+                if (pdx * pdx + pdz * pdz <= 2.65f * 2.65f)
+                {
+                    PartyPetInfo petInfo = client.PetOf(client.PlayerId);
+                    string petName = PartyPet.DisplayName(in petInfo);
+                    return new InteractOption
+                    {
+                        Kind = InteractKind.PetCompanion,
+                        Verb = "摸摸",
+                        TargetName = string.IsNullOrEmpty(petName) ? "小伙伴" : petName,
+                        WorldPos = petPos + Vector3.up * 0.85f
+                    };
+                }
+            }
+            return default;
         }
 
         public static void Execute(InteractOption opt, PartyInputSource input, PartyWorldView view, PartyHud hud)
@@ -259,6 +281,12 @@ namespace LobbySync.Demo.PartyIsland
                     break;
                 case InteractKind.PropWardrobeMirror:
                     hud?.OpenWardrobe();
+                    break;
+                case InteractKind.PropPetHouse:
+                    hud?.OpenPet();
+                    break;
+                case InteractKind.PetCompanion:
+                    hud?.TriggerPetAction(PartyPet.ActionPet);
                     break;
             }
         }

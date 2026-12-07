@@ -321,6 +321,9 @@ namespace LobbySync.Demo.PartyIsland
             RectTransform wardrobeBtn = Box("m_btn_Wardrobe", hud, TR, TR, new Vector2(-240f, -24f), new Vector2(116f, 66f));
             MakeButton(assets, wardrobeBtn, "button_yellow", "装扮 B", 20, font);
 
+            RectTransform petBtn = Box("m_btn_Pet", hud, TR, TR, new Vector2(-368f, -24f), new Vector2(116f, 66f));
+            MakeButton(assets, petBtn, "button_red", "萌宠 P", 20, font);
+
             RectTransform roster = Box("m_go_RosterPanel", hud, TR, TR, new Vector2(-24f, -102f), new Vector2(270f, 276f));
             Sprite(assets, roster, "panel", Color.white);
             Text rosterText = Label(font, "m_text_Roster", roster, "", 20, TextAnchor.UpperLeft, Color.white);
@@ -383,7 +386,7 @@ namespace LobbySync.Demo.PartyIsland
             photoRestore.gameObject.SetActive(false);
 
             // 环境控制浮窗（点击左上角天气按钮展开；不计入常态排布校验）
-            RectTransform envPanel = Box("m_go_EnvPanel", hud, TL, TL, new Vector2(254f, -140f), new Vector2(384f, 134f));
+            RectTransform envPanel = Box("m_go_EnvPanel", hud, TL, TL, new Vector2(254f, -150f), new Vector2(384f, 134f));
             Sprite(assets, envPanel, "panel", Color.white);
             LabelAt(font, "m_text_EnvTitle", envPanel, TC, TC, new Vector2(0f, -8f), new Vector2(356f, 22f), "环境调节 · T 切时段 · Y 切天气", 14, TextAnchor.MiddleCenter, Color.white, true);
             string[] timeBtnNames = { "m_btn_TimeAuto", "m_btn_TimeDay", "m_btn_TimeSunset", "m_btn_TimeNight" };
@@ -572,42 +575,103 @@ namespace LobbySync.Demo.PartyIsland
             Sprite(assets, tipBg, "panel", new Color(0.08f, 0.13f, 0.22f, 0.72f)).raycastTarget = false;
             LabelAt(font, "m_text_StageTip", tipBg, CC, CC, Vector2.zero, new Vector2(436f, 30f), "左侧展示实时试穿效果 · 拖动或点击按钮旋转角色", 17, TextAnchor.MiddleCenter, Color.white, true);
 
-            RectTransform card = Box("m_rect_Card", parent, MR, MR, new Vector2(-28f, 0f), new Vector2(740f, 760f));
+            RectTransform card = Box("m_rect_Card", parent, MR, MR, new Vector2(-24f, 0f), new Vector2(760f, 790f));
             Sprite(assets, card, "panel_light", Color.white);
             Attach<PartyPop>(card.gameObject);
 
-            Text title = LabelAt(font, "m_text_Title", card, TL, TL, new Vector2(32f, -20f), new Vector2(560f, 52f), "Avatar 装扮工坊", 34, TextAnchor.MiddleLeft, Ink);
+            Text title = LabelAt(font, "m_text_Title", card, TL, TL, new Vector2(28f, -16f), new Vector2(560f, 52f), "梦幻衣橱", 34, TextAnchor.MiddleLeft, Ink);
+            title.fontStyle = FontStyle.Bold;
+            RectTransform closeRect = Box("m_btn_Close", card, TR, TR, new Vector2(-20f, -18f), new Vector2(48f, 48f));
+            MakeButton(assets, closeRect, "button_red", "", 18, font);
+            Icon(assets, "m_img_Icon", closeRect, "icon_close", CC, new Vector2(0f, 2f), 24f, Color.white);
+
+            string[] tabs = { "套装", "发型", "帽子", "眼镜", "翅膀包", "围巾色", "配色肤" };
+            for (int i = 0; i < tabs.Length; i++)
+                MakeButton(assets, Box("m_btn_Tab" + i, card, TL, TL, new Vector2(24f + i * 102f, -74f), new Vector2(96f, 48f)), "button_grey", tabs[i], 17, font);
+
+            for (int i = 0; i < 12; i++)
+            {
+                int col = i % 3, row = i / 3;
+                MakeButton(assets, Box("m_btn_Item" + i, card, TL, TL, new Vector2(24f + col * 240f, -132f - row * 62f), new Vector2(228f, 54f)), "button_grey", "-", 18, font);
+            }
+
+            RectTransform sub = Box("m_go_SubSection", card, TL, TL, new Vector2(24f, -384f), new Vector2(708f, 114f));
+            LabelAt(font, "m_text_SubLabel", sub, TL, TL, new Vector2(0f, 0f), new Vector2(700f, 28f), "选一个喜欢发色", 19, TextAnchor.MiddleLeft, InkSoft);
+            for (int i = 0; i < 8; i++)
+            {
+                RectTransform sw = Box("m_btn_SubColor" + i, sub, TL, TL, new Vector2(8f + i * 86f, -38f), new Vector2(62f, 62f));
+                Image ring = Sprite(assets, sw, "round", Ink, false);
+                var button = sw.gameObject.AddComponent<Button>();
+                button.targetGraphic = ring;
+                Attach<PartyButtonFx>(sw.gameObject);
+                Icon(assets, "m_img_Fill", sw, "round", CC, Vector2.zero, 50f, Color.white);
+            }
+
+            RectTransform fav = Box("m_go_Favorites", card, TL, TL, new Vector2(24f, -510f), new Vector2(708f, 146f));
+            LabelAt(font, "m_text_FavLabel", fav, TL, TL, new Vector2(0f, 0f), new Vector2(700f, 28f), "我的最爱衣橱（点最爱直接穿 · 点下面存入当前搭配）", 18, TextAnchor.MiddleLeft, InkSoft);
+            for (int i = 0; i < 4; i++)
+            {
+                MakeButton(assets, Box("m_btn_FavLoad" + i, fav, TL, TL, new Vector2(i * 180f, -34f), new Vector2(168f, 54f)), "button_grey", "最爱 " + (i + 1) + "\n点下面存", 15, font);
+                MakeButton(assets, Box("m_btn_FavSave" + i, fav, TL, TL, new Vector2(i * 180f, -96f), new Vector2(168f, 42f)), "button_yellow", "存入最爱", 16, font);
+            }
+
+            MakeButton(assets, Box("m_btn_Random", card, BL, BL, new Vector2(24f, 24f), new Vector2(148f, 60f)), "button_yellow", "魔法随机", 20, font);
+            MakeButton(assets, Box("m_btn_Reset", card, BL, BL, new Vector2(184f, 24f), new Vector2(136f, 60f)), "button_grey", "恢复默认", 20, font);
+            MakeButton(assets, Box("m_btn_Cancel", card, BR, BR, new Vector2(-236f, 24f), new Vector2(130f, 60f)), "button", "取消", 22, font);
+            MakeButton(assets, Box("m_btn_Save", card, BR, BR, new Vector2(-24f, 24f), new Vector2(198f, 60f)), "button_green", "穿上出门!", 22, font);
+        }
+
+        /// <summary>萌宠小屋窗口：左侧 3D 与萌宠互动预览，右侧选宠、起名与挑泳圈色。</summary>
+        public static void BuildPetUI(Transform parent, PartyCatalog assets, Font font)
+        {
+            RectTransform dragBg = Stretch("m_go_PreviewDrag", parent);
+            dragBg.gameObject.AddComponent<Image>().color = new Color(0.03f, 0.08f, 0.16f, 0.14f);
+
+            MakeButton(assets, Box("m_btn_TurnLeft", parent, BL, BL, new Vector2(36f, 40f), new Vector2(116f, 54f)), "button", "◀ 左转", 19, font);
+            MakeButton(assets, Box("m_btn_TurnRight", parent, BL, BL, new Vector2(162f, 40f), new Vector2(116f, 54f)), "button", "右转 ▶", 19, font);
+            MakeButton(assets, Box("m_btn_ActPet", parent, BL, BL, new Vector2(296f, 40f), new Vector2(118f, 54f)), "button_yellow", "摸摸头", 19, font);
+            MakeButton(assets, Box("m_btn_ActFeed", parent, BL, BL, new Vector2(424f, 40f), new Vector2(118f, 54f)), "button_green", "喂零食", 19, font);
+            MakeButton(assets, Box("m_btn_ActSpin", parent, BL, BL, new Vector2(552f, 40f), new Vector2(118f, 54f)), "button", "转圈圈", 19, font);
+            RectTransform tipBg = Box("m_go_StageTipBg", parent, BL, BL, new Vector2(36f, 106f), new Vector2(634f, 38f));
+            Sprite(assets, tipBg, "panel", new Color(0.08f, 0.13f, 0.22f, 0.72f)).raycastTarget = false;
+            LabelAt(font, "m_text_StageTip", tipBg, CC, CC, Vector2.zero, new Vector2(614f, 30f), "拖动旋转看看萌宠 · 点下面按钮和它互动", 17, TextAnchor.MiddleCenter, Color.white, true);
+
+            RectTransform card = Box("m_rect_Card", parent, MR, MR, new Vector2(-24f, 0f), new Vector2(720f, 740f));
+            Sprite(assets, card, "panel_light", Color.white);
+            Attach<PartyPop>(card.gameObject);
+
+            Text title = LabelAt(font, "m_text_Title", card, TL, TL, new Vector2(28f, -18f), new Vector2(540f, 52f), "萌宠小屋", 34, TextAnchor.MiddleLeft, Ink);
             title.fontStyle = FontStyle.Bold;
             RectTransform closeRect = Box("m_btn_Close", card, TR, TR, new Vector2(-20f, -20f), new Vector2(48f, 48f));
             MakeButton(assets, closeRect, "button_red", "", 18, font);
             Icon(assets, "m_img_Icon", closeRect, "icon_close", CC, new Vector2(0f, 2f), 24f, Color.white);
 
-            string[] tabs = { "套装", "帽子", "眼镜", "背包", "围巾发色", "配色肤色" };
-            for (int i = 0; i < tabs.Length; i++)
-                MakeButton(assets, Box("m_btn_Tab" + i, card, TL, TL, new Vector2(28f + i * 114f, -86f), new Vector2(108f, 48f)), "button_grey", tabs[i], 17, font);
-
-            for (int i = 0; i < 12; i++)
+            LabelAt(font, "m_text_PetListLabel", card, TL, TL, new Vector2(28f, -82f), new Vector2(660f, 30f), "选一只萌宠小伙伴", 21, TextAnchor.MiddleLeft, InkSoft);
+            for (int i = 1; i <= 6; i++)
             {
-                int col = i % 3, row = i / 3;
-                MakeButton(assets, Box("m_btn_Item" + i, card, TL, TL, new Vector2(32f + col * 228f, -156f - row * 68f), new Vector2(216f, 56f)), "button_grey", "-", 18, font);
+                int idx = i - 1;
+                int col = idx % 3, row = idx / 3;
+                MakeButton(assets, Box("m_btn_Pet" + i, card, TL, TL, new Vector2(28f + col * 224f, -118f - row * 68f), new Vector2(214f, 58f)), "button_grey", PartyPet.Names[i], 20, font);
             }
+            MakeButton(assets, Box("m_btn_Pet0", card, TL, TL, new Vector2(28f, -256f), new Vector2(664f, 48f)), "button_grey", "让小伙伴先在小屋休息", 18, font);
 
-            RectTransform sub = Box("m_go_SubSection", card, TL, TL, new Vector2(32f, -456f), new Vector2(676f, 150f));
-            LabelAt(font, "m_text_SubLabel", sub, TL, TL, new Vector2(0f, 0f), new Vector2(660f, 30f), "补充色彩 / 风格选项", 20, TextAnchor.MiddleLeft, InkSoft);
+            LabelAt(font, "m_text_NameLabel", card, TL, TL, new Vector2(28f, -326f), new Vector2(660f, 30f), "给萌宠起个名字", 21, TextAnchor.MiddleLeft, InkSoft);
+            MakeInput(assets, font, Box("m_input_PetName", card, TL, TL, new Vector2(28f, -362f), new Vector2(466f, 56f)), "起个可爱名字（如：小布丁）", 22, 8);
+            MakeButton(assets, Box("m_btn_RandomName", card, TL, TL, new Vector2(508f, -362f), new Vector2(184f, 56f)), "button_yellow", "随机起名", 20, font);
+
+            LabelAt(font, "m_text_CollarLabel", card, TL, TL, new Vector2(28f, -440f), new Vector2(660f, 30f), "项圈与泳圈颜色", 21, TextAnchor.MiddleLeft, InkSoft);
             for (int i = 0; i < 8; i++)
             {
-                RectTransform sw = Box("m_btn_SubColor" + i, sub, TL, TL, new Vector2(6f + i * 82f, -46f), new Vector2(64f, 64f));
+                RectTransform sw = Box("m_btn_Collar" + i, card, TL, TL, new Vector2(34f + i * 83f, -480f), new Vector2(64f, 64f));
                 Image ring = Sprite(assets, sw, "round", Ink, false);
                 var button = sw.gameObject.AddComponent<Button>();
                 button.targetGraphic = ring;
                 Attach<PartyButtonFx>(sw.gameObject);
-                Icon(assets, "m_img_Fill", sw, "round", CC, Vector2.zero, 52f, Color.white);
+                Icon(assets, "m_img_Fill", sw, "round", CC, Vector2.zero, 52f, PartyWorldView.PetCollarColors[i]);
             }
 
-            MakeButton(assets, Box("m_btn_Random", card, BL, BL, new Vector2(32f, 26f), new Vector2(138f, 60f)), "button_yellow", "随机搭配", 20, font);
-            MakeButton(assets, Box("m_btn_Reset", card, BL, BL, new Vector2(182f, 26f), new Vector2(138f, 60f)), "button_grey", "恢复默认", 20, font);
-            MakeButton(assets, Box("m_btn_Cancel", card, BR, BR, new Vector2(-224f, 26f), new Vector2(138f, 60f)), "button", "取消", 22, font);
-            MakeButton(assets, Box("m_btn_Save", card, BR, BR, new Vector2(-32f, 26f), new Vector2(180f, 60f)), "button_green", "保存装扮", 22, font);
+            MakeButton(assets, Box("m_btn_Cancel", card, BR, BR, new Vector2(-248f, 26f), new Vector2(148f, 60f)), "button", "取消", 22, font);
+            MakeButton(assets, Box("m_btn_Save", card, BR, BR, new Vector2(-28f, 26f), new Vector2(204f, 60f)), "button_green", "带它出发!", 22, font);
         }
 
         /// <summary>断线遮罩窗口。</summary>

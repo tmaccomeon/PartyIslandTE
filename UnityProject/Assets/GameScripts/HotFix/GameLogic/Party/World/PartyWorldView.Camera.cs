@@ -55,7 +55,7 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     if (Mathf.Abs(p.x + 4.45f) < 0.85f && Mathf.Abs(p.z - 3.8f) < 0.85f && p.y < 2.35f)
                     {
-                        best = Mathf.Max(1.15f, d - 0.45f);
+                        best = Mathf.Max(3.15f, d - 0.45f);
                         break;
                     }
                 }
@@ -171,15 +171,20 @@ namespace LobbySync.Demo.PartyIsland
                 return;
             }
             if (!actors.TryGetValue(client.PlayerId, out Actor mine)) return;
-            if (WardrobeCameraActive)
+            if (WardrobeCameraActive || PetCameraActive)
             {
                 marker.gameObject.SetActive(false);
                 Vector3 p = mine.Root.position;
-                Quaternion rot = Quaternion.Euler(0f, WardrobeTurnYaw, 0f);
+                float yaw = WardrobeCameraActive ? WardrobeTurnYaw : PetTurnYaw;
+                Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
                 Vector3 camFwd = rot * Vector3.forward;
                 Vector3 camRight = rot * Vector3.right;
-                Vector3 focusPt = p + Vector3.up * 0.72f + camRight * 0.72f;
-                Vector3 camPos = p + Vector3.up * 1.15f - camFwd * 3.15f + camRight * 0.72f;
+                Vector3 focusPt = WardrobeCameraActive
+                    ? p + Vector3.up * 0.72f + camRight * 0.72f
+                    : p + Vector3.up * 0.56f + camRight * 0.62f;
+                Vector3 camPos = WardrobeCameraActive
+                    ? p + Vector3.up * 1.15f - camFwd * 3.15f + camRight * 0.72f
+                    : p + Vector3.up * 0.94f - camFwd * 2.85f + camRight * 0.62f;
                 Camera.transform.position = Vector3.Lerp(Camera.transform.position, camPos, 1f - Mathf.Exp(-10f * deltaTime));
                 Camera.transform.rotation = Quaternion.Slerp(Camera.transform.rotation, Quaternion.LookRotation(focusPt - Camera.transform.position), 1f - Mathf.Exp(-10f * deltaTime));
                 return;

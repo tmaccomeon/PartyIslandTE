@@ -536,6 +536,41 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             return AssetDatabase.LoadAssetAtPath<Sprite>(path);
         }
 
+        static string EnsureHeartTexture()
+        {
+            string path = Art + "Textures/fx_heart.png";
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f - size * 0.5f) / (size * 0.30f);
+                    float ny = (y + 0.5f - size * 0.43f) / (size * 0.30f);
+                    float eq = Mathf.Pow(nx * nx + ny * ny - 1f, 3f) - nx * nx * ny * ny * ny;
+                    float t = Mathf.Clamp01(Mathf.InverseLerp(-0.06f, 0.08f, eq));
+                    float alpha = 1f - t * t * (3f - 2f * t);
+                    if (Mathf.Abs(nx) > 1.48f || Mathf.Abs(ny) > 1.48f) alpha = 0f;
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer != null)
+            {
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = false;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.SaveAndReimport();
+            }
+            return path;
+        }
+
         static Material Particle(string name, string texture, Color tint)
         {
             var material = new Material(Shader.Find("Legacy Shaders/Particles/Alpha Blended"));
@@ -616,6 +651,15 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             Dictionary<string, GameObject> bakedAccessories = PartyAvatarBuilder.BuildAccessories();
             foreach (KeyValuePair<string, GameObject> acc in bakedAccessories)
                 catalog.models.Add(new PartyCatalog.Model { name = acc.Key, prefab = acc.Value });
+
+            Dictionary<string, GameObject> bakedPets = PartyPetBuilder.BuildAll();
+            foreach (KeyValuePair<string, GameObject> pet in bakedPets)
+                catalog.models.Add(new PartyCatalog.Model { name = pet.Key, prefab = pet.Value });
+            if (bakedPets.Count < 6) missing += 6 - bakedPets.Count;
+
+            GameObject petHouse = PartyPetBuilder.BuildPetHouse();
+            if (petHouse != null) catalog.models.Add(new PartyCatalog.Model { name = "prop_pethouse", prefab = petHouse });
+            else missing++;
 
             for (int i = 0; i < GmsModels.GetLength(0); i++)
             {
@@ -877,6 +921,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 { "fx_water_mist", ParticleAdditive("fx_water_mist", particles + "smoke_07.png", new Color(0.48f, 0.54f, 0.58f, 0.50f)) },
                 { "fx_magic", Particle("fx_magic", particles + "magic_03.png", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
                 { "fx_confetti", Particle("fx_confetti", WhiteTexture(), new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
+                { "fx_heart", Particle("fx_heart", EnsureHeartTexture(), new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
+                { "fx_dressup_star", ParticleAdditive("fx_dressup_star", particles + "star_08.png", new Color(1f, 0.92f, 0.55f, 0.9f)) },
                 { "night_glow", Save("night_glow", new Material(Shader.Find("PartyIsland/NightGlow"))) },
                 { "light_beam", Save("light_beam", new Material(Shader.Find("PartyIsland/LightBeam"))) }
             };
@@ -1012,12 +1058,20 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 materials[signTex] = ParkCutout(signTex, signTex);
 
             for (int avatarIndex = 0; avatarIndex < PartyAvatarBuilder.Count; avatarIndex++)
+            {
+                string hairName = "avatar_hair_" + avatarIndex;
+                Material hairMat = AssetDatabase.LoadAssetAtPath<Material>(Art + "Materials/Avatar/" + hairName + ".mat");
+                if (hairMat != null) materials[hairName] = hairMat;
+                string skinName = "avatar_skin_" + avatarIndex;
+                Material skinMat = AssetDatabase.LoadAssetAtPath<Material>(Art + "Materials/Avatar/" + skinName + ".mat");
+                if (skinMat != null) materials[skinName] = skinMat;
                 foreach (string expression in PartyAvatarBuilder.ExpressionNames)
                 {
                     string materialName = "avatar_face_" + avatarIndex + "_" + expression;
                     Material faceMaterial = AssetDatabase.LoadAssetAtPath<Material>(Art + "Materials/Avatar/" + materialName + ".mat");
                     if (faceMaterial != null) materials[materialName] = faceMaterial;
                 }
+            }
 
             foreach (KeyValuePair<string, Material> pair in materials)
                 catalog.materials.Add(new PartyCatalog.NamedMaterial { name = pair.Key, material = pair.Value });

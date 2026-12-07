@@ -13,6 +13,9 @@ namespace LobbySync.Demo.PartyIsland
         public const ushort ChatBroadcast = 4;
         public const ushort Roster = 5;
         public const ushort UpdateAppearance = 6;
+        public const ushort UpdatePet = 7;
+        public const ushort PetRoster = 8;
+        public const ushort PetAction = 9;
     }
 
     [Serializable]
@@ -50,6 +53,7 @@ namespace LobbySync.Demo.PartyIsland
         readonly HmacTicketAuthority tickets;
         readonly SortedDictionary<int, string> roster = new SortedDictionary<int, string>();
         readonly Dictionary<int, int> looks = new Dictionary<int, int>();
+        readonly Dictionary<int, PartyPetInfo> pets = new Dictionary<int, PartyPetInfo>();
         int nextPlayerId = 1;
 
         public PartyServer(IServerTransport businessTransport, IServerTransport sceneTransport, PartyServerOptions options = null)
@@ -101,6 +105,7 @@ namespace LobbySync.Demo.PartyIsland
                     w.WriteInt(this.options.AdvertisedScenePort);
                 });
                 BroadcastRoster();
+                BroadcastPets();
             });
 
             Rpc.On(PartyRpc.Chat, (session, args) =>
@@ -123,7 +128,12 @@ namespace LobbySync.Demo.PartyIsland
 
             Rpc.OnSessionClosed = session =>
             {
-                if (session.UserData is Account account && roster.Remove(account.PlayerId)) BroadcastRoster();
+                if (session.UserData is Account account && roster.Remove(account.PlayerId))
+                {
+                    pets.Remove(account.PlayerId);
+                    BroadcastRoster();
+                    BroadcastPets();
+                }
             };
 
             Rpc.On(PartyRpc.UpdateAppearance, (session, args) =>
@@ -135,6 +145,34 @@ namespace LobbySync.Demo.PartyIsland
                 account.Look = PartyLook.GetOutfit(packed);
                 looks[account.PlayerId] = packed;
                 BroadcastRoster();
+            });
+
+            Rpc.On(PartyRpc.UpdatePet, (session, args) =>
+            {
+                var account = session.UserData as Account;
+                if (account == null) return;
+                int kind = PartyPet.ClampKind(args.ReadInt());
+                int color = PartyPet.ClampColor(args.ReadInt());
+                string petName = PartyPet.SanitizeName(args.ReadString(), kind);
+                if (kind == 0) pets.Remove(account.PlayerId);
+                else pets[account.PlayerId] = new PartyPetInfo { Kind = kind, Color = color, Name = petName };
+                BroadcastPets();
+            });
+
+            Rpc.On(PartyRpc.PetAction, (session, args) =>
+            {
+                var account = session.UserData as Account;
+                if (account == null) return;
+                int action = PartyPet.ClampAction(args.ReadInt());
+                foreach (RpcSession other in Rpc.Sessions)
+                {
+                    if (other.UserData == null) continue;
+                    other.Call(PartyRpc.PetAction, w =>
+                    {
+                        w.WriteInt(account.PlayerId);
+                        w.WriteInt(action);
+                    });
+                }
             });
         }
 
@@ -163,6 +201,25 @@ namespace LobbySync.Demo.PartyIsland
                         w.WriteInt(pair.Key);
                         w.WriteString(pair.Value);
                         w.WriteInt(looks.TryGetValue(pair.Key, out int packed) ? packed : 0);
+                    }
+                });
+            }
+        }
+
+        void BroadcastPets()
+        {
+            foreach (RpcSession session in Rpc.Sessions)
+            {
+                if (session.UserData == null) continue;
+                session.Call(PartyRpc.PetRoster, w =>
+                {
+                    w.WriteInt(pets.Count);
+                    foreach (KeyValuePair<int, PartyPetInfo> pair in pets)
+                    {
+                        w.WriteInt(pair.Key);
+                        w.WriteInt(pair.Value.Kind);
+                        w.WriteInt(pair.Value.Color);
+                        w.WriteString(pair.Value.Name ?? "");
                     }
                 });
             }
@@ -231,6 +288,8 @@ namespace LobbySync.Demo.PartyIsland
                 }
                 if (PreferredAppearance >= 0 && PartyLook.HasCustom(PreferredAppearance))
                     SendAppearance(PreferredAppearance);
+                if (PreferredPetKind > 0)
+                    SendPet(PreferredPetKind, PreferredPetColor, PreferredPetName);
                 Sync.Connect(SceneHostOverride ?? host, ScenePortOverride > 0 ? ScenePortOverride : port, ticket);
             });
             Rpc.On(PartyRpc.Roster, (session, args) =>
@@ -258,6 +317,26 @@ namespace LobbySync.Demo.PartyIsland
                 ChatReceived++;
                 OnChat?.Invoke(from, text);
             });
+            Rpc.On(PartyRpc.PetRoster, (session, args) =>
+            {
+                Pets.Clear();
+                int count = args.ReadInt();
+                for (int i = 0; i < count; i++)
+                {
+                    int id = args.ReadInt();
+                    int kind = PartyPet.ClampKind(args.ReadInt());
+                    int color = PartyPet.ClampColor(args.ReadInt());
+                    string petName = PartyPet.SanitizeName(args.ReadString(), kind);
+                    if (kind > 0) Pets[id] = new PartyPetInfo { Kind = kind, Color = color, Name = petName };
+                }
+                OnPetsUpdated?.Invoke();
+            });
+            Rpc.On(PartyRpc.PetAction, (session, args) =>
+            {
+                int id = args.ReadInt();
+                int action = PartyPet.ClampAction(args.ReadInt());
+                OnPetAction?.Invoke(id, action);
+            });
         }
 
         public PartySim Sim { get; }
@@ -269,17 +348,23 @@ namespace LobbySync.Demo.PartyIsland
         public Dictionary<int, string> Names { get; } = new Dictionary<int, string>();
         /// <summary>玩家号到外观的对照表（颜色编号 × 16 + 造型编号），由业务服下发。</summary>
         public Dictionary<int, int> Looks { get; } = new Dictionary<int, int>();
+        public Dictionary<int, PartyPetInfo> Pets { get; } = new Dictionary<int, PartyPetInfo>();
         /// <summary>登录时想要的颜色（0~7）和造型（0~4）；-1 表示让服务器按玩家号分配。连接前设置。</summary>
         public int PreferredColor = -1, PreferredLook = -1, PreferredAppearance = -1;
+        public int PreferredPetKind, PreferredPetColor;
+        public string PreferredPetName = "";
         /// <summary>有人加入或离开（玩家号、名字、是否加入）。第一次收到名单时不触发。</summary>
         public Action<int, string, bool> OnPlayerListChanged;
         bool rosterReady;
         public int ColorOf(int playerId) => Looks.TryGetValue(playerId, out int packed) ? PartyLook.GetColor(packed) : (playerId - 1 + 8000) % 8;
         public int LookOf(int playerId) => Looks.TryGetValue(playerId, out int packed) ? PartyLook.GetOutfit(packed) : (playerId + 5000) % PartyLook.Count;
         public int AppearanceOf(int playerId) => Looks.TryGetValue(playerId, out int packed) ? packed : (ColorOf(playerId) * 16 + LookOf(playerId));
+        public PartyPetInfo PetOf(int playerId) => Pets.TryGetValue(playerId, out PartyPetInfo info) ? info : default;
         public int ChatReceived { get; private set; }
         public Action<int, string> OnChat;
         public Action OnRoster;
+        public Action OnPetsUpdated;
+        public Action<int, int> OnPetAction;
         /// <summary>登录被服务端拒绝（目前是配置哈希不一致）；参数是给玩家看的提示。</summary>
         public Action<string> OnLoginRejected;
         /// <summary>调试用：不用服务器告知的场景服地址，改连指定地址（例如弱网模拟器）。</summary>
@@ -299,6 +384,36 @@ namespace LobbySync.Demo.PartyIsland
             if (PlayerId >= 0) Looks[PlayerId] = sanitized;
             if (PlayerId >= 0 && Rpc.Session != null)
                 Rpc.Session.Call(PartyRpc.UpdateAppearance, w => w.WriteInt(sanitized));
+        }
+
+        /// <summary>领养、改名、切换项圈颜色或让萌宠回小屋休息：广播给房间内所有玩家。</summary>
+        public void SendPet(int kind, int color, string name)
+        {
+            int k = PartyPet.ClampKind(kind);
+            int c = PartyPet.ClampColor(color);
+            string cleanName = PartyPet.SanitizeName(name, k);
+            if (PlayerId >= 0)
+            {
+                if (k == 0) Pets.Remove(PlayerId);
+                else Pets[PlayerId] = new PartyPetInfo { Kind = k, Color = c, Name = cleanName };
+            }
+            if (PlayerId >= 0 && Rpc.Session != null)
+            {
+                Rpc.Session.Call(PartyRpc.UpdatePet, w =>
+                {
+                    w.WriteInt(k);
+                    w.WriteInt(c);
+                    w.WriteString(cleanName ?? "");
+                });
+            }
+        }
+
+        /// <summary>和萌宠互动（摸摸头/喂零食/转圈圈）：广播给房间内其他玩家播放爱心特效。</summary>
+        public void SendPetAction(int actionKind)
+        {
+            int action = PartyPet.ClampAction(actionKind);
+            if (PlayerId >= 0 && Rpc.Session != null)
+                Rpc.Session.Call(PartyRpc.PetAction, w => w.WriteInt(action));
         }
 
         public void Update(double deltaSeconds)

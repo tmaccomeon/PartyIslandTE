@@ -237,6 +237,7 @@ namespace LobbySync.Demo.PartyIsland
         void BuildCarnivalDressing()
         {
             decorFootprints.Clear();
+            BuildPetZone();
             // 西侧高台顶面（y=3）西南侧放置小嘉年华帐篷点缀，避开东侧(-10, -8)电梯口、宝箱和南侧围栏。
             SpawnFit("opt_carnival_tent_1", new Vector3(-11.8f, 3f, -9.4f), 35f, new Vector3(1.9f, 2.0f, 1.9f));
 

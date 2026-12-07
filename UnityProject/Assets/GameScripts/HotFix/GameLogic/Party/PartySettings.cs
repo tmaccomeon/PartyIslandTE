@@ -32,6 +32,11 @@ namespace LobbySync.Demo.PartyIsland
         public static int ColorIndex = -1;
         public static int LookIndex = -1;
         public static int CustomAppearance = -1;
+        public const int FavoriteSlotCount = 4;
+        public static readonly int[] FavoriteLooks = { -1, -1, -1, -1 };
+        public static int PetKind = 1;
+        public static int PetColor;
+        public static string PetName = "";
 
         public static readonly int[,] Resolutions = { { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 } };
         public static readonly string[] QualityNames = { "流畅", "均衡", "精致" };
@@ -62,6 +67,10 @@ namespace LobbySync.Demo.PartyIsland
             ColorIndex = -1;
             LookIndex = -1;
             CustomAppearance = -1;
+            for (int i = 0; i < FavoriteSlotCount; i++) FavoriteLooks[i] = -1;
+            PetKind = 1;
+            PetColor = 0;
+            PetName = "";
         }
 
         public static void Load()
@@ -81,6 +90,14 @@ namespace LobbySync.Demo.PartyIsland
             LookIndex = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "look", -1), -1, PartyLook.Count - 1);
             int savedApp = PlayerPrefs.GetInt(Prefix + "appearance", -1);
             CustomAppearance = savedApp >= 0 ? PartyLook.SanitizePacked(savedApp) : -1;
+            for (int i = 0; i < FavoriteSlotCount; i++)
+            {
+                int fav = PlayerPrefs.GetInt(Prefix + "fav_look_" + i, -1);
+                FavoriteLooks[i] = fav >= 0 ? PartyLook.SanitizePacked(fav) : -1;
+            }
+            PetKind = PartyPet.ClampKind(PlayerPrefs.GetInt(Prefix + "pet_kind", 1));
+            PetColor = PartyPet.ClampColor(PlayerPrefs.GetInt(Prefix + "pet_color", 0));
+            PetName = PartyPet.SanitizeName(PlayerPrefs.GetString(Prefix + "pet_name", ""), PetKind);
             ApplyToAudioModule();
             Changed?.Invoke();
             GameEvent.Get<ISettingsEvent>()?.OnSettingsChanged();
@@ -101,6 +118,11 @@ namespace LobbySync.Demo.PartyIsland
             PlayerPrefs.SetInt(Prefix + "color", ColorIndex);
             PlayerPrefs.SetInt(Prefix + "look", LookIndex);
             PlayerPrefs.SetInt(Prefix + "appearance", CustomAppearance);
+            for (int i = 0; i < FavoriteSlotCount; i++)
+                PlayerPrefs.SetInt(Prefix + "fav_look_" + i, FavoriteLooks[i]);
+            PlayerPrefs.SetInt(Prefix + "pet_kind", PetKind);
+            PlayerPrefs.SetInt(Prefix + "pet_color", PetColor);
+            PlayerPrefs.SetString(Prefix + "pet_name", PetName ?? "");
             PlayerPrefs.Save();
             ApplyToAudioModule();
             Changed?.Invoke();
@@ -110,7 +132,7 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>删除所有已保存的设置（测试收尾用）。</summary>
         public static void DeleteSaved()
         {
-            foreach (string key in new[] { "music", "sfx", "sensitivity", "invertY", "shake", "muteUnfocused", "quality", "fullscreen", "resolution", "name", "color", "look", "appearance" })
+            foreach (string key in new[] { "music", "sfx", "sensitivity", "invertY", "shake", "muteUnfocused", "quality", "fullscreen", "resolution", "name", "color", "look", "appearance", "fav_look_0", "fav_look_1", "fav_look_2", "fav_look_3", "pet_kind", "pet_color", "pet_name" })
                 PlayerPrefs.DeleteKey(Prefix + key);
         }
 

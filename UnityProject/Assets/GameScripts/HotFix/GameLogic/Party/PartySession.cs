@@ -231,6 +231,9 @@ namespace LobbySync.Demo.PartyIsland
             LocalClient.PreferredLook = look;
             if (PartySettings.CustomAppearance >= 0 && PartyLook.HasCustom(PartySettings.CustomAppearance))
                 LocalClient.PreferredAppearance = PartySettings.CustomAppearance;
+            LocalClient.PreferredPetKind = PartySettings.PetKind;
+            LocalClient.PreferredPetColor = PartySettings.PetColor;
+            LocalClient.PreferredPetName = PartySettings.PetName;
 
             PartyClient local = LocalClient;
             local.OnChat = (from, text) =>

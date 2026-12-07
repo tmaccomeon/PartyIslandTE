@@ -33,10 +33,18 @@ namespace LobbySync.Demo.PartyIsland
             public Color Color;
         }
 
+        sealed class PetPlate
+        {
+            public RectTransform Root;
+            public Text Name;
+            public Image Bg, Dot;
+        }
+
         RectTransform _plateLayer, _popupLayer;
         Camera _uiCamera;
         int _uiLayer;
         readonly Dictionary<int, Plate> _plates = new Dictionary<int, Plate>();
+        readonly Dictionary<int, PetPlate> _petPlates = new Dictionary<int, PetPlate>();
         readonly List<Popup> _popups = new List<Popup>();
         readonly List<RectTransform> _flyingCoins = new List<RectTransform>();
         readonly List<Vector2> _flyingFrom = new List<Vector2>();
@@ -85,6 +93,8 @@ namespace LobbySync.Demo.PartyIsland
             SetLayerRecursive(popup.Root.gameObject, _uiLayer);
             _popups.Add(popup);
         }
+
+        public void AddPetPopup(Vector3 world, string text, Color color) => AddPopup(text, world, color, 28, 1.1f);
 
         /// <summary>用导入的表情贴图做头顶表情弹泡，表情本体保持清晰，文字符号只作旧资源缺失时的兜底。</summary>
         void AddSpritePopup(string spriteName, Vector3 world, float life)
@@ -153,6 +163,22 @@ namespace LobbySync.Demo.PartyIsland
             return plate;
         }
 
+        PetPlate CreatePetPlate(int ownerId)
+        {
+            var root = PartyUIBuilder.Box("PetPlate " + ownerId, _plateLayer, PartyUIBuilder.CC, PartyUIBuilder.BC, Vector2.zero, new Vector2(100f, 24f));
+            Image bg = PartyUIBuilder.Sprite(PartyHud.Catalog, PartyUIBuilder.Stretch("m_img_Bg", root), "panel", new Color(0.98f, 0.56f, 0.78f, 0.90f));
+            bg.raycastTarget = false;
+            Text name = PartyUIBuilder.MakeText(PartyHud.UIFont, PartyUIBuilder.Stretch("m_text_Name", root), "", 15, TextAnchor.MiddleCenter, Color.white, true);
+            name.rectTransform.anchoredPosition = new Vector2(7f, 0f);
+            name.horizontalOverflow = HorizontalWrapMode.Overflow;
+            name.fontStyle = FontStyle.Bold;
+            Image dot = PartyUIBuilder.Icon(PartyHud.Catalog, "m_img_Dot", root, "round", PartyUIBuilder.CC, Vector2.zero, 10f, Color.white);
+            SetLayerRecursive(root.gameObject, _uiLayer);
+            var petPlate = new PetPlate { Root = root, Name = name, Bg = bg, Dot = dot };
+            _petPlates.Add(ownerId, petPlate);
+            return petPlate;
+        }
+
         public void SetPhotoHidden(bool hidden)
         {
             if (_plateLayer != null && _plateLayer.gameObject.activeSelf == hidden) _plateLayer.gameObject.SetActive(!hidden);
@@ -193,6 +219,37 @@ namespace LobbySync.Demo.PartyIsland
             {
                 UnityEngine.Object.Destroy(_plates[_scratch[i]].Root.gameObject);
                 _plates.Remove(_scratch[i]);
+            }
+
+            // 宠物小名牌
+            _scratch.Clear();
+            foreach (int id in _petPlates.Keys) _scratch.Add(id);
+            bool aerialAllHide = view.Aerial.Active && (view.Aerial.PhotoMode || view.Camera.transform.position.y > 36f);
+            for (int i = 0; i < sim.Players.Count; i++)
+            {
+                int id = sim.Players[i].Id;
+                PartyPetInfo petInfo = client.PetOf(id);
+                if (petInfo.Kind <= 0 || !view.TryGetPetHeadPosition(id, out Vector3 petHead)) continue;
+                _scratch.Remove(id);
+                if (!_petPlates.TryGetValue(id, out PetPlate petPlate)) petPlate = CreatePetPlate(id);
+                string petName = PartyPet.DisplayName(in petInfo);
+                if (petPlate.Name.text != petName) petPlate.Name.text = petName;
+                Color petTint = PartyWorldView.PetCollarColors[PartyPet.ClampColor(petInfo.Color)];
+                petPlate.Dot.color = petTint;
+                petPlate.Bg.color = Color.Lerp(new Color(0.16f, 0.22f, 0.34f, 0.86f), petTint, 0.35f);
+                float pw = petPlate.Name.preferredWidth;
+                petPlate.Root.sizeDelta = new Vector2(Mathf.Clamp(pw + 34f, 68f, 165f), 24f);
+                petPlate.Dot.rectTransform.anchoredPosition = new Vector2(7f - pw * 0.5f - 10f, 0f);
+                Vector3 pScreen = view.Camera.WorldToScreenPoint(petHead);
+                bool showPet = !aerialAllHide && pScreen.z > 0.5f && pScreen.z < 55f;
+                if (petPlate.Root.gameObject.activeSelf != showPet) petPlate.Root.gameObject.SetActive(showPet);
+                if (showPet && RectTransformUtility.ScreenPointToLocalPointInRectangle(_plateLayer, pScreen, _uiCamera, out Vector2 petLocalPos))
+                    petPlate.Root.anchoredPosition = petLocalPos;
+            }
+            for (int i = 0; i < _scratch.Count; i++)
+            {
+                UnityEngine.Object.Destroy(_petPlates[_scratch[i]].Root.gameObject);
+                _petPlates.Remove(_scratch[i]);
             }
         }
 

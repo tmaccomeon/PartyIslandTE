@@ -164,5 +164,52 @@ namespace LobbySync.Demo.PartyIsland
             mesh.normals = normals;
             return mesh;
         }
+
+        /// <summary>3D 圆环面网格（给萌宠下水时佩戴的可爱泳圈用）。</summary>
+        public static Mesh Torus(float majorRadius, float minorRadius, int radialSegs = 24, int tubularSegs = 12)
+        {
+            var vertices = new Vector3[(radialSegs + 1) * (tubularSegs + 1)];
+            var normals = new Vector3[vertices.Length];
+            var uvs = new Vector2[vertices.Length];
+            var triangles = new int[radialSegs * tubularSegs * 6];
+            int vi = 0;
+            for (int i = 0; i <= radialSegs; i++)
+            {
+                float u = i / (float)radialSegs;
+                float theta = u * Mathf.PI * 2f;
+                float cosT = Mathf.Cos(theta), sinT = Mathf.Sin(theta);
+                for (int j = 0; j <= tubularSegs; j++)
+                {
+                    float v = j / (float)tubularSegs;
+                    float phi = v * Mathf.PI * 2f;
+                    float cosP = Mathf.Cos(phi), sinP = Mathf.Sin(phi);
+                    float r = majorRadius + minorRadius * cosP;
+                    vertices[vi] = new Vector3(r * cosT, minorRadius * sinP, r * sinT);
+                    normals[vi] = new Vector3(cosP * cosT, sinP, cosP * sinT).normalized;
+                    uvs[vi] = new Vector2(u, v);
+                    vi++;
+                }
+            }
+            int ti = 0, stride = tubularSegs + 1;
+            for (int i = 0; i < radialSegs; i++)
+            {
+                for (int j = 0; j < tubularSegs; j++)
+                {
+                    int a = i * stride + j;
+                    int b = (i + 1) * stride + j;
+                    int c = (i + 1) * stride + (j + 1);
+                    int d = i * stride + (j + 1);
+                    triangles[ti++] = a; triangles[ti++] = b; triangles[ti++] = d;
+                    triangles[ti++] = b; triangles[ti++] = c; triangles[ti++] = d;
+                }
+            }
+            var mesh = new Mesh { name = "PartyTorus" };
+            mesh.vertices = vertices;
+            mesh.normals = normals;
+            mesh.uv = uvs;
+            mesh.triangles = triangles;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
     }
 }

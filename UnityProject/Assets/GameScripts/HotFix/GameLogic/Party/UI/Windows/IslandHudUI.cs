@@ -18,7 +18,7 @@ namespace LobbySync.Demo.PartyIsland
         Text _statusText, _rosterText, _chatText, _grabLabel, _hintText, _aerialBtnText, _aerialAltText, _aerialOrbitText, _aerialPhotoText, _envBadgeText, _interactLabel;
         Image _stallDot, _dashFill, _grabIcon, _weatherIcon;
         InputField _chatField;
-        RectTransform _rosterPanel, _chatPanel, _statusPanel, _gearRect, _aerialRect, _wardrobeRect;
+        RectTransform _rosterPanel, _chatPanel, _statusPanel, _gearRect, _aerialRect, _wardrobeRect, _petRect;
         GameObject _emoteBar, _aerialBar, _photoRestoreBtn, _envPanel, _interactBtn;
         readonly Image[] _timeBtnImgs = new Image[4];
         readonly Image[] _weatherBtnImgs = new Image[6];
@@ -55,6 +55,7 @@ namespace LobbySync.Demo.PartyIsland
             _gearRect = (RectTransform)FindChild("m_btn_Gear");
             _aerialRect = (RectTransform)FindChild("m_btn_Aerial");
             _wardrobeRect = (RectTransform)FindChild("m_btn_Wardrobe");
+            _petRect = (RectTransform)FindChild("m_btn_Pet");
             _aerialBtnText = _aerialRect != null ? FindChildComponent<Text>("m_btn_Aerial/m_text_Label") : null;
             _aerialBar = FindChild("m_go_AerialBar")?.gameObject;
             _aerialAltText = FindChildComponent<Text>("m_go_AerialBar/m_go_AerialDeck/m_text_AerialAlt");
@@ -74,6 +75,7 @@ namespace LobbySync.Demo.PartyIsland
             _layoutPanels.Add(_gearRect);
             if (_aerialRect != null) _layoutPanels.Add(_aerialRect);
             if (_wardrobeRect != null) _layoutPanels.Add(_wardrobeRect);
+            if (_petRect != null) _layoutPanels.Add(_petRect);
             _layoutPanels.Add(_rosterPanel);
             _layoutPanels.Add(_chatPanel);
             _layoutPanels.Add((RectTransform)_emoteBar.transform);
@@ -113,6 +115,14 @@ namespace LobbySync.Demo.PartyIsland
                     _wardrobeRect.anchoredPosition = new Vector2(154f, -292f);
                     _wardrobeRect.sizeDelta = new Vector2(118f, 52f);
                 }
+                if (_petRect != null)
+                {
+                    _petRect.anchorMin = PartyUIBuilder.TL;
+                    _petRect.anchorMax = PartyUIBuilder.TL;
+                    _petRect.pivot = PartyUIBuilder.TL;
+                    _petRect.anchoredPosition = new Vector2(284f, -292f);
+                    _petRect.sizeDelta = new Vector2(118f, 52f);
+                }
                 if (gameObject.GetComponent<SafeAreaFitter>() == null)
                     gameObject.AddComponent<SafeAreaFitter>();
             }
@@ -135,6 +145,7 @@ namespace LobbySync.Demo.PartyIsland
             });
             FindChildComponent<Button>("m_btn_Aerial")?.onClick.AddListener(() => PartyHud.Current?.OnToggleAerial?.Invoke());
             FindChildComponent<Button>("m_btn_Wardrobe")?.onClick.AddListener(() => { PartyHud.PlaySound("open"); PartyHud.Current?.OpenWardrobe(); });
+            FindChildComponent<Button>("m_btn_Pet")?.onClick.AddListener(() => { PartyHud.PlaySound("open"); PartyHud.Current?.OpenPet(); });
             FindChildComponent<Button>("m_go_StatusPanel/m_btn_WeatherToggle")?.onClick.AddListener(() =>
             {
                 PartyHud.PlaySound("click");
@@ -281,6 +292,7 @@ namespace LobbySync.Demo.PartyIsland
                 if (_gearRect != null) _gearRect.gameObject.SetActive(!photo);
                 if (_aerialRect != null) _aerialRect.gameObject.SetActive(!photo);
                 if (_wardrobeRect != null) _wardrobeRect.gameObject.SetActive(!photo);
+                if (_petRect != null) _petRect.gameObject.SetActive(!photo);
                 if (photo && _envPanel != null) _envPanel.SetActive(false);
                 // 航拍期间收起玩家榜和聊天面板：避免左下聊天栏与航拍底栏“海拔 XXm”重叠且不遮挡西岛全景
                 if (_rosterPanel != null) _rosterPanel.gameObject.SetActive(!aerial);
@@ -363,7 +375,7 @@ namespace LobbySync.Demo.PartyIsland
             _grabLabel.text = carrying ? "K 扔出去" : "K 抓举";
 
             InteractOption opt = view != null ? view.CurrentInteract : default;
-            bool showInteract = opt.Valid && view != null && !view.Aerial.Active && !view.WardrobeCameraActive;
+            bool showInteract = opt.Valid && view != null && !view.Aerial.Active && !view.WardrobeCameraActive && !view.PetCameraActive;
             if (_interactBtn != null && _interactBtn.activeSelf != showInteract) _interactBtn.SetActive(showInteract);
             if (showInteract && _interactLabel != null)
                 _interactLabel.text = "F " + opt.Verb + " " + opt.TargetName;

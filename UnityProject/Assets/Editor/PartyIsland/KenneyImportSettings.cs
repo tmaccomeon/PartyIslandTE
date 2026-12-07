@@ -9,6 +9,34 @@ namespace LobbySync.DevTools
     {
         void OnPreprocessModel()
         {
+            if (assetPath.Contains("ThirdParty/GmsAssets/Pets/") || assetPath.Contains("ThirdParty/GmsAssets/Props/Props_PetHouse"))
+            {
+                var gmsImporter = (ModelImporter)assetImporter;
+                gmsImporter.generateSecondaryUV = false;
+                if (assetPath.Contains("ThirdParty/GmsAssets/Pets/"))
+                {
+                    gmsImporter.animationType = ModelImporterAnimationType.Generic;
+                    gmsImporter.importAnimation = true;
+                    gmsImporter.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
+                    ModelImporterClipAnimation[] clips = gmsImporter.clipAnimations;
+                    if (clips == null || clips.Length == 0) clips = gmsImporter.defaultClipAnimations;
+                    if (clips != null && clips.Length > 0)
+                    {
+                        for (int i = 0; i < clips.Length; i++)
+                        {
+                            string n = clips[i].name ?? "";
+                            if (n.IndexOf("jump", System.StringComparison.OrdinalIgnoreCase) < 0)
+                                clips[i].loopTime = true;
+                        }
+                        gmsImporter.clipAnimations = clips;
+                    }
+                }
+                else
+                {
+                    gmsImporter.importAnimation = false;
+                }
+                return;
+            }
             if (!assetPath.Contains("ThirdParty/Kenney")) return;
             var importer = (ModelImporter)assetImporter;
             importer.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
@@ -18,6 +46,31 @@ namespace LobbySync.DevTools
                 importer.importAnimation = true;
             }
             else importer.importAnimation = false;
+        }
+
+        void OnPostprocessModel(GameObject model)
+        {
+            if (assetPath.Contains("ThirdParty/GmsAssets/Pets/"))
+            {
+                var importer = assetImporter as ModelImporter;
+                if (importer == null) return;
+                ModelImporterClipAnimation[] clips = importer.clipAnimations;
+                if ((clips == null || clips.Length == 0) && importer.defaultClipAnimations != null && importer.defaultClipAnimations.Length > 0)
+                {
+                    clips = importer.defaultClipAnimations;
+                    bool dirty = false;
+                    for (int i = 0; i < clips.Length; i++)
+                    {
+                        string n = clips[i].name ?? "";
+                        if (n.IndexOf("jump", System.StringComparison.OrdinalIgnoreCase) < 0 && !clips[i].loopTime)
+                        {
+                            clips[i].loopTime = true;
+                            dirty = true;
+                        }
+                    }
+                    if (dirty) importer.clipAnimations = clips;
+                }
+            }
         }
 
         void OnPreprocessTexture()

@@ -57,7 +57,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             P("Overalls", 0, 0, "Top/Shirt_Striped_Overalls/Shirt_Striped_Overalls.fbx", "Bottom/Pants_Striped_Overalls/Pants_Striped_Overalls.fbx", "Shoes/Shoes_Hightop_Sneakers/Shoes_Hightop_Sneakers.fbx", "Hat/Hat_48_PartyViking/Hat_48_PartyViking.fbx", null, "Back/Bag_03/Bag_03.fbx", 0),
             P("WinterSweater", 1, 1, "Top/Shirt_07_UglyXmasSweater/Shirt_07_UglyXmasSweater.fbx", "Bottom/Pants_00/Pants_00.fbx", "Shoes/Shoes_Snow/Shoes_Snow.fbx", "Hat/Hat_Snowman/Hat_Snowman_Beanie.fbx", null, null, 3),
             P("Sailor", 2, 2, "Top/SailorUniform/SailorUniform_UP.fbx", "Bottom/SailorUniform/SailorUniform_Pants.fbx", "Shoes/SailorUniform/SailorUniform_Shoes.fbx", "Hat/SailorUniform/SailorUniform_Hat.fbx", null, null, 0),
-            P("Unicorn", 3, 3, "Top/UnicornPrincess/Shirt_Unicorn_Princess.fbx", "Bottom/UnicornPrincess/Skirt_Unicorn_Princess.fbx", "Shoes/UnicornPrincess/Shoes_Unicorn_Princess.fbx", "Hat/UnicornPrincess/Hat_Unicorn_Princess.fbx", null, null, 3),
+            P("Unicorn", 3, 3, "Top/UnicornPrincess/Shirt_Unicorn_Princess.fbx", "Bottom/UnicornPrincess/Skirt_Unicorn_Princess.fbx", "Shoes/UnicornPrincess/Shoes_Unicorn_Princess.fbx", "Hat/UnicornPrincess/Hat_Unicorn_Princess.fbx", null, "Back/UnicornPrincess/Bag_Unicorn_Princess.fbx", 3),
             P("Bear", 0, 4, "Top/Bear_Costume/Shirt_Bear_Costume.fbx", "Bottom/Bear_Costume/Pants_Bear_Costume.fbx", "Shoes/Bear_Costume/Shoes_Bear_Costume.fbx", "Hat/Hat_Bear_Girl/Hat_Bear_Girl.fbx", null, "Back/Bag_Cat/Bag_Cat.fbx", 1),
             P("PenguinSnow", 1, 5, "Top/Shirt_Snowflake/Shirt_Snowflake.fbx", "Bottom/Pants_Snowflake/Pants_Snowflake.fbx", "Shoes/Shoes_Snow/Shoes_Snow.fbx", "Hat/Hat_Penguin/Hat_Penguin.fbx", "Glasses/Glasses_Ski/Glasses_Ski.fbx", "Back/Bag_Penguin/Bag_Penguin.fbx", 0),
             P("Rocker", 2, 1, "Top/Rocker_Girl/Shirt_Rocker_Girl_Costume.fbx", "Bottom/Rocker_Girl/Shorts_Rocker_Girl_Costume.fbx", "Shoes/Rocker_Girl/Shoes_Rocker_Girl_Costume.fbx", "Hat/Headphones_Apple/Headphones_Apple.fbx", "Glasses/Glasses_01/Glasses_01.fbx", null, 1),
@@ -77,26 +77,56 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
 
         public static int Count => Presets.Length;
 
-        static readonly string[,] AccessorySources =
+        sealed class AccSpec
         {
-            { "hat_viking", "Hat/Hat_48_PartyViking/Hat_48_PartyViking.fbx", "0" },
-            { "hat_sun", "Hat/Hat_SunHat/Hat_SunHat.fbx", "1" },
-            { "hat_bear", "Hat/Hat_Bear_Girl/Hat_Bear_Girl.fbx", "4" },
-            { "hat_cat", "Hat/Hat_Cat/Hat_Cat.fbx", "11" },
-            { "hat_penguin", "Hat/Hat_Penguin/Hat_Penguin.fbx", "5" },
-            { "hat_headphones", "Hat/Headphones_Apple/Headphones_Apple.fbx", "6" },
-            { "hat_tiara", "Hat/Hat_Tiara/Hat_Tiara.fbx", "3" },
-            { "hat_peterpan", "Hat/Hat_49_PeterPan/Hat_49_PeterPan.fbx", "7" },
-            { "hat_snowman", "Hat/Hat_Snowman/Hat_Snowman_Beanie.fbx", "1" },
-            { "hat_sailor", "Hat/SailorUniform/SailorUniform_Hat.fbx", "2" },
-            { "glasses_round", "Glasses/Glasses_16/Glasses_16.fbx", "0" },
-            { "glasses_sport", "Glasses/Glasses_06/Glasses_06.fbx", "0" },
-            { "glasses_ski", "Glasses/Glasses_Ski/Glasses_Ski.fbx", "5" },
-            { "back_bag", "Back/Bag_03/Bag_03.fbx", "1" },
-            { "back_cat", "Back/Bag_Cat/Bag_Cat.fbx", "4" },
-            { "back_penguin", "Back/Bag_Penguin/Bag_Penguin.fbx", "5" },
-            { "back_shell", "Back/Bag_TurtleShell/Bag_TurtleShell.fbx", "8" },
-            { "scarf_striped", "Accessory/Accessory_Striped/Accessory_Striped_Scarf.fbx", "11" }
+            public string Key, RelPath, ExplicitMat;
+            public int Seed;
+            public AccSpec(string key, string relPath, int seed, string explicitMat = null)
+            {
+                Key = key; RelPath = relPath; Seed = seed; ExplicitMat = explicitMat;
+            }
+        }
+
+        static readonly AccSpec[] AccessorySources =
+        {
+            new AccSpec("hat_viking", "Hat/Hat_48_PartyViking/Hat_48_PartyViking.fbx", 0),
+            new AccSpec("hat_sun", "Hat/Hat_SunHat/Hat_SunHat.fbx", 1),
+            new AccSpec("hat_bear", "Hat/Hat_Bear_Girl/Hat_Bear_Girl.fbx", 4),
+            new AccSpec("hat_cat", "Hat/Hat_Cat/Hat_Cat.fbx", 11),
+            new AccSpec("hat_penguin", "Hat/Hat_Penguin/Hat_Penguin.fbx", 5),
+            new AccSpec("hat_headphones", "Hat/Headphones_Apple/Headphones_Apple.fbx", 6),
+            new AccSpec("hat_tiara", "Hat/Hat_Tiara/Hat_Tiara.fbx", 3),
+            new AccSpec("hat_peterpan", "Hat/Hat_49_PeterPan/Hat_49_PeterPan.fbx", 7),
+            new AccSpec("hat_snowman", "Hat/Hat_Snowman/Hat_Snowman_Beanie.fbx", 1),
+            new AccSpec("hat_sailor", "Hat/SailorUniform/SailorUniform_Hat.fbx", 2),
+            new AccSpec("glasses_round", "Glasses/Glasses_16/Glasses_16.fbx", 0),
+            new AccSpec("glasses_sport", "Glasses/Glasses_06/Glasses_06.fbx", 0),
+            new AccSpec("glasses_ski", "Glasses/Glasses_Ski/Glasses_Ski.fbx", 5),
+            new AccSpec("glasses_heart", "Glasses/Glasses_02/Glasses_02.fbx", 0),
+            new AccSpec("glasses_butterfly", "Glasses/Glasses_05/Glasses_05.fbx", 0),
+            new AccSpec("glasses_cat", "Glasses/Glasses_07/Glasses_07.fbx", 0),
+            new AccSpec("back_bag", "Back/Bag_03/Bag_03.fbx", 1),
+            new AccSpec("back_cat", "Back/Bag_Cat/Bag_Cat.fbx", 4),
+            new AccSpec("back_penguin", "Back/Bag_Penguin/Bag_Penguin.fbx", 5),
+            new AccSpec("back_shell", "Back/Bag_TurtleShell/Bag_TurtleShell.fbx", 8),
+            new AccSpec("back_angel_white", "Back/Bag_AngelWing/Bag_AngelWing.fbx", 0, "mat_Bag_AngelWing_White_C.mat"),
+            new AccSpec("back_angel_pink", "Back/Bag_AngelWing/Bag_AngelWing.fbx", 0, "mat_Bag_AngelWing_Purple_C.mat"),
+            new AccSpec("back_butterfly", "Back/Bag_00/Bag_00.fbx", 0),
+            new AccSpec("back_unicorn", "Back/UnicornPrincess/Bag_Unicorn_Princess.fbx", 3),
+            new AccSpec("back_bunny", "Back/Bag_04/Bag_04.fbx", 0),
+            new AccSpec("back_fox", "Back/Bag_01/Bag_01.fbx", 0),
+            new AccSpec("scarf_striped", "Accessory/Accessory_Striped/Accessory_Striped_Scarf.fbx", 11),
+            new AccSpec("hair_bob", "Hair/Hair_02/Hair_02.fbx", 0),
+            new AccSpec("hair_pigtails", "Hair/Hair_03/Hair_03.fbx", 0),
+            new AccSpec("hair_sidepony", "Hair/Hair_06/Hair_06.fbx", 0, "mat_Hair_06_C.mat"),
+            new AccSpec("hair_highpony", "Hair/Hair_07/Hair_07.fbx", 0),
+            new AccSpec("hair_bun", "Hair/Hair_08/Hair_08.fbx", 0),
+            new AccSpec("hair_curtain", "Hair/Hair_10/Hair_10.fbx", 0),
+            new AccSpec("hair_twinbuns", "Hair/Hair_21/Hair_21.fbx", 0),
+            new AccSpec("hair_wavy", "Hair/Hair_22/Hair_22.fbx", 0),
+            new AccSpec("hair_multibuns", "Hair/Hair_MultipleTopBuns/Hair_MultipleTopBuns.fbx", 0),
+            new AccSpec("hair_braids", "Hair/Hair_LongBraids/Hair_LongBraids.fbx", 0),
+            new AccSpec("hair_clipcurl", "Hair/Hair_SidePartFeminineStyle/Hair_SidePartFeminineStyle.fbx", 0)
         };
 
         /// <summary>生成已赋好贴图与变体材质的局内换装可挂载部件 Prefab。</summary>
@@ -104,12 +134,11 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
         {
             Directory.CreateDirectory(AccDir);
             var map = new Dictionary<string, GameObject>();
-            for (int i = 0; i < AccessorySources.GetLength(0); i++)
+            Shader errorShader = Shader.Find("Hidden/InternalErrorShader");
+            for (int i = 0; i < AccessorySources.Length; i++)
             {
-                string key = AccessorySources[i, 0];
-                string rel = AccessorySources[i, 1];
-                int seed = int.Parse(AccessorySources[i, 2], System.Globalization.CultureInfo.InvariantCulture);
-                string fbxPath = Gms + "Avatar/" + rel;
+                AccSpec spec = AccessorySources[i];
+                string fbxPath = Gms + "Avatar/" + spec.RelPath;
                 GameObject src = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
                 if (src == null)
                 {
@@ -117,27 +146,70 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                     continue;
                 }
                 GameObject instance = Object.Instantiate(src);
-                instance.name = "acc_" + key;
+                instance.name = "acc_" + spec.Key;
                 foreach (Collider c in instance.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
-                Material variant = FindVariantMaterial(fbxPath, seed);
+
+                string folder = Path.GetDirectoryName(fbxPath)?.Replace((char)92, '/') ?? "";
+                Material explicitMat = !string.IsNullOrEmpty(spec.ExplicitMat)
+                    ? AssetDatabase.LoadAssetAtPath<Material>(folder + "/" + spec.ExplicitMat)
+                    : null;
+                Material primary = explicitMat ?? FindHairPrimaryOrVariant(fbxPath, spec.Seed, spec.Key.StartsWith("hair_"));
+                Material secondary = spec.Key.StartsWith("hair_") ? FindHairSecondaryMaterial(folder) : null;
+
                 foreach (SkinnedMeshRenderer smr in instance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 {
                     smr.updateWhenOffscreen = true;
-                    if (variant != null)
+                    if (primary != null)
                     {
                         var mats = (Material[])smr.sharedMaterials.Clone();
-                        for (int m = 0; m < mats.Length; m++) mats[m] = variant;
+                        for (int m = 0; m < mats.Length; m++)
+                            mats[m] = (m > 0 && secondary != null) ? secondary : primary;
                         smr.sharedMaterials = mats;
                     }
+                    foreach (Material m in smr.sharedMaterials)
+                        if (m == null || (errorShader != null && m.shader == errorShader))
+                            Debug.LogError("[派对小岛] 换装部件材质或着色器异常：" + spec.Key);
                 }
-                string outPath = AccDir + "acc_" + key + ".prefab";
+                string outPath = AccDir + "acc_" + spec.Key + ".prefab";
                 AssetDatabase.DeleteAsset(outPath);
                 GameObject saved = PrefabUtility.SaveAsPrefabAsset(instance, outPath);
                 Object.DestroyImmediate(instance);
-                if (saved != null) map[key] = saved;
+                if (saved != null) map[spec.Key] = saved;
             }
             AssetDatabase.SaveAssets();
             return map;
+        }
+
+        static Material FindHairPrimaryOrVariant(string assetPath, int seed, bool isHair)
+        {
+            if (!isHair) return FindVariantMaterial(assetPath, seed);
+            string folder = Path.GetDirectoryName(assetPath)?.Replace((char)92, '/') ?? "";
+            string[] guids = AssetDatabase.FindAssets("t:Material mat_", new[] { folder });
+            if (guids == null || guids.Length == 0) return FindVariantMaterial(assetPath, seed);
+            var candidates = new List<string>();
+            foreach (string guid in guids)
+            {
+                string p = AssetDatabase.GUIDToAssetPath(guid);
+                if (!string.IsNullOrEmpty(p) && !p.EndsWith("_1.mat", System.StringComparison.OrdinalIgnoreCase))
+                    candidates.Add(p);
+            }
+            if (candidates.Count == 0) return FindVariantMaterial(assetPath, seed);
+            candidates.Sort(System.StringComparer.OrdinalIgnoreCase);
+            return AssetDatabase.LoadAssetAtPath<Material>(candidates[0]);
+        }
+
+        static Material FindHairSecondaryMaterial(string folder)
+        {
+            if (string.IsNullOrEmpty(folder)) return null;
+            string[] guids = AssetDatabase.FindAssets("t:Material mat_", new[] { folder });
+            if (guids == null) return null;
+            foreach (string guid in guids)
+            {
+                string p = AssetDatabase.GUIDToAssetPath(guid);
+                if (!string.IsNullOrEmpty(p) && p.EndsWith("_1.mat", System.StringComparison.OrdinalIgnoreCase))
+                    return AssetDatabase.LoadAssetAtPath<Material>(p);
+            }
+            return null;
         }
 
         [MenuItem("LobbySync/派对小岛/重建模块化角色 Prefab")]

@@ -744,7 +744,8 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 new KeyValuePair<string, Action>("游乐园·确定性回放脚本覆盖游乐园：两次跑指纹相同，7~10 号玩了过山车、滑梯、蹦床、秋千、椅子、饮料、游泳", ParkReplay),
                 new KeyValuePair<string, Action>("游乐园·服务端每帧耗时（6 人、12 人，170 个盒子）", ParkStepCost),
                 new KeyValuePair<string, Action>("群岛扩建·西岛海滨泳湾游泳与北岛天空浮岛弹跳重生", ArchipelagoExpansion),
-                new KeyValuePair<string, Action>("Avatar换装·编码兼容与局内换装 RPC 全房广播同步", AvatarCustomization)
+                new KeyValuePair<string, Action>("Avatar换装·编码兼容与局内换装 RPC 全房广播同步", AvatarCustomization),
+                new KeyValuePair<string, Action>("萌宠系统·图鉴校验、起名净化与联机互动 RPC 全房同步", PetSyncAndCatalog)
             };
         }
 
@@ -1681,12 +1682,14 @@ namespace LobbySync.Demo.PartyIsland.Tests
             Check(!unpackedLegacy.HasCustom && unpackedLegacy.Color == 5 && unpackedLegacy.Outfit == 7, "旧外观编码拆包应保持兼容");
             Check(PartyLook.Pack(in unpackedLegacy) == legacy, "默认无自定义部位应回退到旧编码");
 
-            // 2. 全部位换装编码往返校验
-            var custom = new PartyAppearance { Outfit = 3, Color = 6, HasCustom = true, Hat = 11, Glasses = 4, Back = 5, Scarf = 2, HairDye = 7, SkinTone = 4 };
+            // 2. 全部位换装编码往返校验（含翅膀背包、萌趣眼镜与独立发型）
+            var custom = new PartyAppearance { Outfit = 3, Color = 6, HasCustom = true, Hat = 11, Glasses = 7, Back = 11, Scarf = 2, HairDye = 7, SkinTone = 4, HairStyle = 11 };
             int packed = PartyLook.Pack(in custom);
+            Check(packed >= 0, "31 位外观编码必须保持非负整数，实际 " + packed);
             PartyAppearance unpacked = PartyLook.Unpack(packed);
             Check(unpacked.HasCustom && unpacked.Outfit == 3 && unpacked.Color == 6 && unpacked.Hat == 11 &&
-                  unpacked.Glasses == 4 && unpacked.Back == 5 && unpacked.Scarf == 2 && unpacked.HairDye == 7 && unpacked.SkinTone == 4,
+                  unpacked.Glasses == 7 && unpacked.Back == 11 && unpacked.Scarf == 2 && unpacked.HairDye == 7 &&
+                  unpacked.SkinTone == 4 && unpacked.HairStyle == 11,
                   "全部位换装编码拆包后应该逐字段一致");
 
             // 3. 局内 RPC 换装实时广播给同房玩家
@@ -1718,6 +1721,64 @@ namespace LobbySync.Demo.PartyIsland.Tests
             c2.Stop();
             server.Stop();
             Check(seenOnPeer == packed, "其他客户端应收到最新换装外观编码 " + packed + "，实际 " + seenOnPeer);
+        }
+
+        static void PetSyncAndCatalog()
+        {
+            Check(PartyPet.ClampKind(-1) == 0 && PartyPet.ClampKind(99) == 0 && PartyPet.ClampKind(6) == 6, "宠物编号越界应回落为 0");
+            Check(PartyPet.SanitizeName("", 2) == "粉团子", "空宠物名应回落默认昵称");
+            Check(PartyPet.SanitizeName(" \t小草莓\n很开心超长名称 ", 3) == "小草莓很开心超", "宠物名应过滤控制字符并限制最多 8 字");
+
+            var network = new MemoryNetwork { DefaultLatencyMs = 5 };
+            var server = new PartyServer(network.CreateServer(), network.CreateServer(),
+                new PartyServerOptions { BusinessPort = 7896, ScenePort = 7897, AdvertisedScenePort = 7897 });
+            server.Start();
+            var c1 = new PartyClient(network.CreateClient(), network.CreateClient(), "爸爸");
+            var c2 = new PartyClient(network.CreateClient(), network.CreateClient(), "乐乐");
+            c1.PreferredPetKind = 1;
+            c1.PreferredPetColor = 3;
+            c1.PreferredPetName = "小布丁";
+            int gotActionPlayer = -1, gotActionKind = 0;
+            c2.OnPetAction = (pid, act) => { gotActionPlayer = pid; gotActionKind = act; };
+
+            c1.Start("memory", 7896);
+            c2.Start("memory", 7896);
+            for (int i = 0; i < 200; i++)
+            {
+                network.Advance(10);
+                server.Update(0.01);
+                c1.Update(0.01);
+                c2.Update(0.01);
+            }
+
+            PartyPetInfo seenInitial = c2.PetOf(c1.PlayerId);
+            Check(seenInitial.Kind == 1 && seenInitial.Color == 3 && seenInitial.Name == "小布丁", "登录后应同步初始宠物给同伴");
+
+            c1.SendPet(3, 0, "糯米兔");
+            c1.SendPetAction(PartyPet.ActionFeed);
+            for (int i = 0; i < 80; i++)
+            {
+                network.Advance(10);
+                server.Update(0.01);
+                c1.Update(0.01);
+                c2.Update(0.01);
+            }
+            PartyPetInfo seenUpdated = c2.PetOf(c1.PlayerId);
+            Check(seenUpdated.Kind == 3 && seenUpdated.Color == 0 && seenUpdated.Name == "糯米兔", "切换宠物与起名应实时同步给同伴");
+            Check(gotActionPlayer == c1.PlayerId && gotActionKind == PartyPet.ActionFeed, "萌宠喂食互动 RPC 应同步给同伴");
+
+            c1.SendPet(0, 0, "");
+            for (int i = 0; i < 80; i++)
+            {
+                network.Advance(10);
+                server.Update(0.01);
+                c1.Update(0.01);
+                c2.Update(0.01);
+            }
+            Check(c2.PetOf(c1.PlayerId).Kind == 0, "宠物回小屋休息后同伴端应清除跟随");
+            c1.Stop();
+            c2.Stop();
+            server.Stop();
         }
     }
 }

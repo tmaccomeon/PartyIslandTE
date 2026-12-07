@@ -85,6 +85,8 @@ namespace LobbySync.Demo.PartyIsland
         public void EnableUpgrade(string outputFolder) { folder = outputFolder; specialMode = 7; enabledRun = true; Run().Forget(); }
         /// <summary>--shots-polish 目录：写实海水、黄昏夜晚星月灯塔、暴风雨涟漪与雷电、环境弹窗、互动物件按钮与局内 Avatar 换装。</summary>
         public void EnablePolish(string outputFolder) { folder = outputFolder; specialMode = 8; enabledRun = true; Run().Forget(); }
+        /// <summary>--shots-kids 目录：梦幻衣橱 2.0（翅膀/爱心眼镜/新发型/最爱收藏夹）与跟屁虫萌宠系统全流程验收截图。</summary>
+        public void EnableKids(string outputFolder) { folder = outputFolder; specialMode = 9; enabledRun = true; Run().Forget(); }
 
         public void EnablePerf() => logPerformance = true;
 
@@ -315,6 +317,7 @@ namespace LobbySync.Demo.PartyIsland
             else if (specialMode == 6) await TouchShots();
             else if (specialMode == 7) await UpgradeShots();
             else if (specialMode == 8) await PolishShots();
+            else if (specialMode == 9) await KidsShots();
             Debug.Log("[截图] 完成：第 " + client.Sync.World.Frame + " 帧，打完 " + sim.RoundsCompleted + " 局");
             Application.Quit();
         }
@@ -783,13 +786,9 @@ namespace LobbySync.Demo.PartyIsland
             await WaitRealtime(0.15f);
             ClickUiButton("m_btn_Item2", "WardrobeUI");
             await WaitRealtime(0.15f);
-            ClickUiButton("m_btn_Tab1", "WardrobeUI");
-            await WaitRealtime(0.15f);
-            ClickUiButton("m_btn_Item3", "WardrobeUI");
-            await WaitRealtime(0.15f);
             ClickUiButton("m_btn_Tab2", "WardrobeUI");
             await WaitRealtime(0.15f);
-            ClickUiButton("m_btn_Item2", "WardrobeUI");
+            ClickUiButton("m_btn_Item3", "WardrobeUI");
             await WaitRealtime(0.15f);
             ClickUiButton("m_btn_Tab3", "WardrobeUI");
             await WaitRealtime(0.15f);
@@ -798,9 +797,13 @@ namespace LobbySync.Demo.PartyIsland
             ClickUiButton("m_btn_Tab4", "WardrobeUI");
             await WaitRealtime(0.15f);
             ClickUiButton("m_btn_Item2", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Tab5", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Item2", "WardrobeUI");
             ClickUiButton("m_btn_SubColor3", "WardrobeUI");
             await WaitRealtime(0.15f);
-            ClickUiButton("m_btn_Tab1", "WardrobeUI");
+            ClickUiButton("m_btn_Tab2", "WardrobeUI");
             await Shot("09_wardrobe_studio_live", 0.45f);
 
             // 10. 保存并广播新装扮，回到海岛近景展示应用后的完整 3D Avatar
@@ -813,6 +816,167 @@ namespace LobbySync.Demo.PartyIsland
             rig.Distance = 4.6f;
             await WaitRealtime(0.55f);
             await Shot("10_wardrobe_applied_world", 0.25f);
+
+            PartyWeatherSource.ShotLockOverride = -1;
+            PartyWeatherSource.LocalWeatherOverride = -2;
+            PartyWeatherSource.TimeOverride = -1;
+        }
+
+        async UniTask KidsShots()
+        {
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Sunny;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
+            PartyCameraRig rig = game.View.Rig;
+            rig.StopCinematic();
+
+            // 1. 出生广场全景：HUD 萌宠 P 按钮 + 默认“小布丁”跟屁虫 + 萌宠小屋与院子散步小动物
+            await WalkTo(2.4f, 1.4f, 6f, 0.5f, false);
+            rig.Yaw = 48f;
+            rig.Pitch = 18f;
+            rig.Distance = 7.4f;
+            await WaitRealtime(0.8f);
+            await Shot("01_hud_plaza_pet_house", 0.25f);
+
+            // 2. 打开梦幻衣橱 2.0：挑独角兽套装 + 樱花粉双丸子发型 + 公主皇冠 + 爱心眼镜 + 粉紫仙翼
+            game.Hud.ShowWardrobe(true);
+            await WaitRealtime(0.75f);
+            ClickUiButton("m_btn_Tab0", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Item3", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Tab1", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Item7", "WardrobeUI");
+            ClickUiButton("m_btn_SubColor4", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Tab2", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Item8", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Tab3", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Item5", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Tab4", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Item7", "WardrobeUI");
+            game.Hud.RotateWardrobe(20f);
+            await WaitRealtime(0.45f);
+            await Shot("02_wardrobe_wings_hair", 0.25f);
+
+            // 3. 保存进“最爱 1”，切换后再一键加载最爱并穿上出门近景正面看
+            ClickUiButton("m_btn_FavSave0", "WardrobeUI");
+            await WaitRealtime(0.25f);
+            ClickUiButton("m_btn_Tab0", "WardrobeUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_Item2", "WardrobeUI");
+            await WaitRealtime(0.20f);
+            ClickUiButton("m_btn_FavLoad0", "WardrobeUI");
+            await WaitRealtime(0.35f);
+            ClickUiButton("m_btn_Save", "WardrobeUI");
+            await WaitRealtime(0.55f);
+
+            await WalkTo(1.2f, 1.5f, 5f, 0.45f, false);
+            await WalkTo(1.2f, 0.0f, 5f, 0.45f, false);
+            rig.Yaw = 20f;
+            rig.Pitch = 13f;
+            rig.Distance = 4.6f;
+            await WaitRealtime(0.55f);
+            await Shot("03_wardrobe_favorites_applied", 0.2f);
+
+            // 4. 背面近景：仙女粉紫翅膀 + 双丸子发髻背面 + 跟随的小布丁
+            rig.Yaw = -160f;
+            rig.Pitch = 16f;
+            rig.Distance = 4.6f;
+            await WaitRealtime(0.55f);
+            await Shot("04_wardrobe_back_view", 0.2f);
+
+            // 5. 走向萌宠小屋：金色浮标 + [F] 领养 萌宠小屋 按钮 + 小屋与散步宠物
+            await WalkTo(5.6f, 2.8f, 7f, 0.55f, false);
+            rig.Yaw = 50f;
+            rig.Pitch = 17f;
+            rig.Distance = 5.6f;
+            await WaitRealtime(0.65f);
+            await Shot("05_pethouse_interact", 0.2f);
+
+            // 6. 点交互按钮打开“萌宠小屋”界面：选小兔兔 + 樱花粉项圈 + 随机起名
+            ClickUiButton("m_btn_Interact");
+            await WaitRealtime(0.75f);
+            if (!game.Hud.PetVisible)
+            {
+                game.Hud.ShowPet(true);
+                await WaitRealtime(0.75f);
+            }
+            ClickUiButton("m_btn_Pet3", "PetUI");
+            await WaitRealtime(0.2f);
+            ClickUiButton("m_btn_Collar0", "PetUI");
+            await WaitRealtime(0.15f);
+            ClickUiButton("m_btn_RandomName", "PetUI");
+            game.Hud.RotatePet(16f);
+            await WaitRealtime(0.45f);
+            await Shot("06_pet_ui_studio", 0.25f);
+
+            // 7. 试玩舞台内互动“喂零食 + 摸摸头”：捕捉粉红爱心、金星粒子与飞舞草莓甜甜圈
+            ClickUiButton("m_btn_ActFeed", "PetUI");
+            await WaitRealtime(0.22f);
+            await Shot("07_pet_interact_hearts", 0.08f);
+
+            // 8. 带小兔兔出发，跑动跟随并显示粉色宠物名字牌与 [F] 摸摸 按钮
+            ClickUiButton("m_btn_Save", "PetUI");
+            await WaitRealtime(0.55f);
+            await WalkTo(1.8f, 0.2f, 6f, 0.45f, false);
+            rig.Yaw = -132f;
+            rig.Pitch = 15f;
+            rig.Distance = 4.7f;
+            await WaitRealtime(0.6f);
+            await Shot("08_pet_rabbit_follow", 0.2f);
+
+            // 9. 切换粉小猪搭配薄荷绿项圈，并加拍蓝小鸟近景，确认多款萌宠模型、尺寸、项圈与朝向
+            game.Hud.ShowPet(true);
+            await WaitRealtime(0.65f);
+            ClickUiButton("m_btn_Pet2", "PetUI");
+            ClickUiButton("m_btn_Collar2", "PetUI");
+            await WaitRealtime(0.2f);
+            ClickUiButton("m_btn_Save", "PetUI");
+            await WaitRealtime(0.55f);
+            await WalkTo(2.2f, 0.8f, 5f, 0.45f, false);
+            await WalkTo(2.2f, -0.6f, 5f, 0.45f, false);
+            rig.Yaw = 24f;
+            rig.Pitch = 14f;
+            rig.Distance = 4.5f;
+            await WaitRealtime(0.55f);
+            await Shot("09_pet_pig_and_bird", 0.2f);
+
+            game.Hud.ShowPet(true);
+            await WaitRealtime(0.6f);
+            ClickUiButton("m_btn_Pet4", "PetUI");
+            ClickUiButton("m_btn_Collar3", "PetUI");
+            await WaitRealtime(0.2f);
+            ClickUiButton("m_btn_Save", "PetUI");
+            await WaitRealtime(0.55f);
+            await Shot("09b_pet_bird", 0.2f);
+
+            // 10. 切回布丁狗配樱花粉泳圈，过西桥去西岛海滨泳湾下水游泳，宠物自动戴可爱泳圈漂浮伴游
+            game.Hud.ShowPet(true);
+            await WaitRealtime(0.6f);
+            ClickUiButton("m_btn_Pet1", "PetUI");
+            ClickUiButton("m_btn_Collar0", "PetUI");
+            ClickUiButton("m_btn_Save", "PetUI");
+            await WaitRealtime(0.4f);
+
+            await WalkTo(-10f, -0.5f, 8f, 0.7f);
+            await WalkTo(-26f, 0f, 8f, 0.7f);
+            await WalkTo(-43.2f, 4.5f, 8f, 0.6f);
+            await WalkTo(-53.5f, 4.8f, 9f, 0.7f);
+            rig.Yaw = 36f;
+            rig.Pitch = 24f;
+            rig.Distance = 6.2f;
+            walkTarget = new Vector2(-57.0f, 5.0f);
+            sprint = false;
+            await WaitRealtime(1.1f);
+            await Shot("10_pet_swim_ring", 0.1f);
+            walkTarget = null;
 
             PartyWeatherSource.ShotLockOverride = -1;
             PartyWeatherSource.LocalWeatherOverride = -2;

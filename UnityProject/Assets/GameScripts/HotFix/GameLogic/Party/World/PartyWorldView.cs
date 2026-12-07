@@ -125,6 +125,7 @@ namespace LobbySync.Demo.PartyIsland
 
             client.Sync.OnFrameApplied += _ => Capture();
             client.Sync.OnSnapshotLoaded += () => snapNext = true;
+            client.OnPetAction += HandleNetworkPetAction;
         }
 
         /// <summary>玩家主色（8 种）。角色配饰、名字牌、玩家列表、计分板都用同一个颜色。</summary>
@@ -210,6 +211,7 @@ namespace LobbySync.Demo.PartyIsland
         public void Render(float alpha, float deltaTime)
         {
             RenderActors(alpha, deltaTime);
+            RenderPets(deltaTime);
             RenderProps(alpha, deltaTime);
             RenderPark(alpha, deltaTime);
             renderAlpha = alpha;
@@ -230,7 +232,7 @@ namespace LobbySync.Demo.PartyIsland
 
         void UpdateInteractables(float deltaTime)
         {
-            if (OverviewPosition.HasValue || Aerial.Active || WardrobeCameraActive || MuteWorld)
+            if (OverviewPosition.HasValue || Aerial.Active || WardrobeCameraActive || PetCameraActive || MuteWorld)
             {
                 CurrentInteract = default;
                 if (interactBeacon != null && interactBeacon.gameObject.activeSelf) interactBeacon.gameObject.SetActive(false);
@@ -239,7 +241,7 @@ namespace LobbySync.Demo.PartyIsland
             CurrentInteract = PartyInteractables.Evaluate(client, this);
             if (interactBeacon != null)
             {
-                bool show = CurrentInteract.Valid;
+                bool show = CurrentInteract.Valid && CurrentInteract.Kind != InteractKind.PetCompanion;
                 if (interactBeacon.gameObject.activeSelf != show) interactBeacon.gameObject.SetActive(show);
                 if (show)
                 {
@@ -253,6 +255,8 @@ namespace LobbySync.Demo.PartyIsland
         public void Dispose()
         {
             disposed = true;
+            if (client != null) client.OnPetAction -= HandleNetworkPetAction;
+            DisposePets();
             actorHeldItems.Clear();
             actorHeldCodes.Clear();
             Weather?.Dispose();      // 还原天空盒和被“打湿”的地面材质

@@ -31,6 +31,8 @@ namespace LobbySync.Demo.PartyIsland
             Make("swim_foam", "fx_water_mist", 0.65f, 0.35f, 0.44f, 0f, new Color(0.94f, 0.99f, 1f, 0.82f), new Color(0.62f, 0.94f, 1f, 0.72f), 0.14f, true);
             Make("waterfall_mist", "fx_water_mist", 1.55f, 1.65f, 2.25f, -0.18f, new Color(0.95f, 0.99f, 1f, 0.78f), new Color(0.76f, 0.96f, 1f, 0.65f), 0.45f);
             Make("waterfall_foam", "fx_water_drop", 0.72f, 3.9f, 0.48f, 1.35f, new Color(0.97f, 0.995f, 1f, 0.96f), new Color(0.64f, 0.95f, 1f, 0.92f), 0.32f);
+            Make("heart", "fx_heart", 1.25f, 1.35f, 0.34f, -0.35f, new Color(1f, 0.42f, 0.68f, 0.96f), new Color(1f, 0.72f, 0.84f, 0.96f), 0.28f);
+            Make("dressup", "fx_dressup_star", 0.95f, 2.4f, 0.36f, -0.18f, new Color(1f, 0.92f, 0.42f, 0.95f), new Color(1f, 0.58f, 0.88f, 0.95f), 0.45f);
         }
 
         void Make(string name, string material, float life, float speed, float size, float gravity, Color colorA, Color colorB, float radius, bool flatRipple = false)
@@ -203,6 +205,19 @@ namespace LobbySync.Demo.PartyIsland
         public void FountainJet(Vector3 position, int count = 6)
         {
             Emit("fountain", position + Vector3.up * 0.28f, count);
+        }
+
+        public void Hearts(Vector3 position, int count = 10)
+        {
+            Emit("heart", position + Vector3.up * 0.35f, count);
+            Emit("dressup", position + Vector3.up * 0.45f, Mathf.Max(4, count / 2));
+        }
+
+        public void DressUpMagic(Vector3 position)
+        {
+            Emit("dressup", position, 18);
+            Emit("heart", position + Vector3.up * 0.15f, 6);
+            Emit("ring", position - Vector3.up * 0.6f, 2);
         }
     }
 }

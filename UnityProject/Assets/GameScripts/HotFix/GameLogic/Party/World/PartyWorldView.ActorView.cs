@@ -445,8 +445,9 @@ namespace LobbySync.Demo.PartyIsland
             {
                 ApplyAvatarCustomization(actor, desired);
                 actor.Appearance = desired;
+                actor.Squash = 0.22f;
                 UpdateTeamRingColor(actor, PartyLook.GetColor(desired));
-                if (spawnVfx) fx.Coin(actor.Root.position + Vector3.up * 0.9f);
+                if (spawnVfx || WardrobeCameraActive) fx.DressUpMagic(actor.Root.position + Vector3.up * 0.85f);
                 return actor;
             }
 
@@ -463,7 +464,8 @@ namespace LobbySync.Demo.PartyIsland
             rebuilt.LastShown = prevPos;
             rebuilt.Facing = prevFacing;
             rebuilt.Root.localRotation = prevFacing;
-            if (spawnVfx) fx.Coin(prevPos + Vector3.up * 0.9f);
+            rebuilt.Squash = 0.24f;
+            if (spawnVfx || WardrobeCameraActive) fx.DressUpMagic(prevPos + Vector3.up * 0.85f);
             return rebuilt;
         }
 
@@ -501,12 +503,16 @@ namespace LobbySync.Demo.PartyIsland
                 else if (n.StartsWith("accessory_")) smr.enabled = spec.Scarf == 0;
                 else if (n.StartsWith("hair_"))
                 {
-                    if (spec.HairDye > 0 && spec.HairDye < HairDyes.Length)
-                        smr.material.color = HairDyes[spec.HairDye];
-                    else
+                    smr.enabled = spec.HairStyle == 0;
+                    if (smr.enabled)
                     {
-                        Material baseMat = assets.GetMaterial("avatar_hair_" + actor.LookIndex);
-                        if (baseMat != null) smr.sharedMaterial = baseMat;
+                        if (spec.HairDye > 0 && spec.HairDye < HairDyes.Length)
+                            smr.material.color = HairDyes[spec.HairDye];
+                        else
+                        {
+                            Material baseMat = assets.GetMaterial("avatar_hair_" + actor.LookIndex);
+                            if (baseMat != null) smr.sharedMaterial = baseMat;
+                        }
                     }
                 }
                 else if (n.StartsWith("body_"))
@@ -533,6 +539,14 @@ namespace LobbySync.Demo.PartyIsland
                 }
             }
 
+            if (spec.HairStyle >= 1 && spec.HairStyle < PartyLook.HairStyleModelKeys.Length)
+            {
+                Material defaultHairMat = assets.GetMaterial("avatar_hair_" + actor.LookIndex);
+                Color hairTint = (spec.HairDye > 0 && spec.HairDye < HairDyes.Length)
+                    ? HairDyes[spec.HairDye]
+                    : (defaultHairMat != null ? defaultHairMat.color : new Color(0.38f, 0.22f, 0.14f));
+                AttachCustomSlot(visual, skeleton, PartyLook.HairStyleModelKeys[spec.HairStyle], hairTint);
+            }
             if (spec.Hat >= 2 && spec.Hat < PartyLook.HatModelKeys.Length)
                 AttachCustomSlot(visual, skeleton, PartyLook.HatModelKeys[spec.Hat]);
             if (spec.Glasses >= 2 && spec.Glasses < PartyLook.GlassesModelKeys.Length)
@@ -543,7 +557,7 @@ namespace LobbySync.Demo.PartyIsland
                 AttachCustomSlot(visual, skeleton, PartyLook.ScarfModelKey);
         }
 
-        void AttachCustomSlot(Transform visual, Transform skeleton, string modelKey)
+        void AttachCustomSlot(Transform visual, Transform skeleton, string modelKey, Color? tintSlot0 = null)
         {
             if (string.IsNullOrEmpty(modelKey)) return;
             GameObject prefab = assets.GetModel(modelKey);
@@ -557,6 +571,15 @@ namespace LobbySync.Demo.PartyIsland
                 var target = holder.AddComponent<SkinnedMeshRenderer>();
                 target.sharedMesh = source.sharedMesh;
                 target.sharedMaterials = source.sharedMaterials;
+                if (tintSlot0.HasValue && target.sharedMaterials.Length > 0 && target.sharedMaterials[0] != null)
+                {
+                    Material[] mats = target.materials;
+                    if (mats.Length > 0 && mats[0] != null)
+                    {
+                        mats[0].color = tintSlot0.Value;
+                        target.materials = mats;
+                    }
+                }
                 Transform[] bones = source.bones;
                 var rebound = new Transform[bones.Length];
                 for (int i = 0; i < bones.Length; i++)
