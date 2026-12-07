@@ -381,7 +381,7 @@ namespace LobbySync.Demo.PartyIsland
             return false;
         }
 
-        string ChooseHumanoidClip(PartyPlayer player, FixBody body, bool localControl, float moveSpeed, bool pushingCrate)
+        string ChooseHumanoidClip(PartyPlayer player, FixBody body, bool localControl, float moveSpeed, bool pushingCrate, bool wasMoving)
         {
             if (body.HeldBy != 0) return "HighFall_loop";
             switch (player.State)
@@ -404,7 +404,8 @@ namespace LobbySync.Demo.PartyIsland
             }
             if (!body.Grounded) return body.Velocity.Y.ToFloat() < -5f ? "HighFall_loop" : "JumpLoop";
             if (pushingCrate) return "Push_loop";
-            return "Locomotion";
+            bool moving = localControl || moveSpeed > (wasMoving ? 0.14f : 0.22f);
+            return moving ? "Locomotion" : "IdleLoop";
         }
 
         string AvatarFaceFor(PartyPlayer player, FixBody body)
@@ -706,28 +707,33 @@ namespace LobbySync.Demo.PartyIsland
                 if (actor.Humanoid != null)
                 {
                     bool pushingCrate = player.State == PartyPlayerState.Normal && body.Grounded && body.Carrying == 0 && moveSpeed > 0.25f && IsPushingCrate(body, facing);
-                    string state = ChooseHumanoidClip(player, body, localControl, moveSpeed, pushingCrate);
+                    string state = ChooseHumanoidClip(player, body, localControl, moveSpeed, pushingCrate, actor.Clip == "Locomotion");
                     float shownSpeed = deltaTime > 0.0001f ? new Vector2(moved.x, moved.z).magnitude / deltaTime : moveSpeed;
                     float effectiveSpeed = Mathf.Min(moveSpeed, Mathf.Lerp(moveSpeed, shownSpeed, 0.35f));
-                    if (localControl && effectiveSpeed < 0.2f && moveSpeed > 0.1f) effectiveSpeed = 0.45f;
                     float walkRef = sim.Config.WalkSpeedMmps / 1000f;
                     float runRef = sim.Config.RunSpeedMmps / 1000f;
+                    float walkTop = walkRef * 1.05f;
                     float targetBlend = 0f;
-                    if (effectiveSpeed > 0.12f)
+                    if (state == "Locomotion")
                     {
-                        if (effectiveSpeed <= walkRef)
-                            targetBlend = Mathf.Clamp01(effectiveSpeed / Mathf.Max(0.1f, walkRef)) * 0.52f;
-                        else
-                            targetBlend = 0.52f + Mathf.Clamp01((effectiveSpeed - walkRef) / Mathf.Max(0.1f, runRef - walkRef)) * 0.48f;
-                        if (localControl && LocalSprintHint && effectiveSpeed > 0.25f)
-                            targetBlend = Mathf.Max(targetBlend, 0.85f);
+                        if (effectiveSpeed > walkTop)
+                            targetBlend = Mathf.Clamp01((effectiveSpeed - walkTop) / Mathf.Max(0.1f, runRef - walkTop));
+                        if (localControl && LocalSprintHint && (effectiveSpeed > 0.25f || moveSpeed > 0.25f))
+                            targetBlend = 1f;
                     }
                     actor.MoveBlend = Mathf.Lerp(actor.MoveBlend, targetBlend, 1f - Mathf.Exp(-14f * deltaTime));
                     if (actor.MoveBlend < 0.002f && targetBlend <= 0f) actor.MoveBlend = 0f;
+                    else if (actor.MoveBlend > 0.998f && targetBlend >= 1f) actor.MoveBlend = 1f;
                     actor.Humanoid.SetFloat("MoveBlend", actor.MoveBlend);
 
                     if (state == "SwimLoop") animSpeed = moveSpeed > 0.25f ? Mathf.Lerp(1.05f, 1.48f, Mathf.Clamp01(moveSpeed / 2.0f)) : 0.72f;
-                    else if (state == "Locomotion") animSpeed = actor.MoveBlend > 0.08f ? Mathf.Lerp(0.95f, 1.18f, actor.MoveBlend) : 1f;
+                    else if (state == "Locomotion")
+                    {
+                        float walkSampleSpeed = (localControl && effectiveSpeed < 0.25f) ? walkRef * 0.85f : effectiveSpeed;
+                        float walkScale = Mathf.Clamp(walkSampleSpeed / Mathf.Max(0.1f, walkRef), 0.72f, 1.12f);
+                        float runScale = Mathf.Clamp(effectiveSpeed / Mathf.Max(0.1f, runRef), 0.90f, 1.22f) * 1.14f;
+                        animSpeed = Mathf.Lerp(walkScale, runScale, actor.MoveBlend);
+                    }
                     else if (state == "RunLoop") animSpeed = player.State == PartyPlayerState.Dash ? 1.85f : Mathf.Clamp(moveSpeed / 4.2f, 0.85f, 1.45f);
                     else if (state == "WalkLoop") animSpeed = Mathf.Clamp(moveSpeed / 2.2f, 0.75f, 1.35f);
                     actor.AnimSpeed = animSpeed;
@@ -735,7 +741,8 @@ namespace LobbySync.Demo.PartyIsland
                     if (state != actor.Clip)
                     {
                         actor.Clip = state;
-                        actor.Humanoid.CrossFadeInFixedTime(state, 0.12f, 0);
+                        float fade = state == "IdleLoop" ? 0.16f : 0.12f;
+                        actor.Humanoid.CrossFadeInFixedTime(state, fade, 0);
                     }
                     if (actor.Humanoid.layerCount > 1)
                     {
@@ -778,7 +785,7 @@ namespace LobbySync.Demo.PartyIsland
                         }
                     }
                     soundMode = state == "Locomotion"
-                        ? (actor.MoveBlend > 0.78f ? "sprint" : (actor.MoveBlend > 0.18f ? "walk" : ""))
+                        ? (actor.MoveBlend > 0.55f ? "sprint" : "walk")
                         : (state == "RunLoop" ? "sprint" : (state == "WalkLoop" ? "walk" : ""));
                 }
                 else

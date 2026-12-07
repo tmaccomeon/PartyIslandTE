@@ -1010,17 +1010,22 @@ namespace LobbySync.Demo.PartyIsland
             await WaitRealtime(0.6f);
             await Shot("01_seam_plaza_petyard", 0.2f);
 
-            // 2-3. 走路动画近景连拍（立即拍 a -> 等 0.36s 半步态周期拍 b，捕捉明显相反摆臂迈腿相位）
-            await WalkTo(-2.5f, 0.0f, 5f, 0.4f, false);
-            rig.Yaw = 84f;
-            rig.Pitch = 12f;
-            rig.Distance = 3.9f;
-            walkTarget = new Vector2(4.5f, 0.0f);
+            // 2-3. 走路与奔跑侧面 3/4 近景连拍（走 0.19s 间隔拍 a/mid/b 覆盖半个完整步态周期，再加速跑拍对比帧）
+            await WalkTo(-3.5f, 0.0f, 5f, 0.4f, false);
+            rig.Yaw = -18f;
+            rig.Pitch = 10f;
+            rig.Distance = 3.8f;
+            walkTarget = new Vector2(5.5f, 0.0f);
             sprint = false;
             await WaitRealtime(0.42f);
             await ShotImmediate("02_walk_stride_a");
-            await WaitRealtime(0.36f);
-            await Shot("03_walk_stride_b", 0.0f);
+            await WaitRealtime(0.19f);
+            await ShotImmediate("02b_walk_stride_mid");
+            await WaitRealtime(0.19f);
+            await ShotImmediate("03_walk_stride_b");
+            sprint = true;
+            await WaitRealtime(0.45f);
+            await Shot("03b_run_stride", 0.0f);
             walkTarget = null;
 
             // 4. 过南桥并在南岛东入口花丛采摘阳光小花（无路灯遮挡，镜头斜向俯拍花朵与爱心特效）

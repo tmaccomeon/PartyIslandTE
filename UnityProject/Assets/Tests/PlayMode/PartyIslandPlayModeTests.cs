@@ -279,8 +279,40 @@ namespace LobbySync.PlayModeTests
             {
                 var sampleAnim = sample.GetComponentInChildren<Animator>(true);
                 Assert.IsNotNull(sampleAnim, "实例化角色缺少 Animator");
+                Assert.IsFalse(sampleAnim.stabilizeFeet, "Avatar Animator 应与 gmsassets 一致关闭 stabilizeFeet");
                 Assert.GreaterOrEqual(sampleAnim.layerCount, 2, "实例化角色应该包含 UpperHold 叠加层");
                 Assert.AreEqual("UpperHold", sampleAnim.GetLayerName(1), "实例化角色第 2 层应该是 UpperHold");
+                bool hasWalkLoop = false, hasRunLoop = false, hasSmoothWalk = false;
+                foreach (AnimationClip clip in sampleAnim.runtimeAnimatorController.animationClips)
+                {
+                    if (clip == null) continue;
+                    if (clip.name == "WalkLoop") hasWalkLoop = true;
+                    else if (clip.name == "RunLoop") hasRunLoop = true;
+                    else if (clip.name == "PartyWalkSmooth") hasSmoothWalk = true;
+                }
+                Assert.IsTrue(hasWalkLoop, "AnimatorController 应包含原始 WalkLoop 动画");
+                Assert.IsTrue(hasRunLoop, "AnimatorController 应包含原始 RunLoop 动画");
+                Assert.IsFalse(hasSmoothWalk, "AnimatorController 不应再引用废弃的 PartyWalkSmooth 动画");
+#if UNITY_EDITOR
+                var ctrl = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEditor.Animations.AnimatorController>("Assets/AssetRaw/Actor/PartyAvatars/PartyHumanoid.controller");
+                Assert.IsNotNull(ctrl, "缺少 PartyHumanoid.controller");
+                UnityEditor.Animations.AnimatorStateMachine baseSm = ctrl.layers[0].stateMachine;
+                Assert.IsNotNull(baseSm.defaultState, "Base Layer 缺少默认状态");
+                Assert.AreEqual("IdleLoop", baseSm.defaultState.name, "Base Layer 默认状态应为 IdleLoop");
+                UnityEditor.Animations.ChildAnimatorState locoChild = System.Array.Find(baseSm.states, s => s.state != null && s.state.name == "Locomotion");
+                Assert.IsNotNull(locoChild.state, "Base Layer 缺少 Locomotion 状态");
+                Assert.IsFalse(locoChild.state.iKOnFeet, "Locomotion 状态应与 gmsassets 一致关闭 iKOnFeet");
+                var locoTree = locoChild.state.motion as UnityEditor.Animations.BlendTree;
+                Assert.IsNotNull(locoTree, "Locomotion 状态应该关联 BlendTree");
+                Assert.AreEqual(2, locoTree.children.Length, "Locomotion BlendTree 应仅包含 WalkLoop 与 RunLoop 两个子节点");
+                Assert.AreEqual("WalkLoop", locoTree.children[0].motion.name);
+                Assert.Greater(locoTree.children[0].timeScale, 0f, "WalkLoop 前向行走 timeScale 应为正值");
+                Assert.AreEqual(0.5f, locoTree.children[0].cycleOffset, 0.001f, "WalkLoop 应配置 cycleOffset=0.5 与 RunLoop 步态相位对齐");
+                Assert.AreEqual("RunLoop", locoTree.children[1].motion.name);
+                Assert.Greater(locoTree.children[1].timeScale, 0f, "RunLoop 前向奔跑 timeScale 应为正值");
+                Assert.AreEqual(0f, locoTree.children[1].cycleOffset, 0.001f, "RunLoop cycleOffset 应为 0");
+                Assert.AreEqual(0f, ctrl.layers[1].defaultWeight, 0.001f, "UpperHold 叠加层默认权重应为 0");
+#endif
             }
             finally
             {
