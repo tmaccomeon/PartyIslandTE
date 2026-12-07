@@ -46,7 +46,8 @@ namespace LobbySync.Demo.PartyIsland
             _toastTime -= dt;
             float show = Mathf.Clamp01((3.4f - _toastTime) / 0.2f) * Mathf.Clamp01(_toastTime / 0.3f);
             _toastGroup.alpha = show;
-            _toastRect.anchoredPosition = new Vector2(0f, -176f + (1f - show) * 30f);
+            float baseY = PartyHud.Current != null && (PartyHud.Current.MenuOpen || PartyHud.Current.BigMapOpen) ? -24f : -182f;
+            _toastRect.anchoredPosition = new Vector2(0f, baseY + (1f - show) * 14f);
             if (_toastTime <= 0f) _toast.SetActive(false);
         }
     }

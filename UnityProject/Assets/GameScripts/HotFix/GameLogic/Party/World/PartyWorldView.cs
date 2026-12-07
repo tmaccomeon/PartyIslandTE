@@ -42,6 +42,7 @@ namespace LobbySync.Demo.PartyIsland
             public Color? CustomSkinColor;
             public float PrevVelY, Freeze, ScrapeTimer;
             public float AnimSpeed = 1f;
+            public float MoveBlend;
             public bool PrevGrounded = true;
             public TrailRenderer DashTrail;
             public float SwimTilt;
@@ -66,6 +67,8 @@ namespace LobbySync.Demo.PartyIsland
         readonly List<Transform> treeModels = new List<Transform>();
         readonly List<Transform> rollers = new List<Transform>();
         readonly List<Transform> springHalos = new List<Transform>();
+        readonly List<ScenePropSpot> dynamicProps = new List<ScenePropSpot>();
+        readonly Dictionary<string, float> staticRewardCooldowns = new Dictionary<string, float>();
         Material conveyorMaterial;
         float conveyorSpeed;
         float skyRotation;
@@ -208,6 +211,13 @@ namespace LobbySync.Demo.PartyIsland
             return found;
         }
 
+        public bool TryGetLocalActorPosition(out Vector3 position)
+        {
+            if (client != null) return TryGetActorPosition(client.PlayerId, out position);
+            position = default;
+            return false;
+        }
+
         public void Render(float alpha, float deltaTime)
         {
             RenderActors(alpha, deltaTime);
@@ -216,6 +226,7 @@ namespace LobbySync.Demo.PartyIsland
             RenderPark(alpha, deltaTime);
             renderAlpha = alpha;
             RenderDecor(deltaTime);
+            UpdatePropBounces(deltaTime);
             UpdateCamera(deltaTime);
             UpdateParkOcclusion(deltaTime);
             RenderWeather(alpha, deltaTime);
@@ -252,11 +263,89 @@ namespace LobbySync.Demo.PartyIsland
             }
         }
 
+        public void RegisterInteractiveProp(InteractKind kind, string verb, string name, Vector3 pos, Transform visual = null, float radius = 2.6f, float beaconHeight = 1.45f, int param = 0, bool minor = false)
+        {
+            dynamicProps.Add(new ScenePropSpot
+            {
+                Kind = kind,
+                Verb = verb,
+                Name = name,
+                Pos = pos,
+                Radius = radius,
+                BeaconHeight = beaconHeight,
+                Param = param,
+                Minor = minor,
+                Visual = visual,
+                BaseScale = visual != null ? visual.localScale : Vector3.one,
+                BounceTimer = 0f,
+                NextRewardTime = 0f
+            });
+        }
+
+        public int InteractivePropCount => dynamicProps.Count;
+
+        public ScenePropSpot GetInteractiveProp(int index) => dynamicProps[index];
+
+        public void TriggerPropVisual(int index)
+        {
+            if (index < 0 || index >= dynamicProps.Count) return;
+            ScenePropSpot spot = dynamicProps[index];
+            spot.BounceTimer = 0.42f;
+            dynamicProps[index] = spot;
+        }
+
+        public bool TryConsumePropReward(int index, float cooldownSec)
+        {
+            if (index < 0 || index >= dynamicProps.Count) return false;
+            ScenePropSpot spot = dynamicProps[index];
+            if (Time.time < spot.NextRewardTime) return false;
+            spot.NextRewardTime = Time.time + cooldownSec;
+            dynamicProps[index] = spot;
+            return true;
+        }
+
+        public bool TryConsumeStaticReward(string key, float cooldownSec)
+        {
+            if (string.IsNullOrEmpty(key)) return false;
+            if (staticRewardCooldowns.TryGetValue(key, out float readyAt) && Time.time < readyAt) return false;
+            staticRewardCooldowns[key] = Time.time + cooldownSec;
+            return true;
+        }
+
+        void UpdatePropBounces(float deltaTime)
+        {
+            for (int i = 0; i < dynamicProps.Count; i++)
+            {
+                ScenePropSpot spot = dynamicProps[i];
+                if (spot.BounceTimer <= 0f) continue;
+                spot.BounceTimer -= deltaTime;
+                if (spot.Visual != null)
+                {
+                    if (spot.BounceTimer <= 0f)
+                    {
+                        spot.Visual.localScale = spot.BaseScale;
+                    }
+                    else
+                    {
+                        float t = 1f - spot.BounceTimer / 0.42f;
+                        float wave = Mathf.Sin(t * Mathf.PI * 2f) * (1f - t);
+                        float xz = 1f + wave * 0.20f;
+                        float y = 1f - wave * 0.16f;
+                        spot.Visual.localScale = new Vector3(spot.BaseScale.x * xz, spot.BaseScale.y * y, spot.BaseScale.z * xz);
+                    }
+                }
+                if (spot.BounceTimer < 0f) spot.BounceTimer = 0f;
+                dynamicProps[i] = spot;
+            }
+        }
+
         public void Dispose()
         {
             disposed = true;
             if (client != null) client.OnPetAction -= HandleNetworkPetAction;
             DisposePets();
+            dynamicProps.Clear();
+            staticRewardCooldowns.Clear();
             actorHeldItems.Clear();
             actorHeldCodes.Clear();
             Weather?.Dispose();      // 还原天空盒和被“打湿”的地面材质

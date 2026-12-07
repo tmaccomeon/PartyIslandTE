@@ -87,6 +87,8 @@ namespace LobbySync.Demo.PartyIsland
         public void EnablePolish(string outputFolder) { folder = outputFolder; specialMode = 8; enabledRun = true; Run().Forget(); }
         /// <summary>--shots-kids 目录：梦幻衣橱 2.0（翅膀/爱心眼镜/新发型/最爱收藏夹）与跟屁虫萌宠系统全流程验收截图。</summary>
         public void EnableKids(string outputFolder) { folder = outputFolder; specialMode = 9; enabledRun = true; Run().Forget(); }
+        /// <summary>--shots-feedback 目录：6 项女儿体验改进验收截图（地坪接缝/行走动画/南岛商场买卖/小地图/无拉镜头/交互/宠物泳圈）。</summary>
+        public void EnableFeedback(string outputFolder) { folder = outputFolder; specialMode = 10; enabledRun = true; Run().Forget(); }
 
         public void EnablePerf() => logPerformance = true;
 
@@ -172,6 +174,13 @@ namespace LobbySync.Demo.PartyIsland
             await WaitRealtime(0.45f);
         }
 
+        async UniTask ShotImmediate(string name)
+        {
+            await UniTask.WaitForEndOfFrame();
+            ScreenCapture.CaptureScreenshot(Path.Combine(folder, prefix + name + ".png"));
+            Debug.Log("[截图] " + prefix + name);
+        }
+
         async UniTask Look(string name, Vector3 from, Vector3 at, float settle = 1.6f)
         {
             game.View.OverviewPosition = from;
@@ -204,7 +213,7 @@ namespace LobbySync.Demo.PartyIsland
             PartySettings.ResetToDefaults();
             Directory.CreateDirectory(folder);
             if (layoutOnly) prefix = Screen.width + "x" + Screen.height + "_";
-            deadline = Time.realtimeSinceStartup + (layoutOnly ? 150f : (specialMode == 4 ? 460f : 330f));
+            deadline = Time.realtimeSinceStartup + (layoutOnly ? 150f : (specialMode == 4 ? 460f : (specialMode == 10 ? 360f : 330f)));
 
             if (!layoutOnly)
             {
@@ -318,6 +327,7 @@ namespace LobbySync.Demo.PartyIsland
             else if (specialMode == 7) await UpgradeShots();
             else if (specialMode == 8) await PolishShots();
             else if (specialMode == 9) await KidsShots();
+            else if (specialMode == 10) await FeedbackShots();
             Debug.Log("[截图] 完成：第 " + client.Sync.World.Frame + " 帧，打完 " + sim.RoundsCompleted + " 局");
             Application.Quit();
         }
@@ -893,7 +903,8 @@ namespace LobbySync.Demo.PartyIsland
             await Shot("04_wardrobe_back_view", 0.2f);
 
             // 5. 走向萌宠小屋：金色浮标 + [F] 领养 萌宠小屋 按钮 + 小屋与散步宠物
-            await WalkTo(5.6f, 2.8f, 7f, 0.55f, false);
+            await WalkTo(1.5f, 4.4f, 6f, 0.5f, false);
+            await WalkTo(5.5f, 3.2f, 7f, 0.55f, false);
             rig.Yaw = 50f;
             rig.Pitch = 17f;
             rig.Distance = 5.6f;
@@ -925,10 +936,10 @@ namespace LobbySync.Demo.PartyIsland
             // 8. 带小兔兔出发，跑动跟随并显示粉色宠物名字牌与 [F] 摸摸 按钮
             ClickUiButton("m_btn_Save", "PetUI");
             await WaitRealtime(0.55f);
-            await WalkTo(1.8f, 0.2f, 6f, 0.45f, false);
-            rig.Yaw = -132f;
-            rig.Pitch = 15f;
-            rig.Distance = 4.7f;
+            await WalkTo(-2.2f, -0.4f, 6f, 0.45f, false);
+            rig.Yaw = 95f;
+            rig.Pitch = 16f;
+            rig.Distance = 4.6f;
             await WaitRealtime(0.6f);
             await Shot("08_pet_rabbit_follow", 0.2f);
 
@@ -951,7 +962,7 @@ namespace LobbySync.Demo.PartyIsland
             game.Hud.ShowPet(true);
             await WaitRealtime(0.6f);
             ClickUiButton("m_btn_Pet4", "PetUI");
-            ClickUiButton("m_btn_Collar3", "PetUI");
+            ClickUiButton("m_btn_Collar1", "PetUI");
             await WaitRealtime(0.2f);
             ClickUiButton("m_btn_Save", "PetUI");
             await WaitRealtime(0.55f);
@@ -976,6 +987,147 @@ namespace LobbySync.Demo.PartyIsland
             sprint = false;
             await WaitRealtime(1.1f);
             await Shot("10_pet_swim_ring", 0.1f);
+            walkTarget = null;
+
+            PartyWeatherSource.ShotLockOverride = -1;
+            PartyWeatherSource.LocalWeatherOverride = -2;
+            PartyWeatherSource.TimeOverride = -1;
+        }
+
+        async UniTask FeedbackShots()
+        {
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Sunny;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
+            PartyCameraRig rig = game.View.Rig;
+            rig.StopCinematic();
+
+            // 1. 主城地坪/萌宠小屋通道/竞技场接缝近景 + 顶部商店按钮布局
+            await WalkTo(3.2f, 0.2f, 6f, 0.45f, false);
+            rig.Yaw = 62f;
+            rig.Pitch = 28f;
+            rig.Distance = 8.4f;
+            await WaitRealtime(0.6f);
+            await Shot("01_seam_plaza_petyard", 0.2f);
+
+            // 2-3. 走路动画近景连拍（立即拍 a -> 等 0.36s 半步态周期拍 b，捕捉明显相反摆臂迈腿相位）
+            await WalkTo(-2.5f, 0.0f, 5f, 0.4f, false);
+            rig.Yaw = 84f;
+            rig.Pitch = 12f;
+            rig.Distance = 3.9f;
+            walkTarget = new Vector2(4.5f, 0.0f);
+            sprint = false;
+            await WaitRealtime(0.42f);
+            await ShotImmediate("02_walk_stride_a");
+            await WaitRealtime(0.36f);
+            await Shot("03_walk_stride_b", 0.0f);
+            walkTarget = null;
+
+            // 4. 过南桥并在南岛东入口花丛采摘阳光小花（无路灯遮挡，镜头斜向俯拍花朵与爱心特效）
+            await WalkTo(-1.25f, -8.5f, 8f, 0.6f, true);
+            await WalkTo(-1.25f, -22.2f, 10f, 0.7f, true);
+            await WalkTo(6.6f, -23.5f, 8f, 0.5f, false);
+            rig.Yaw = -135f;
+            rig.Pitch = 20f;
+            rig.Distance = 4.8f;
+            await WaitRealtime(0.45f);
+            ClickUiButton("m_btn_Interact");
+            await Shot("04_prop_interact_harvest", 0.14f);
+
+            // 5. 阳光商场岛全览（抬高角度，完整呈现南桥、四面海岸碧水白浪、4 座彩棚柜台与双面招牌、喷泉、双面糖果售货机）
+            await WalkTo(0.0f, -28.0f, 8f, 0.7f, true);
+            await Look("05_south_bridge_mall_overview", new Vector3(0f, 30.0f, -6.0f), new Vector3(0f, 0.5f, -35.0f), 1.0f);
+
+            // 6. 走到 1 号店「甜甜甜品屋」柜台前展示金色浮标 + [F] 逛店 按钮 + 清晰双面招牌
+            await WalkTo(-12.5f, -31.3f, 9f, 0.55f, true);
+            rig.Yaw = -16f;
+            rig.Pitch = 13f;
+            rig.Distance = 7.8f;
+            await WaitRealtime(0.55f);
+            await Shot("06_mall_shop_counter_prompt", 0.2f);
+
+            // 7. 打开商场“买买买”界面并买一份商品
+            ClickUiButton("m_btn_Interact");
+            await WaitRealtime(0.65f);
+            if (!game.Hud.ShopVisible)
+            {
+                game.Hud.OpenShopTab(0, 1);
+                await WaitRealtime(0.65f);
+            }
+            await Shot("07_shop_ui_buy", 0.2f);
+            ClickUiButton("m_btn_Action", "m_go_Slot0");
+            await WaitRealtime(0.25f);
+
+            // 8. 切换到“卖宝藏”页签（补充采集品后截屏验证一键全卖）
+            PartySettings.AddBagItem(17, 2);
+            PartySettings.AddBagItem(19, 1);
+            ClickUiButton("m_btn_Mode1", "ShopUI");
+            await WaitRealtime(0.35f);
+            await Shot("08_shop_ui_sell", 0.2f);
+
+            // 9. 切换到“打开背包”页签并使用购买的商品
+            ClickUiButton("m_btn_Mode2", "ShopUI");
+            await WaitRealtime(0.35f);
+            await Shot("09_shop_ui_bag_use", 0.2f);
+            ClickUiButton("m_btn_Action", "m_go_Slot0");
+            await WaitRealtime(0.25f);
+            ClickUiButton("m_btn_Close", "ShopUI");
+            if (game.Hud.ShopVisible) game.Hud.ShowShop(false);
+            await WaitRealtime(0.3f);
+
+            // 10. 打开 5 岛全岛大地图
+            game.Hud.SetBigMap(true);
+            await Shot("10_big_map_5islands", 0.55f);
+            game.Hud.SetBigMap(false);
+            await WaitRealtime(0.3f);
+
+            // 11. 留在南岛中央喷泉旁等待一轮抢金币开局，验证镜头不被拉去抢金币场地
+            await WalkTo(-1.2f, -31.0f, 6f, 0.5f, false);
+            rig.StopCinematic();
+            rig.Yaw = 0f;
+            rig.Pitch = 22f;
+            rig.Distance = 7.2f;
+            float waitPlayUntil = Mathf.Min(deadline - 35f, Time.realtimeSinceStartup + 55f);
+            while (sim.Phase != PartyGamePhase.Playing && Time.realtimeSinceStartup < waitPlayUntil)
+                await UniTask.Yield();
+            await Shot("11_no_cam_yank_coingrab", 0.45f);
+
+            // 12. 走过南桥与西桥前往西岛海滨泳湾，检查海滩/球场接缝与宠物泳圈
+            await WalkTo(-1.25f, -21.0f, 9f, 0.7f, true);
+            await WalkTo(-1.25f, -2.0f, 10f, 0.7f, true);
+            await WalkTo(-26.0f, 0.0f, 12f, 0.75f, true);
+            await WalkTo(-43.2f, 4.5f, 10f, 0.7f, true);
+            await WalkTo(-53.5f, 4.8f, 9f, 0.6f, true);
+            rig.Yaw = 42f;
+            rig.Pitch = 22f;
+            rig.Distance = 4.9f;
+            walkTarget = new Vector2(-56.8f, 5.0f);
+            sprint = false;
+            await WaitRealtime(1.1f);
+            await Shot("12_west_lagoon_pet_swimring", 0.15f);
+            walkTarget = null;
+
+            // 13-14. 横穿主城过东桥去游乐园：检查东园拼缝，并由东侧无障碍路径入深水泳池（(67.2, -7.0) 远离水滑梯与玻璃栈道，南向俯视绝无遮挡）
+            await WalkTo(-26.0f, 0.0f, 12f, 0.75f, true);
+            await WalkTo(0.0f, 0.0f, 12f, 0.75f, true);
+            await WalkTo(14.5f, 7.8f, 10f, 0.7f, true);
+            await WalkTo(43.8f, 1.8f, 14f, 0.6f, true);
+            rig.Yaw = 8f;
+            rig.Pitch = 20f;
+            rig.Distance = 5.8f;
+            await WaitRealtime(0.45f);
+            await Shot("13_east_park_seam", 0.2f);
+
+            await WalkTo(63.0f, 1.4f, 10f, 0.65f, true);
+            await WalkTo(63.0f, -7.2f, 10f, 0.65f, true);
+            await WalkTo(68.2f, -6.8f, 10f, 0.65f, true);
+            rig.Yaw = 55f;
+            rig.Pitch = 22f;
+            rig.Distance = 4.8f;
+            walkTarget = new Vector2(70.2f, -6.4f);
+            sprint = false;
+            await WaitRealtime(0.75f);
+            await Shot("14_east_pool_pet_swimring", 0.12f);
             walkTarget = null;
 
             PartyWeatherSource.ShotLockOverride = -1;

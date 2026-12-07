@@ -211,5 +211,60 @@ namespace LobbySync.Demo.PartyIsland
             mesh.RecalculateBounds();
             return mesh;
         }
+
+        /// <summary>双子网格条纹圆环面（子网格 0 为主色，子网格 1 为 4 道无缝贴合条纹，无任何凸边或水下实心圆片穿帮）。</summary>
+        public static Mesh StripedTorus(float majorRadius, float minorRadius, int radialSegs = 40, int tubularSegs = 16, int stripeCount = 4)
+        {
+            var vertices = new Vector3[(radialSegs + 1) * (tubularSegs + 1)];
+            var normals = new Vector3[vertices.Length];
+            var uvs = new Vector2[vertices.Length];
+            int vi = 0;
+            for (int i = 0; i <= radialSegs; i++)
+            {
+                float u = i / (float)radialSegs;
+                float theta = u * Mathf.PI * 2f;
+                float cosT = Mathf.Cos(theta), sinT = Mathf.Sin(theta);
+                for (int j = 0; j <= tubularSegs; j++)
+                {
+                    float v = j / (float)tubularSegs;
+                    float phi = v * Mathf.PI * 2f;
+                    float cosP = Mathf.Cos(phi), sinP = Mathf.Sin(phi);
+                    float r = majorRadius + minorRadius * cosP;
+                    vertices[vi] = new Vector3(r * cosT, minorRadius * sinP, r * sinT);
+                    normals[vi] = new Vector3(cosP * cosT, sinP, cosP * sinT).normalized;
+                    uvs[vi] = new Vector2(u, v);
+                    vi++;
+                }
+            }
+
+            int quadSpan = Mathf.Max(2, radialSegs / Mathf.Max(1, stripeCount));
+            int stripeMid = quadSpan / 2;
+            var mainTris = new List<int>(radialSegs * tubularSegs * 6);
+            var stripeTris = new List<int>(radialSegs * tubularSegs * 2);
+            int stride = tubularSegs + 1;
+            for (int i = 0; i < radialSegs; i++)
+            {
+                int inQuad = i % quadSpan;
+                List<int> dst = (inQuad == stripeMid - 1 || inQuad == stripeMid) ? stripeTris : mainTris;
+                for (int j = 0; j < tubularSegs; j++)
+                {
+                    int a = i * stride + j;
+                    int b = (i + 1) * stride + j;
+                    int c = (i + 1) * stride + (j + 1);
+                    int d = i * stride + (j + 1);
+                    dst.Add(a); dst.Add(b); dst.Add(d);
+                    dst.Add(b); dst.Add(c); dst.Add(d);
+                }
+            }
+
+            var mesh = new Mesh { name = "PartyStripedTorus", subMeshCount = 2 };
+            mesh.vertices = vertices;
+            mesh.normals = normals;
+            mesh.uv = uvs;
+            mesh.SetTriangles(mainTris, 0);
+            mesh.SetTriangles(stripeTris, 1);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
     }
 }

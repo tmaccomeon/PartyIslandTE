@@ -26,7 +26,8 @@ namespace LobbySync.Demo.PartyIsland
             Make("confetti", "fx_confetti", 2.6f, 9f, 0.28f, 1.1f, new Color(1f, 0.3f, 0.4f), new Color(0.3f, 0.8f, 1f), 1.5f);
             Make("confetti2", "fx_confetti", 2.6f, 9f, 0.28f, 1.1f, new Color(1f, 0.9f, 0.2f), new Color(0.5f, 1f, 0.4f), 1.5f);
             Make("splash", "fx_water_drop", 0.55f, 3.6f, 0.42f, 1.25f, new Color(0.95f, 0.99f, 1f, 0.92f), new Color(0.55f, 0.92f, 1f, 0.85f), 0.25f);
-            Make("fountain", "fx_water_drop", 1.05f, 6.8f, 0.52f, 1.35f, new Color(0.96f, 0.995f, 1f, 0.96f), new Color(0.58f, 0.94f, 1f, 0.92f), 0.16f);
+            Make("fountain", "fx_water_drop", 1.05f, 6.8f, 0.36f, 1.35f, new Color(0.96f, 0.995f, 1f, 0.96f), new Color(0.58f, 0.94f, 1f, 0.92f), 0.16f);
+            Make("mall_fountain", "fx_water_drop", 0.72f, 3.1f, 0.18f, 1.15f, new Color(0.86f, 0.97f, 1f, 0.80f), new Color(0.45f, 0.88f, 1f, 0.65f), 0.08f);
             Make("water_ring", "fx_water_ring", 1.25f, 0.04f, 0.78f, 0f, new Color(0.95f, 0.99f, 1f, 0.92f), new Color(0.62f, 0.95f, 1f, 0.88f), 0.08f, true);
             Make("swim_foam", "fx_water_mist", 0.65f, 0.35f, 0.44f, 0f, new Color(0.94f, 0.99f, 1f, 0.82f), new Color(0.62f, 0.94f, 1f, 0.72f), 0.14f, true);
             Make("waterfall_mist", "fx_water_mist", 1.55f, 1.65f, 2.25f, -0.18f, new Color(0.95f, 0.99f, 1f, 0.78f), new Color(0.76f, 0.96f, 1f, 0.65f), 0.45f);
@@ -55,10 +56,10 @@ namespace LobbySync.Demo.PartyIsland
             ParticleSystem.EmissionModule emission = ps.emission;
             emission.enabled = false;
             ParticleSystem.ShapeModule shape = ps.shape;
-            if (name == "fountain")
+            if (name == "fountain" || name == "mall_fountain")
             {
                 shape.shapeType = ParticleSystemShapeType.Cone;
-                shape.angle = 11f;
+                shape.angle = name == "mall_fountain" ? 14f : 11f;
                 shape.rotation = new Vector3(-90f, 0f, 0f);
             }
             else
@@ -79,8 +80,8 @@ namespace LobbySync.Demo.PartyIsland
             ParticleSystem.SizeOverLifetimeModule grow = ps.sizeOverLifetime;
             grow.enabled = true;
             bool shrinks = name == "hit" || name == "coin" || name == "spark" || name.StartsWith("confetti");
-            float endScale = flatRipple ? 2.4f : (shrinks ? 0.3f : 1.5f);
-            float startScale = flatRipple ? 0.42f : (shrinks ? 1f : 0.5f);
+            float endScale = flatRipple ? 2.4f : (name == "mall_fountain" ? 0.45f : (name == "fountain" ? 0.95f : (shrinks ? 0.3f : 1.5f)));
+            float startScale = flatRipple ? 0.42f : (name == "mall_fountain" ? 0.85f : (name == "fountain" ? 0.65f : (shrinks ? 1f : 0.5f)));
             grow.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, startScale, 1f, endScale));
 
             if (name.StartsWith("confetti"))
@@ -206,6 +207,8 @@ namespace LobbySync.Demo.PartyIsland
         {
             Emit("fountain", position + Vector3.up * 0.28f, count);
         }
+
+        public void GentleFountainJet(Vector3 position, int count = 3) => Emit("mall_fountain", position + Vector3.up * 0.10f, count);
 
         public void Hearts(Vector3 position, int count = 10)
         {

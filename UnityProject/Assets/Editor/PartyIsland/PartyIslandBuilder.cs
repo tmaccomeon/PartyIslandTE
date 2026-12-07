@@ -881,6 +881,9 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             water.SetVector("_IslandD", new Vector4(-45f, 0f, 21f, 20f));
             // 北侧“天空浮岛”悬浮于海面上空，只为北桥桥墩保留浪花，浮岛下方保持纯净深海
             water.SetVector("_IslandE", new Vector4(0f, 16f, 2f, 4f));
+            // 南侧“阳光商场岛”与南栈桥浪花（抵消 3.1m 岛崖透视遮挡，确保四面海岸均呈碧绿浅滩+白浪）
+            water.SetVector("_IslandF", new Vector4(0f, -36f, 25.6f, 19.4f));
+            water.SetVector("_IslandG", new Vector4(-1.25f, -16f, 3.0f, 4.8f));
 
             string particles = Kenney + "Particles/";
             var materials = new Dictionary<string, Material>

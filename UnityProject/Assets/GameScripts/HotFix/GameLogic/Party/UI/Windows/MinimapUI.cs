@@ -16,7 +16,7 @@ namespace LobbySync.Demo.PartyIsland
         public const float MiniViewportW = 208f;
         public const float MiniViewportH = 128f;
         public const float MiniMapW = 440f;
-        public const float BigMapW = 860f;
+        public const float BigMapW = 740f;
 
         RectTransform _miniPanel, _miniMap, _miniArrow, _miniDots;
         RectTransform _bigPanel, _bigMap, _bigArrow, _bigDots;

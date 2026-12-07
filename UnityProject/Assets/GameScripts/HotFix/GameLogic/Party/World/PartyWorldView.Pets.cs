@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using LobbySync.Demo.PartyIsland.Rides;
 using LobbySync.Physics;
 using UnityEngine;
 
@@ -47,9 +48,9 @@ namespace LobbySync.Demo.PartyIsland
             public string CurrentClip;
             public Material CollarMat, SwimRingMat;
             public Vector3 Position;
-            public float Yaw, HopPhase, ActionTimer, SpinAngle, RippleTimer, TreatTimer;
+            public float Yaw, HopPhase, ActionTimer, SpinAngle, RippleTimer, TreatTimer, SwimRingScale;
             public int ActionKind;
-            public bool Initialized, HasIdle, HasRun, HasHappy;
+            public bool Initialized, WasFloating, HasIdle, HasRun, HasHappy;
         }
 
         sealed class YardPet
@@ -77,11 +78,16 @@ namespace LobbySync.Demo.PartyIsland
             petHouseTransform = house;
 
             Mesh patioMesh = ParkMeshes.RoundedBox(new Vector3(3.8f, 0.04f, 3.6f), 0.14f);
-            GameObject patio = MeshObject("pet-yard-pad", patioMesh, new Vector3(PetHousePos.x - 0.35f, 0.012f, PetHousePos.z - 0.45f), "stone_top", false);
+            GameObject patio = MeshObject("pet-yard-pad", patioMesh, new Vector3(PetHousePos.x - 0.35f, 0.022f, PetHousePos.z - 0.45f), "stone_top", false);
             patio.transform.localRotation = Quaternion.Euler(0f, -15f, 0f);
-            Decal("path-pet-yard", 3.5f, 0.4f, 6.2f, 2.6f, "path");
+            Decal("path-pet-yard", 4.2f, 1.02f, 6.1f, 2.55f, "path");
 
-            SpawnFit("prop_balloons_pink", new Vector3(PetHousePos.x + 1.35f, 0f, PetHousePos.z + 0.55f), -20f, new Vector3(0.85f, 1.65f, 0.85f));
+            Transform petBal = SpawnFit("prop_balloons_pink", new Vector3(PetHousePos.x + 1.35f, 0f, PetHousePos.z + 0.55f), -20f, new Vector3(0.85f, 1.65f, 0.85f));
+            if (petBal != null)
+            {
+                balloons.Add(petBal);
+                RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "粉色气球", new Vector3(PetHousePos.x + 1.35f, 0f, PetHousePos.z + 0.55f), petBal, 2.3f, 1.85f);
+            }
             decorFootprints.Add(new Vector3(PetHousePos.x, PetHousePos.z, 3.05f));
 
             int[] yardSpecies = { 2, 3, 4, 6 };
@@ -139,6 +145,46 @@ namespace LobbySync.Demo.PartyIsland
             }
             position = default;
             return false;
+        }
+
+        public bool TryFindNearestYardPet(Vector3 playerPos, out Vector3 petPos, out string petName, out int yardIndex)
+        {
+            float bestD2 = 2.6f * 2.6f;
+            petPos = default;
+            petName = null;
+            yardIndex = -1;
+            for (int i = 0; i < yardPets.Count; i++)
+            {
+                YardPet yp = yardPets[i];
+                if (yp.Root == null || !yp.Root.gameObject.activeInHierarchy) continue;
+                Vector3 wp = yp.Root.position;
+                if (Mathf.Abs(wp.y - playerPos.y) > 1.6f) continue;
+                float dx = wp.x - playerPos.x, dz = wp.z - playerPos.z;
+                float d2 = dx * dx + dz * dz;
+                if (d2 <= bestD2)
+                {
+                    bestD2 = d2;
+                    petPos = wp;
+                    petName = yp.Kind >= 0 && yp.Kind < PartyPet.Names.Length ? PartyPet.Names[yp.Kind] : "小动物";
+                    yardIndex = i;
+                }
+            }
+            return yardIndex >= 0;
+        }
+
+        public void TriggerYardPetBounce(int yardIndex)
+        {
+            if (yardIndex < 0 || yardIndex >= yardPets.Count) return;
+            YardPet yp = yardPets[yardIndex];
+            if (yp.Root == null || !yp.Root.gameObject.activeInHierarchy) return;
+            yp.HopPhase = 0.01f;
+            yp.PauseTimer = 1.6f;
+            fx?.Hearts(yp.Root.position + Vector3.up * 0.72f, 6);
+            if (yp.Animator != null && yp.HasRun)
+            {
+                yp.CurrentClip = "Run";
+                yp.Animator.CrossFadeInFixedTime("Run", 0.1f, 0);
+            }
         }
 
         static float PetHeadOffset(int kind)
@@ -235,22 +281,8 @@ namespace LobbySync.Demo.PartyIsland
                 r.sharedMaterial = collarMat;
             }
 
-            if (cachedTorusMesh == null) cachedTorusMesh = PartyMeshes.Torus(0.28f, 0.088f, 24, 12);
-            var swimRingGo = new GameObject("SwimRing");
-            swimRingGo.transform.SetParent(holder, false);
-            swimRingGo.transform.localPosition = new Vector3(0f, 0.22f, 0f);
-            swimRingGo.transform.localScale = new Vector3(1.06f, 0.92f, 1.12f);
-            swimRingGo.AddComponent<MeshFilter>().sharedMesh = cachedTorusMesh;
-            var swimRenderer = swimRingGo.AddComponent<MeshRenderer>();
-            Material baseRingMat = assets.GetMaterial("white");
-            Material swimMat = baseRingMat != null ? new Material(baseRingMat) : null;
-            if (swimMat != null)
-            {
-                swimMat.SetFloat("_Glossiness", 0.52f);
-                swimRenderer.sharedMaterial = swimMat;
-            }
-            swimRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            swimRingGo.SetActive(false);
+            Transform swimRingTr = BuildCuteSwimRing(holder, kind, out Material swimMat);
+            swimRingTr.gameObject.SetActive(false);
 
             var pet = new PetActor
             {
@@ -262,7 +294,7 @@ namespace LobbySync.Demo.PartyIsland
                 ModelRoot = model.transform,
                 Visual = visual,
                 Shadow = CreateShadow(0.64f),
-                SwimRing = swimRingGo.transform,
+                SwimRing = swimRingTr,
                 CollarAccent = collar,
                 CollarMat = collarMat,
                 SwimRingMat = swimMat,
@@ -273,6 +305,60 @@ namespace LobbySync.Demo.PartyIsland
             };
             ApplyPetColor(pet, info.Color);
             return pet;
+        }
+
+        Transform BuildCuteSwimRing(Transform parent, int kind, out Material accentMat)
+        {
+            float ringR = (kind == 3 || kind == 4) ? 0.33f : (kind >= 5 ? 0.40f : 0.36f);
+            const float tubeR = 0.105f;
+            var ringRoot = new GameObject("SwimRing").transform;
+            ringRoot.SetParent(parent, false);
+            ringRoot.localPosition = new Vector3(0f, 0.15f, 0f);
+
+            var torusMesh = PartyMeshes.StripedTorus(ringR, tubeR, 40, 16, 4);
+            var mainGo = new GameObject("RingBody");
+            mainGo.transform.SetParent(ringRoot, false);
+            mainGo.AddComponent<MeshFilter>().sharedMesh = torusMesh;
+            var mainRen = mainGo.AddComponent<MeshRenderer>();
+            Material baseRingMat = assets.GetMaterial("white");
+            accentMat = baseRingMat != null ? new Material(baseRingMat) : new Material(Shader.Find("Standard"));
+            accentMat.SetFloat("_Glossiness", 0.58f);
+            Material stripeMat = assets.GetMaterial("white") ?? accentMat;
+            mainRen.sharedMaterials = new[] { accentMat, stripeMat };
+            mainRen.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            var duckHead = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Object.Destroy(duckHead.GetComponent<Collider>());
+            duckHead.name = "DuckHead";
+            duckHead.transform.SetParent(ringRoot, false);
+            duckHead.transform.localPosition = new Vector3(0f, 0.10f, ringR + 0.02f);
+            duckHead.transform.localScale = Vector3.one * 0.17f;
+            var dhr = duckHead.GetComponent<Renderer>();
+            dhr.sharedMaterial = assets.GetMaterial("gold") ?? stripeMat;
+            dhr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            var beak = new GameObject("DuckBeak");
+            beak.transform.SetParent(duckHead.transform, false);
+            beak.transform.localPosition = new Vector3(0f, -0.08f, 0.48f);
+            beak.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            beak.AddComponent<MeshFilter>().sharedMesh = ParkMeshes.Cone(0.24f, 0.04f, 0.36f, 8);
+            var bkr = beak.AddComponent<MeshRenderer>();
+            bkr.sharedMaterial = assets.GetMaterial("coral") ?? stripeMat;
+            bkr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            Material darkMat = assets.GetMaterial("dark");
+            for (int s = -1; s <= 1; s += 2)
+            {
+                var eye = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                Object.Destroy(eye.GetComponent<Collider>());
+                eye.transform.SetParent(duckHead.transform, false);
+                eye.transform.localPosition = new Vector3(s * 0.22f, 0.16f, 0.40f);
+                eye.transform.localScale = Vector3.one * 0.14f;
+                var er = eye.GetComponent<Renderer>();
+                if (darkMat != null) er.sharedMaterial = darkMat;
+                er.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            return ringRoot;
         }
 
         void ApplyPetColor(PetActor pet, int colorIndex)
@@ -407,22 +493,36 @@ namespace LobbySync.Demo.PartyIsland
                 pet.Position.z += dir.y * step;
             }
 
-            // 水面与地面高度判定
+            if (!studioPose) ResolvePetBoxPushout(ref pet.Position.x, ref pet.Position.z, pet.Position.y);
+
+            // 水面与地面高度判定（含深水与浅水漫步区，宠物都会乖乖套上卡通泳圈）
             bool riding = ownerPlayer.State == PartyPlayerState.Riding;
-            bool inWestLagoon = !riding && pet.Position.x >= -63.4f && pet.Position.x <= -43.8f && pet.Position.z >= -12.4f && pet.Position.z <= 12.4f && ownerPos.y < 0.9f;
-            bool inEastPool = !riding && pet.Position.x >= 57.0f && pet.Position.x <= 73.0f && pet.Position.z >= -19.0f && pet.Position.z <= -5.0f && ownerPos.y < 1.1f;
+            bool inWestLagoon = !riding && pet.Position.x >= -63.6f && pet.Position.x <= -43.4f && pet.Position.z >= -12.6f && pet.Position.z <= 12.6f && ownerPos.y < 1.1f;
+            bool inEastPool = !riding && pet.Position.x >= 56.6f && pet.Position.x <= 73.4f && pet.Position.z >= -19.4f && pet.Position.z <= -4.6f && ownerPos.y < 1.2f;
             float groundY = GroundHeightBelow(new Vector3(pet.Position.x, Mathf.Max(ownerPos.y + 1.4f, pet.Position.y + 1.4f), pet.Position.z));
             bool inOcean = !riding && groundY < -1.8f && ownerPos.y < 0.8f;
-            bool ownerSwim = !riding && ownerPlayer.State == PartyPlayerState.Swimming;
-            bool floating = !studioPose && (ownerSwim || inWestLagoon || inEastPool || inOcean);
+            bool ownerWater = !riding && (ownerPlayer.State == PartyPlayerState.Swimming || ownerPlayer.Water.State == WaterState.Shallow);
+            bool floating = !studioPose && (ownerWater || inWestLagoon || inEastPool || inOcean);
 
             float targetY;
             if (floating)
             {
                 float waterY = (inOcean && !inWestLagoon && !inEastPool) ? -3.1f : -0.04f;
-                targetY = waterY - 0.14f + Mathf.Sin(Time.time * 3.1f + pet.OwnerId) * 0.035f;
+                targetY = waterY - 0.07f + Mathf.Sin(Time.time * 3.1f + pet.OwnerId) * 0.035f;
                 pet.Position.y = Mathf.Lerp(pet.Position.y, targetY, 1f - Mathf.Exp(-8f * deltaTime));
-                if (pet.SwimRing != null && !pet.SwimRing.gameObject.activeSelf) pet.SwimRing.gameObject.SetActive(true);
+                if (!pet.WasFloating)
+                {
+                    pet.WasFloating = true;
+                    pet.SwimRingScale = 0.35f;
+                    if (!MuteWorld) fx.WaterSplash(new Vector3(pet.Position.x, waterY + 0.04f, pet.Position.z), 6);
+                }
+                pet.SwimRingScale = Mathf.Lerp(pet.SwimRingScale, 1f, 1f - Mathf.Exp(-14f * deltaTime));
+                if (pet.SwimRing != null)
+                {
+                    if (!pet.SwimRing.gameObject.activeSelf) pet.SwimRing.gameObject.SetActive(true);
+                    pet.SwimRing.localScale = Vector3.one * pet.SwimRingScale;
+                    pet.SwimRing.localRotation = Quaternion.Euler(Mathf.Cos(Time.time * 2.8f + pet.OwnerId) * 4f, 0f, Mathf.Sin(Time.time * 3.2f + pet.OwnerId) * 5f);
+                }
                 if (pet.Shadow != null && pet.Shadow.gameObject.activeSelf) pet.Shadow.gameObject.SetActive(false);
                 pet.RippleTimer -= deltaTime;
                 if (pet.RippleTimer <= 0f)
@@ -433,6 +533,8 @@ namespace LobbySync.Demo.PartyIsland
             }
             else
             {
+                pet.WasFloating = false;
+                pet.SwimRingScale = 0f;
                 float wantedY = riding || groundY < -20f ? ownerPos.y : (Mathf.Abs(groundY - ownerPos.y) > 3.5f ? ownerPos.y : groundY);
                 pet.Position.y = Mathf.Lerp(pet.Position.y, wantedY, 1f - Mathf.Exp(-14f * deltaTime));
                 if (pet.SwimRing != null && pet.SwimRing.gameObject.activeSelf) pet.SwimRing.gameObject.SetActive(false);
@@ -561,6 +663,15 @@ namespace LobbySync.Demo.PartyIsland
                         float step = Mathf.Min(dist, 1.55f * deltaTime);
                         Vector3 dir = d / dist;
                         yp.Pos += dir * step;
+                        float hdx = yp.Pos.x - PetHousePos.x, hdz = yp.Pos.z - PetHousePos.z;
+                        float hdSqr = hdx * hdx + hdz * hdz;
+                        const float houseKeepOut = 1.75f;
+                        if (hdSqr < houseKeepOut * houseKeepOut && hdSqr > 1e-5f)
+                        {
+                            float hd = Mathf.Sqrt(hdSqr);
+                            yp.Pos.x = PetHousePos.x + hdx / hd * houseKeepOut;
+                            yp.Pos.z = PetHousePos.z + hdz / hd * houseKeepOut;
+                        }
                         float targetYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
                         yp.Yaw = Mathf.LerpAngle(yp.Yaw, targetYaw, 1f - Mathf.Exp(-8f * deltaTime));
                         yp.HopPhase += deltaTime * 11f;
@@ -571,6 +682,12 @@ namespace LobbySync.Demo.PartyIsland
                     }
                 }
                 float hop = moving ? Mathf.Abs(Mathf.Sin(yp.HopPhase)) * 0.035f : 0f;
+                if (!moving && yp.HopPhase > 0f)
+                {
+                    yp.HopPhase += deltaTime * 9f;
+                    hop = Mathf.Abs(Mathf.Sin(yp.HopPhase)) * 0.14f;
+                    if (yp.HopPhase >= Mathf.PI * 2f) yp.HopPhase = 0f;
+                }
                 yp.Root.localPosition = yp.Pos + Vector3.up * hop;
                 yp.Root.localRotation = Quaternion.Euler(0f, yp.Yaw, 0f);
                 if (yp.Animator != null)
@@ -581,6 +698,42 @@ namespace LobbySync.Demo.PartyIsland
                         yp.CurrentClip = want;
                         yp.Animator.CrossFadeInFixedTime(want, 0.14f, 0);
                     }
+                }
+            }
+        }
+
+        void ResolvePetBoxPushout(ref float px, ref float pz, float py)
+        {
+            if (sim == null) return;
+            const float radius = 0.42f;
+            IReadOnlyList<FixBox> boxes = sim.Physics.Boxes;
+            for (int i = 0; i < boxes.Count; i++)
+            {
+                FixBox b = boxes[i];
+                if (b.SurfaceVelocity.X.Raw != 0 || b.SurfaceVelocity.Z.Raw != 0) continue;
+                float minY = b.Min.Y.ToFloat(), maxY = b.Max.Y.ToFloat();
+                if (maxY - minY < 0.25f || maxY <= py + 0.15f || minY >= py + 1.15f) continue;
+                float x0 = b.Min.X.ToFloat(), x1 = b.Max.X.ToFloat(), z0 = b.Min.Z.ToFloat(), z1 = b.Max.Z.ToFloat();
+                if (px <= x0 - radius || px >= x1 + radius || pz <= z0 - radius || pz >= z1 + radius) continue;
+                float cx = Mathf.Clamp(px, x0, x1);
+                float cz = Mathf.Clamp(pz, z0, z1);
+                float dx = px - cx, dz = pz - cz;
+                float d2 = dx * dx + dz * dz;
+                if (d2 >= radius * radius) continue;
+                if (d2 > 1e-6f)
+                {
+                    float d = Mathf.Sqrt(d2);
+                    px += (dx / d) * (radius - d);
+                    pz += (dz / d) * (radius - d);
+                }
+                else
+                {
+                    float dl = px - x0, dr = x1 - px, db = pz - z0, df = z1 - pz;
+                    float m = Mathf.Min(Mathf.Min(dl, dr), Mathf.Min(db, df));
+                    if (m == dl) px = x0 - radius;
+                    else if (m == dr) px = x1 + radius;
+                    else if (m == db) pz = z0 - radius;
+                    else pz = z1 + radius;
                 }
             }
         }

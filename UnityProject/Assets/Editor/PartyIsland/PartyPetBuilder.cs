@@ -43,8 +43,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 RunClipPath = Gms + "Pets/BasePet/Run_loop.fbx",
                 HappyClipPath = Gms + "Pets/BasePet/Jump.fbx",
                 TargetHeight = 0.58f,
-                CollarPos = new Vector3(0f, 0.21f, 0.21f),
-                CollarScale = new Vector3(0.085f, 0.085f, 0.06f)
+                CollarPos = new Vector3(0f, 0.165f, 0.225f),
+                CollarScale = new Vector3(0.105f, 0.085f, 0.075f)
             },
             new PetSpec
             {
@@ -55,8 +55,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 RunClipPath = Gms + "Pets/HealthyPig/Run_loop.anim",
                 HappyClipPath = Gms + "Pets/HealthyPig/Eat_loop.anim",
                 TargetHeight = 0.52f,
-                CollarPos = new Vector3(0f, 0.17f, 0.27f),
-                CollarScale = new Vector3(0.085f, 0.085f, 0.055f)
+                CollarPos = new Vector3(0f, 0.135f, 0.345f),
+                CollarScale = new Vector3(0.125f, 0.095f, 0.09f)
             },
             new PetSpec
             {
@@ -67,8 +67,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 RunClipPath = Gms + "Pets/Rabbit/Move_loop.anim",
                 HappyClipPath = Gms + "Pets/Rabbit/Idle_loop.anim",
                 TargetHeight = 0.60f,
-                CollarPos = new Vector3(0f, 0.225f, 0.072f),
-                CollarScale = new Vector3(0.055f, 0.055f, 0.042f)
+                CollarPos = new Vector3(0f, 0.185f, 0.102f),
+                CollarScale = new Vector3(0.092f, 0.078f, 0.075f)
             },
             new PetSpec
             {
@@ -79,8 +79,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 RunClipPath = Gms + "Pets/Bird/Fly_loop.anim",
                 HappyClipPath = Gms + "Pets/Bird/Hop_loop.anim",
                 TargetHeight = 0.48f,
-                CollarPos = new Vector3(0f, 0.175f, 0.115f),
-                CollarScale = new Vector3(0.055f, 0.055f, 0.042f)
+                CollarPos = new Vector3(0f, 0.155f, 0.152f),
+                CollarScale = new Vector3(0.095f, 0.075f, 0.075f)
             },
             new PetSpec
             {
@@ -91,8 +91,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 RunClipPath = Gms + "Pets/MiniDog/Dog_Run.fbx",
                 HappyClipPath = Gms + "Pets/MiniDog/Dog_Idle.fbx",
                 TargetHeight = 0.58f,
-                CollarPos = new Vector3(0f, 0.22f, 0.24f),
-                CollarScale = new Vector3(0.085f, 0.085f, 0.055f)
+                CollarPos = new Vector3(0f, 0.17f, 0.24f),
+                CollarScale = new Vector3(0.105f, 0.085f, 0.075f)
             },
             new PetSpec
             {
@@ -103,8 +103,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 RunClipPath = Gms + "Pets/MiniLion/lionRun.fbx",
                 HappyClipPath = Gms + "Pets/MiniLion/idlelion.fbx",
                 TargetHeight = 0.58f,
-                CollarPos = new Vector3(0f, 0.21f, 0.23f),
-                CollarScale = new Vector3(0.085f, 0.085f, 0.055f)
+                CollarPos = new Vector3(0f, 0.165f, 0.23f),
+                CollarScale = new Vector3(0.105f, 0.085f, 0.075f)
             }
         };
 

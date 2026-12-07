@@ -19,6 +19,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
         const string MaterialDir = "Assets/AssetRaw/Materials/Avatar/";
         const string ControllerPath = OutDir + "PartyHumanoid.controller";
         const string CarryClipPath = OutDir + "PartyCarryOverhead.anim";
+        const string SmoothWalkClipPath = OutDir + "PartyWalkSmooth.anim";
         const string UpperMaskPath = OutDir + "PartyUpperBody.mask";
 
         sealed class Preset
@@ -273,6 +274,89 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             return AssetDatabase.LoadAssetAtPath<AnimationClip>(CarryClipPath);
         }
 
+        /// <summary>基于奔跑循环生成自然柔和的 Q 版行走循环（消除原 WalkLoop 端手僵硬与左腿顿挫）。</summary>
+        static AnimationClip BuildSmoothWalkClip(AnimationClip runClip)
+        {
+            if (runClip == null) return null;
+            AssetDatabase.DeleteAsset(SmoothWalkClipPath);
+            var clip = new AnimationClip { name = "PartyWalkSmooth", frameRate = runClip.frameRate > 0f ? runClip.frameRate : 30f };
+            const float timeScale = 1.22f;
+
+            foreach (EditorCurveBinding binding in AnimationUtility.GetCurveBindings(runClip))
+            {
+                AnimationCurve src = AnimationUtility.GetEditorCurve(runClip, binding);
+                if (src == null || src.keys == null || src.keys.Length == 0) continue;
+
+                string prop = binding.propertyName ?? "";
+                Keyframe[] srcKeys = src.keys;
+                float sum = 0f;
+                for (int i = 0; i < srcKeys.Length; i++) sum += srcKeys[i].value;
+                float mean = sum / srcKeys.Length;
+
+                var dstKeys = new Keyframe[srcKeys.Length];
+                for (int i = 0; i < srcKeys.Length; i++)
+                {
+                    Keyframe k = srcKeys[i];
+                    k.time *= timeScale;
+                    float v = k.value;
+                    float dv = v - mean;
+                    float vScale = 1f;
+
+                    if (prop == "Left Arm Down-Up" || prop == "Right Arm Down-Up")
+                    {
+                        v = Mathf.Clamp(-0.52f + dv * 0.45f, -0.85f, -0.20f);
+                        vScale = 0.45f;
+                    }
+                    else if (prop == "Left Arm Front-Back" || prop == "Right Arm Front-Back")
+                    {
+                        v *= 0.58f;
+                        vScale = 0.58f;
+                    }
+                    else if (prop == "Left Forearm Stretch" || prop == "Right Forearm Stretch")
+                    {
+                        v = Mathf.Clamp(0.38f + dv * 0.45f, -0.20f, 0.95f);
+                        vScale = 0.45f;
+                    }
+                    else if (prop == "Spine Front-Back" || prop == "Chest Front-Back")
+                    {
+                        v *= 0.45f;
+                        vScale = 0.45f;
+                    }
+                    else if (prop == "Left Upper Leg Front-Back" || prop == "Right Upper Leg Front-Back" ||
+                             prop == "Left Lower Leg Stretch" || prop == "Right Lower Leg Stretch" ||
+                             prop == "Left Foot Up-Down" || prop == "Right Foot Up-Down" ||
+                             prop == "Left Toes Up-Down" || prop == "Right Toes Up-Down" ||
+                             prop == "RootT.y")
+                    {
+                        v = mean + dv * 0.64f;
+                        vScale = 0.64f;
+                    }
+
+                    k.value = v;
+                    k.inTangent = k.inTangent * vScale / timeScale;
+                    k.outTangent = k.outTangent * vScale / timeScale;
+                    dstKeys[i] = k;
+                }
+
+                var dst = new AnimationCurve(dstKeys)
+                {
+                    preWrapMode = src.preWrapMode,
+                    postWrapMode = src.postWrapMode
+                };
+                AnimationUtility.SetEditorCurve(clip, binding, dst);
+            }
+
+            AnimationClipSettings settings = AnimationUtility.GetAnimationClipSettings(clip);
+            settings.loopTime = true;
+            settings.keepOriginalOrientation = true;
+            settings.keepOriginalPositionY = true;
+            settings.keepOriginalPositionXZ = true;
+            AnimationUtility.SetAnimationClipSettings(clip, settings);
+
+            AssetDatabase.CreateAsset(clip, SmoothWalkClipPath);
+            return AssetDatabase.LoadAssetAtPath<AnimationClip>(SmoothWalkClipPath);
+        }
+
         static AvatarMask BuildUpperBodyMask()
         {
             AssetDatabase.DeleteAsset(UpperMaskPath);
@@ -284,6 +368,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightArm, true);
             mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftFingers, true);
             mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFingers, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftHandIK, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightHandIK, true);
             AssetDatabase.CreateAsset(mask, UpperMaskPath);
             return AssetDatabase.LoadAssetAtPath<AvatarMask>(UpperMaskPath);
         }
@@ -291,14 +377,19 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
         static AnimatorController BuildController()
         {
             AnimationClip carryClip = BuildCarryOverheadClip();
+            AnimationClip rawRunClip = AssetDatabase.LoadAssetAtPath<AnimationClip>(Gms + "Avatar/Clips/RunLoop.anim");
+            AnimationClip smoothWalkClip = BuildSmoothWalkClip(rawRunClip);
             AvatarMask upperMask = BuildUpperBodyMask();
             AssetDatabase.DeleteAsset(ControllerPath);
             var controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+            controller.AddParameter("MoveBlend", AnimatorControllerParameterType.Float);
             AnimatorStateMachine sm = controller.layers[0].stateMachine;
             var states = new Dictionary<string, AnimatorState>();
             foreach (string clipName in ClipNames)
             {
-                AnimationClip clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(Gms + "Avatar/Clips/" + clipName + ".anim");
+                AnimationClip clip = (clipName == "WalkLoop" && smoothWalkClip != null)
+                    ? smoothWalkClip
+                    : AssetDatabase.LoadAssetAtPath<AnimationClip>(Gms + "Avatar/Clips/" + clipName + ".anim");
                 if (clip == null)
                 {
                     Debug.LogWarning("[派对小岛] 缺少动画 " + clipName);
@@ -306,9 +397,43 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 }
                 AnimatorState state = sm.AddState(clipName);
                 state.motion = clip;
+                if (clipName == "IdleLoop" || clipName == "WalkLoop" || clipName == "RunLoop")
+                    state.iKOnFeet = true;
                 states[clipName] = state;
             }
-            if (states.TryGetValue("IdleLoop", out AnimatorState idle)) sm.defaultState = idle;
+
+            if (states.TryGetValue("IdleLoop", out AnimatorState idle) &&
+                states.TryGetValue("WalkLoop", out AnimatorState walk) &&
+                states.TryGetValue("RunLoop", out AnimatorState run))
+            {
+                var tree = new BlendTree
+                {
+                    name = "LocomotionBlend",
+                    blendType = BlendTreeType.Simple1D,
+                    blendParameter = "MoveBlend",
+                    useAutomaticThresholds = false
+                };
+                AssetDatabase.AddObjectToAsset(tree, controller);
+                tree.AddChild(idle.motion, 0.00f);
+                tree.AddChild(walk.motion, 0.52f);
+                tree.AddChild(run.motion, 1.00f);
+                ChildMotion[] children = tree.children;
+                if (children.Length >= 3)
+                {
+                    children[0].timeScale = 1.00f;
+                    children[1].timeScale = 1.05f;
+                    children[2].timeScale = 1.08f;
+                    tree.children = children;
+                }
+                AnimatorState locoState = sm.AddState("Locomotion");
+                locoState.motion = tree;
+                locoState.iKOnFeet = true;
+                sm.defaultState = locoState;
+            }
+            else if (states.TryGetValue("IdleLoop", out AnimatorState fallbackIdle))
+            {
+                sm.defaultState = fallbackIdle;
+            }
 
             controller.AddLayer("UpperHold");
             AnimatorControllerLayer[] layers = controller.layers;
@@ -317,13 +442,16 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             layers[1].defaultWeight = 0f;
             AnimatorStateMachine upperSm = layers[1].stateMachine;
             AnimatorState empty = upperSm.AddState("Empty");
+            empty.writeDefaultValues = false;
             upperSm.defaultState = empty;
             AnimatorState carryState = upperSm.AddState("CarryOverhead");
             carryState.motion = carryClip;
+            carryState.writeDefaultValues = false;
             if (states.TryGetValue("ItemHold_loop", out AnimatorState holdState))
             {
                 AnimatorState upperHold = upperSm.AddState("ItemHold_loop");
                 upperHold.motion = holdState.motion;
+                upperHold.writeDefaultValues = false;
             }
             controller.layers = layers;
 
@@ -359,6 +487,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             animator.runtimeAnimatorController = controller;
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            animator.stabilizeFeet = true;
 
             Transform skeleton = rig.transform;
             var skinned = new List<SkinnedMeshRenderer>();
@@ -543,7 +672,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
         {
             if (!TryCoreBounds(root, out Bounds bounds) || bounds.size.y < 0.01f) return;
             float scale = targetHeight / bounds.size.y;
-            visual.localScale = new Vector3(scale * 1.15f, scale, scale * 1.15f);
+            visual.localScale = new Vector3(scale * 1.06f, scale, scale * 1.06f);
             if (!TryCoreBounds(root, out bounds)) return;
             Vector3 correction = root.position - bounds.center;
             correction.y = root.position.y - bounds.min.y;

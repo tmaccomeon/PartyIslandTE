@@ -66,7 +66,7 @@ namespace LobbySync.Demo.PartyIsland
             Sign(ParkGroup.Slide, 36.2f, 0f, -1.4f, 0f, true),
             Sign(ParkGroup.Trampoline, 44f, 0f, -6.2f, 0f, true),
             Sign(ParkGroup.Swing, 47.5f, 0f, -4.6f, 0f, true),
-            Sign(ParkGroup.Coaster, 47.2f, 0f, 3.3f, 0f, true),
+            Sign(ParkGroup.Coaster, 56.6f, 0f, 3.5f, 0f, true),
             Sign(ParkGroup.WaterPark, 61.2f, 0f, -3.3f, 0f, true),
             Sign(ParkGroup.GlassWalk, 53.2f, 0f, -1.2f, 0f, true)
         };

@@ -37,6 +37,7 @@ namespace LobbySync.Demo.PartyIsland
         TouchControlsUI touchUI;
         WardrobeUI wardrobeUI;
         PetUI petUI;
+        ShopUI shopUI;
 
         bool chatSubmitGuard, escGuard, wasRunning, lostConnection, gameStarted;
 
@@ -67,11 +68,12 @@ namespace LobbySync.Demo.PartyIsland
 
         public bool IsTyping => (hudUI != null && hudUI.IsTyping) || (loginUI != null && loginUI.IsTyping && LoginVisible) || (petUI != null && petUI.IsTyping && PetVisible);
         public bool LoginVisible => loginUI != null && loginUI.gameObject != null && IsLoginCardVisible();
-        public bool MenuOpen => SettingsVisible || PauseVisible || WardrobeVisible || PetVisible;
+        public bool MenuOpen => SettingsVisible || PauseVisible || WardrobeVisible || PetVisible || ShopVisible;
         public bool SettingsVisible { get; private set; }
         public bool PauseVisible { get; private set; }
         public bool WardrobeVisible { get; private set; }
         public bool PetVisible { get; private set; }
+        public bool ShopVisible { get; private set; }
         public bool BigMapOpen => minimapUI != null && minimapUI.BigMapOpen;
         public void SetBigMap(bool open) => minimapUI?.SetBigMap(open);
         public void ToggleBigMap() { if (minimapUI != null) { minimapUI.ToggleBigMap(); OnSound?.Invoke(minimapUI.BigMapOpen ? "open" : "close"); } }
@@ -80,6 +82,8 @@ namespace LobbySync.Demo.PartyIsland
         public void TriggerInteract() => OnInteractRequested?.Invoke();
         public void OpenWardrobe() => ShowWardrobe(!WardrobeVisible);
         public void OpenPet() => ShowPet(!PetVisible);
+        public void OpenShop() => ShowShop(!ShopVisible);
+        public void OpenShopTab(int mode, int catFilter) => ShowShop(true, mode, catFilter);
         public void SelectWardrobeTab(int tab) => wardrobeUI?.SelectTab(tab);
 
         public void RotateWardrobe(float deltaYaw)
@@ -215,7 +219,7 @@ namespace LobbySync.Demo.PartyIsland
 
         public async void ShowPause(bool show)
         {
-            if (show && (SettingsVisible || WardrobeVisible || PetVisible)) return;
+            if (show && (SettingsVisible || WardrobeVisible || PetVisible || ShopVisible)) return;
             PauseVisible = show;
             if (show) await GameModule.UI.ShowUIAsyncAwait<MenuUI>();
             else GameModule.UI.CloseUI<MenuUI>();
@@ -226,6 +230,7 @@ namespace LobbySync.Demo.PartyIsland
             if (show && SettingsVisible) return;
             if (show && PauseVisible) ShowPause(false);
             if (show && PetVisible) ShowPet(false);
+            if (show && ShopVisible) ShowShop(false);
             WardrobeVisible = show;
             PartyWorldView view = ViewProvider?.Invoke();
             if (show)
@@ -265,6 +270,7 @@ namespace LobbySync.Demo.PartyIsland
             if (show && SettingsVisible) return;
             if (show && PauseVisible) ShowPause(false);
             if (show && WardrobeVisible) ShowWardrobe(false);
+            if (show && ShopVisible) ShowShop(false);
             PetVisible = show;
             PartyWorldView view = ViewProvider?.Invoke();
             if (show)
@@ -301,6 +307,35 @@ namespace LobbySync.Demo.PartyIsland
             }
         }
 
+        public async void ShowShop(bool show, int mode = 0, int catFilter = 0)
+        {
+            if (show && SettingsVisible) return;
+            if (show && PauseVisible) ShowPause(false);
+            if (show && WardrobeVisible) ShowWardrobe(false);
+            if (show && PetVisible) ShowPet(false);
+            ShopVisible = show;
+            PartyWorldView view = ViewProvider?.Invoke();
+            if (show)
+            {
+                if (view != null && view.Aerial.Active) view.SetAerialMode(false);
+                hudUI?.SetEnvPanelOpen(false);
+                hudUI?.SetWardrobeHidden(true);
+                shopUI = await GameModule.UI.ShowUIAsyncAwait<ShopUI>();
+                if (!ShopVisible)
+                {
+                    GameModule.UI.CloseUI<ShopUI>();
+                    hudUI?.SetWardrobeHidden(false);
+                    return;
+                }
+                shopUI?.OpenWith(mode, catFilter);
+            }
+            else
+            {
+                GameModule.UI.CloseUI<ShopUI>();
+                hudUI?.SetWardrobeHidden(false);
+            }
+        }
+
         /// <summary>显示一条需要玩家知道的提示（断线、进不去）。传空字符串收起。</summary>
         public void ShowOverlay(string message)
         {
@@ -325,6 +360,8 @@ namespace LobbySync.Demo.PartyIsland
         public void HandleWorldEvent(PartyEvent e, Vector3 at, PartyClient client, PartyWorldView view)
         {
             if (!gameStarted) return;
+            if (e.Kind == PartyEventKind.Coin && client != null && e.A == client.PlayerId)
+                PartySettings.AddWalletCoins(5);
             nameplates?.HandleWorldEvent(e, at, client, view);
         }
 
@@ -339,7 +376,8 @@ namespace LobbySync.Demo.PartyIsland
             bool esc = Input.GetKeyDown(KeyCode.Escape);
             if (esc && !escGuard && gameStarted)
             {
-                if (PetVisible) { ShowPet(false); OnSound?.Invoke("close"); }
+                if (ShopVisible) { ShowShop(false); OnSound?.Invoke("close"); }
+                else if (PetVisible) { ShowPet(false); OnSound?.Invoke("close"); }
                 else if (WardrobeVisible) { ShowWardrobe(false); OnSound?.Invoke("close"); }
                 else if (SettingsVisible) { ShowSettings(false); OnSound?.Invoke("close"); }
                 else if (BigMapOpen) { minimapUI.SetBigMap(false); OnSound?.Invoke("close"); }
@@ -377,7 +415,7 @@ namespace LobbySync.Demo.PartyIsland
             resultUI?.RefreshResult(client, view, results, results ? sim.PhaseTimer / sim.Rules.TickRate + 1 : 0);
             nameplates?.RefreshPlates(client, view);
             nameplates?.RefreshPopups(view, dt);
-            bool photoHide = (view != null && view.Aerial.Active && view.Aerial.PhotoMode) || WardrobeVisible || PetVisible;
+            bool photoHide = (view != null && view.Aerial.Active && view.Aerial.PhotoMode) || WardrobeVisible || PetVisible || ShopVisible;
             miniGameUI?.SetPhotoHidden(photoHide);
             nameplates?.SetPhotoHidden(photoHide);
             minimapUI?.SetPhotoHidden(photoHide);
@@ -422,7 +460,8 @@ namespace LobbySync.Demo.PartyIsland
             GameModule.UI.CloseUI<MenuUI>();
             GameModule.UI.CloseUI<WardrobeUI>();
             GameModule.UI.CloseUI<PetUI>();
-            loginUI = null; hudUI = null; miniGameUI = null; resultUI = null; wardrobeUI = null; petUI = null;
+            GameModule.UI.CloseUI<ShopUI>();
+            loginUI = null; hudUI = null; miniGameUI = null; resultUI = null; wardrobeUI = null; petUI = null; shopUI = null;
             nameplates = null; minimapUI = null; touchUI = null; toastUI = null; overlayUI = null;
             if (Current == this) Current = null;
         }

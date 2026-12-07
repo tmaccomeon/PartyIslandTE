@@ -15,10 +15,10 @@ namespace LobbySync.Demo.PartyIsland
     [Window(UILayer.UI, "IslandHudUI")]
     public class IslandHudUI : UIWindow
     {
-        Text _statusText, _rosterText, _chatText, _grabLabel, _hintText, _aerialBtnText, _aerialAltText, _aerialOrbitText, _aerialPhotoText, _envBadgeText, _interactLabel;
+        Text _statusText, _rosterText, _chatText, _grabLabel, _hintText, _aerialBtnText, _aerialAltText, _aerialOrbitText, _aerialPhotoText, _envBadgeText, _interactLabel, _shopLabel;
         Image _stallDot, _dashFill, _grabIcon, _weatherIcon;
         InputField _chatField;
-        RectTransform _rosterPanel, _chatPanel, _statusPanel, _gearRect, _aerialRect, _wardrobeRect, _petRect;
+        RectTransform _rosterPanel, _chatPanel, _statusPanel, _gearRect, _aerialRect, _wardrobeRect, _petRect, _shopRect;
         GameObject _emoteBar, _aerialBar, _photoRestoreBtn, _envPanel, _interactBtn;
         readonly Image[] _timeBtnImgs = new Image[4];
         readonly Image[] _weatherBtnImgs = new Image[6];
@@ -56,6 +56,8 @@ namespace LobbySync.Demo.PartyIsland
             _aerialRect = (RectTransform)FindChild("m_btn_Aerial");
             _wardrobeRect = (RectTransform)FindChild("m_btn_Wardrobe");
             _petRect = (RectTransform)FindChild("m_btn_Pet");
+            _shopRect = (RectTransform)FindChild("m_btn_Shop");
+            _shopLabel = _shopRect != null ? FindChildComponent<Text>("m_btn_Shop/m_text_Label") : null;
             _aerialBtnText = _aerialRect != null ? FindChildComponent<Text>("m_btn_Aerial/m_text_Label") : null;
             _aerialBar = FindChild("m_go_AerialBar")?.gameObject;
             _aerialAltText = FindChildComponent<Text>("m_go_AerialBar/m_go_AerialDeck/m_text_AerialAlt");
@@ -65,6 +67,12 @@ namespace LobbySync.Demo.PartyIsland
             _envPanel = FindChild("m_go_EnvPanel")?.gameObject;
             _interactBtn = FindChild("m_btn_Interact")?.gameObject;
             _interactLabel = _interactBtn != null ? FindChildComponent<Text>("m_btn_Interact/m_text_Label") : null;
+            if (_interactLabel != null)
+            {
+                _interactLabel.resizeTextForBestFit = true;
+                _interactLabel.resizeTextMinSize = 14;
+                _interactLabel.resizeTextMaxSize = 22;
+            }
             string[] tNames = { "m_btn_TimeAuto", "m_btn_TimeDay", "m_btn_TimeSunset", "m_btn_TimeNight" };
             for (int i = 0; i < tNames.Length; i++) _timeBtnImgs[i] = FindChildComponent<Image>("m_go_EnvPanel/" + tNames[i]);
             string[] wNames = { "m_btn_WeatherAuto", "m_btn_Weather0", "m_btn_Weather1", "m_btn_Weather2", "m_btn_Weather3", "m_btn_Weather4" };
@@ -76,6 +84,7 @@ namespace LobbySync.Demo.PartyIsland
             if (_aerialRect != null) _layoutPanels.Add(_aerialRect);
             if (_wardrobeRect != null) _layoutPanels.Add(_wardrobeRect);
             if (_petRect != null) _layoutPanels.Add(_petRect);
+            if (_shopRect != null) _layoutPanels.Add(_shopRect);
             _layoutPanels.Add(_rosterPanel);
             _layoutPanels.Add(_chatPanel);
             _layoutPanels.Add((RectTransform)_emoteBar.transform);
@@ -123,6 +132,14 @@ namespace LobbySync.Demo.PartyIsland
                     _petRect.anchoredPosition = new Vector2(284f, -292f);
                     _petRect.sizeDelta = new Vector2(118f, 52f);
                 }
+                if (_shopRect != null)
+                {
+                    _shopRect.anchorMin = PartyUIBuilder.TL;
+                    _shopRect.anchorMax = PartyUIBuilder.TL;
+                    _shopRect.pivot = PartyUIBuilder.TL;
+                    _shopRect.anchoredPosition = new Vector2(414f, -292f);
+                    _shopRect.sizeDelta = new Vector2(114f, 52f);
+                }
                 if (gameObject.GetComponent<SafeAreaFitter>() == null)
                     gameObject.AddComponent<SafeAreaFitter>();
             }
@@ -146,6 +163,7 @@ namespace LobbySync.Demo.PartyIsland
             FindChildComponent<Button>("m_btn_Aerial")?.onClick.AddListener(() => PartyHud.Current?.OnToggleAerial?.Invoke());
             FindChildComponent<Button>("m_btn_Wardrobe")?.onClick.AddListener(() => { PartyHud.PlaySound("open"); PartyHud.Current?.OpenWardrobe(); });
             FindChildComponent<Button>("m_btn_Pet")?.onClick.AddListener(() => { PartyHud.PlaySound("open"); PartyHud.Current?.OpenPet(); });
+            FindChildComponent<Button>("m_btn_Shop")?.onClick.AddListener(() => { PartyHud.PlaySound("open"); PartyHud.Current?.OpenShop(); });
             FindChildComponent<Button>("m_go_StatusPanel/m_btn_WeatherToggle")?.onClick.AddListener(() =>
             {
                 PartyHud.PlaySound("click");
@@ -293,6 +311,7 @@ namespace LobbySync.Demo.PartyIsland
                 if (_aerialRect != null) _aerialRect.gameObject.SetActive(!photo);
                 if (_wardrobeRect != null) _wardrobeRect.gameObject.SetActive(!photo);
                 if (_petRect != null) _petRect.gameObject.SetActive(!photo);
+                if (_shopRect != null) _shopRect.gameObject.SetActive(!photo);
                 if (photo && _envPanel != null) _envPanel.SetActive(false);
                 // 航拍期间收起玩家榜和聊天面板：避免左下聊天栏与航拍底栏“海拔 XXm”重叠且不遮挡西岛全景
                 if (_rosterPanel != null) _rosterPanel.gameObject.SetActive(!aerial);
@@ -375,14 +394,20 @@ namespace LobbySync.Demo.PartyIsland
             _grabLabel.text = carrying ? "K 扔出去" : "K 抓举";
 
             InteractOption opt = view != null ? view.CurrentInteract : default;
-            bool showInteract = opt.Valid && view != null && !view.Aerial.Active && !view.WardrobeCameraActive && !view.PetCameraActive;
+            bool showInteract = opt.Valid && view != null && !view.Aerial.Active && !view.WardrobeCameraActive && !view.PetCameraActive && (PartyHud.Current == null || (!PartyHud.Current.MenuOpen && !PartyHud.Current.BigMapOpen));
             if (_interactBtn != null && _interactBtn.activeSelf != showInteract) _interactBtn.SetActive(showInteract);
             if (showInteract && _interactLabel != null)
                 _interactLabel.text = "F " + opt.Verb + " " + opt.TargetName;
+            if (_shopLabel != null)
+            {
+                string wantShop = "商场 G\n" + PartySettings.Wallet.Coins + "币";
+                if (_shopLabel.text != wantShop) _shopLabel.text = wantShop;
+            }
 
             if (_hintText != null && (view == null || !view.Aerial.Active))
             {
-                string want = showInteract ? ("发现 [" + opt.TargetName + "] · 按 F 或点使用 · B 装扮 · V 航拍 · T/Y 环境")
+                string shortName = !string.IsNullOrEmpty(opt.TargetName) && opt.TargetName.Length > 8 ? opt.TargetName.Substring(0, 8) + "…" : opt.TargetName;
+                string want = showInteract ? ("发现 [" + shortName + "] · F 使用 · B 装扮 · G 商场 · V 航拍")
                     : (me.State == PartyPlayerState.Swimming ? SwimHint
                     : (me.Water.State == WaterState.Shallow ? ShallowHint : DefaultHint));
                 if (_hintText.text != want) _hintText.text = want;

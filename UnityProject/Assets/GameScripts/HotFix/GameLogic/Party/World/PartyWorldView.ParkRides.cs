@@ -113,7 +113,12 @@ namespace LobbySync.Demo.PartyIsland
                 for (int i = 0; i < parkFountains.Count; i++)
                 {
                     fx.FountainJet(parkFountains[i], 6);
-                    fx.WaterRipple(new Vector3(parkFountains[i].x, 0.03f, parkFountains[i].z), 1);
+                    fx.WaterRipple(new Vector3(parkFountains[i].x, Mathf.Max(0.03f, parkFountains[i].y - 0.04f), parkFountains[i].z), 1);
+                }
+                for (int i = 0; i < mallFountains.Count; i++)
+                {
+                    fx.GentleFountainJet(mallFountains[i], 3);
+                    fx.WaterRipple(new Vector3(mallFountains[i].x, mallFountains[i].y - 0.04f, mallFountains[i].z), 1);
                 }
                 for (int i = 0; i < parkWaterfalls.Count; i++) fx.WaterfallPlunge(parkWaterfalls[i].Position, parkWaterfalls[i].Tangent, parkWaterfalls[i].HalfWidth);
             }

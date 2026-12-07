@@ -35,12 +35,16 @@ namespace LobbySync.Demo.PartyIsland
             return go;
         }
 
-        /// <summary>一座岛：顶上是带外沿的草皮，下面是往里收的分层土崖，底部再收一截深色岩石。</summary>
-        void Island(Vector3 min, Vector3 max)
+        /// <summary>一座岛：顶上是带外沿的草皮，下面是往里收的分层土崖，底部再收一截深色岩石（四边外沿独立控制防拼接闪烁）。</summary>
+        void Island(Vector3 min, Vector3 max, float lipMinX = 0.35f, float lipMaxX = 0.35f, float lipMinZ = 0.35f, float lipMaxZ = 0.35f)
         {
             Vector3 size = max - min;
             var center = new Vector3((min.x + max.x) * 0.5f, 0f, (min.z + max.z) * 0.5f);
-            MeshObject("island-turf", PartyMeshes.Box(new Vector3(size.x + 0.7f, 0.4f, size.z + 0.7f)), center + Vector3.up * (max.y - 0.2f), "grass");
+            float turfCenterX = ((min.x - lipMinX) + (max.x + lipMaxX)) * 0.5f;
+            float turfCenterZ = ((min.z - lipMinZ) + (max.z + lipMaxZ)) * 0.5f;
+            float turfSizeX = size.x + lipMinX + lipMaxX;
+            float turfSizeZ = size.z + lipMinZ + lipMaxZ;
+            MeshObject("island-turf", PartyMeshes.Box(new Vector3(turfSizeX, 0.4f, turfSizeZ)), new Vector3(turfCenterX, max.y - 0.2f, turfCenterZ), "grass");
             MeshObject("island-cliff", PartyMeshes.Frustum(new Vector3(size.x + 0.1f, 2.6f, size.z + 0.1f), new Vector2(0.9f, 0.86f)), center + Vector3.up * (max.y - 1.7f), "dirt");
             MeshObject("island-root", PartyMeshes.Frustum(new Vector3(size.x * 0.9f, 2.4f, size.z * 0.86f), new Vector2(0.55f, 0.5f)), center + Vector3.up * (max.y - 4.2f), "stone");
         }
@@ -110,36 +114,51 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>区域之间的石板路、出生广场、小游戏场的入口拱门和边线、高台护栏。</summary>
         void BuildPathsAndLandmarks()
         {
-            // 出生广场和通向各区的路
+            // 出生广场和通向各区的路（边界留 2cm 间隙，彻底消除共面闪烁）
             Decal("plaza", -3.5f, -3.5f, 3.5f, 3.5f, "path");
-            Decal("path-north", -1f, 3.5f, 1f, 4.9f, "path");
-            Decal("path-north2", -1f, 7.1f, 1f, 9f, "path");
-            Decal("path-east", 3.5f, -1f, 15.6f, 1f, "path");
-            Decal("path-west", -9.8f, -1f, -3.5f, 1f, "path");
-            Decal("path-west2", -9.8f, -7f, -8.2f, -1f, "path");
-            Decal("path-arena", 2.2f, -3.4f, 3.9f, -1f, "path");
+            Decal("path-north", -1f, 3.52f, 1f, 4.95f, "path");
+            Decal("path-north2", -1f, 7.05f, 1f, 9f, "path");
+            Decal("path-east", 3.52f, -1f, 15.6f, 1f, "path");
+            Decal("path-west", -9.8f, -1f, -3.52f, 1f, "path");
+            Decal("path-west2", -9.8f, -7f, -8.2f, -1.02f, "path");
+            Decal("path-arena", 3.52f, -3.4f, 4.02f, -1.02f, "path");
+            Decal("path-south", -2.4f, -11.95f, -0.1f, -3.52f, "path");
             Decal("pier", 24.2f, -1f, 26f, 1f, "path");
 
             // 小游戏场：红白边线和入口拱门
             FixBox arena = PartyLevel.ArenaArea;
             float x0 = arena.Min.X.ToFloat(), x1 = arena.Max.X.ToFloat(), z0 = arena.Min.Z.ToFloat(), z1 = arena.Max.Z.ToFloat();
             Decal("arena-line-n", x0, z1 - 0.35f, x1, z1, "arena_line", 0.05f);
-            Decal("arena-line-w", x0, z0, x0 + 0.35f, z1, "arena_line", 0.05f);
+            Decal("arena-line-w", x0, z0, x0 + 0.35f, z1 - 0.36f, "arena_line", 0.05f);
             float gate = (x0 + x1) * 0.5f;
             Cube("gate-post-l", new Vector3(gate - 2.2f, 1.6f, z1 + 0.2f), new Vector3(0.45f, 3.2f, 0.45f), "coral");
             Cube("gate-post-r", new Vector3(gate + 2.2f, 1.6f, z1 + 0.2f), new Vector3(0.45f, 3.2f, 0.45f), "coral");
             Cube("gate-beam", new Vector3(gate, 3.35f, z1 + 0.2f), new Vector3(5.3f, 0.7f, 0.55f), "gold");
             Cube("gate-stripe", new Vector3(gate, 3.35f, z1 + 0.2f), new Vector3(4.6f, 0.3f, 0.62f), "white");
-            Spawn("coin-gold", new Vector3(gate, 4.0f, z1 + 0.2f), 0f, 3.2f);
-            Spawn("star", new Vector3(gate - 2.2f, 3.3f, z1 + 0.2f), 0f, 2f);
-            Spawn("star", new Vector3(gate + 2.2f, 3.3f, z1 + 0.2f), 0f, 2f);
-            SpawnFit("prop_balloons_pink", new Vector3(gate - 3.15f, 0f, z1 + 0.25f), 15f, new Vector3(1.1f, 2.0f, 1.1f));
-            SpawnFit("prop_balloons_blue", new Vector3(gate + 3.15f, 0f, z1 + 0.25f), -15f, new Vector3(1.1f, 2.0f, 1.1f));
+            Transform gateCoin = Spawn("coin-gold", new Vector3(gate, 4.0f, z1 + 0.2f), 0f, 3.2f);
+            Transform gateStarL = Spawn("star", new Vector3(gate - 2.2f, 3.3f, z1 + 0.2f), 0f, 2f);
+            Transform gateStarR = Spawn("star", new Vector3(gate + 2.2f, 3.3f, z1 + 0.2f), 0f, 2f);
+            Transform gateBalL = SpawnFit("prop_balloons_pink", new Vector3(gate - 3.15f, 0f, z1 + 0.25f), 15f, new Vector3(1.1f, 2.0f, 1.1f));
+            Transform gateBalR = SpawnFit("prop_balloons_blue", new Vector3(gate + 3.15f, 0f, z1 + 0.25f), -15f, new Vector3(1.1f, 2.0f, 1.1f));
+            if (gateCoin != null) RegisterInteractiveProp(InteractKind.PropToy, "互动", "竞技场大金币", new Vector3(gate, 0f, z1 + 0.2f), gateCoin, 2.6f, 2.8f);
+            if (gateStarL != null) RegisterInteractiveProp(InteractKind.PropToy, "互动", "幸运星柱", new Vector3(gate - 2.2f, 0f, z1 + 0.2f), gateStarL, 2.3f, 2.5f);
+            if (gateStarR != null) RegisterInteractiveProp(InteractKind.PropToy, "互动", "幸运星柱", new Vector3(gate + 2.2f, 0f, z1 + 0.2f), gateStarR, 2.3f, 2.5f);
+            if (gateBalL != null)
+            {
+                balloons.Add(gateBalL);
+                RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "粉色派对气球", new Vector3(gate - 3.15f, 0f, z1 + 0.25f), gateBalL, 2.4f, 2.1f);
+            }
+            if (gateBalR != null)
+            {
+                balloons.Add(gateBalR);
+                RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "蓝色派对气球", new Vector3(gate + 3.15f, 0f, z1 + 0.25f), gateBalR, 2.4f, 2.1f);
+            }
 
             // 高台顶上的护栏和观景点
             for (float x = -14.5f; x <= -10.5f; x += 1f) Spawn("fence-straight", new Vector3(x, 3f, -10.6f), 180f);
             for (float z = -10.5f; z <= -5.5f; z += 1f) Spawn("fence-straight", new Vector3(-14.6f, 3f, z), 90f);
-            Spawn("flag", new Vector3(-14.3f, 3f, -5.4f), 0f, 2.4f);
+            Transform platFlag = Spawn("flag", new Vector3(-14.3f, 3f, -5.4f), 0f, 2.4f);
+            if (platFlag != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "高台瞭望旗", new Vector3(-14.3f, 3f, -5.4f), platFlag, 2.5f, 2.0f);
             Spawn("chest", new Vector3(-14.0f, 3f, -10.0f), 45f, 1.8f);
 
             // 渡船码头的立柱
@@ -212,25 +231,38 @@ namespace LobbySync.Demo.PartyIsland
                 float x = Mathf.Lerp(minX, maxX, (float)decorRandom.NextDouble());
                 float z = Mathf.Lerp(minZ, maxZ, (float)decorRandom.NextDouble());
                 if (!IsFree(x, z)) continue;
-                Transform item = Spawn(model, new Vector3(x, 0f, z), (float)decorRandom.NextDouble() * 360f, scale * (0.8f + (float)decorRandom.NextDouble() * 0.5f));
+                Vector3 pos = new Vector3(x, 0f, z);
+                Transform item = Spawn(model, pos, (float)decorRandom.NextDouble() * 360f, scale * (0.8f + (float)decorRandom.NextDouble() * 0.5f));
                 if (model != "rocks" && model != "mushrooms")
                 {
                     swayers.Add(item);          // 花草会被走过的角色碰得晃起来（纯画面效果）
                     swayState.Add(Vector2.zero);
                 }
+                if (item != null)
+                {
+                    if (model == "flowers" || model == "flowers-tall")
+                        RegisterInteractiveProp(InteractKind.PropHarvestFlower, "采摘", "阳光小花", pos, item, 2.2f, 0.85f, 0, true);
+                    else if (model == "mushrooms")
+                        RegisterInteractiveProp(InteractKind.PropHarvestMushroom, "采摘", "森林小蘑菇", pos, item, 2.2f, 0.85f, 0, true);
+                    else if (model == "rocks")
+                        RegisterInteractiveProp(InteractKind.PropHarvestGem, "敲敲", "闪亮晶石", pos, item, 2.2f, 0.90f, 0, true);
+                    else if (model == "grass" || model == "plant")
+                        RegisterInteractiveProp(InteractKind.PropHarvestFlower, "拨开", "青青草丛", pos, item, 2.1f, 0.80f, 0, true);
+                }
                 i++;
             }
         }
 
-        void SpawnIfFree(string model, Vector2[] candidates, float yaw, Vector3 targetSize, float pad)
+        Transform SpawnIfFree(string model, Vector2[] candidates, float yaw, Vector3 targetSize, float pad)
         {
             foreach (Vector2 c in candidates)
             {
                 if (!IsFree(c.x, c.y, pad)) continue;
-                SpawnFit(model, new Vector3(c.x, 0f, c.y), yaw, targetSize);
+                Transform tr = SpawnFit(model, new Vector3(c.x, 0f, c.y), yaw, targetSize);
                 decorFootprints.Add(new Vector3(c.x, c.y, pad + 0.6f));
-                return;
+                return tr;
             }
+            return null;
         }
 
         /// <summary>主岛与海面精简点缀：严格落于实体草地、高台与海面，绝不悬空或遮挡路径。</summary>
@@ -239,17 +271,31 @@ namespace LobbySync.Demo.PartyIsland
             decorFootprints.Clear();
             BuildPetZone();
             // 西侧高台顶面（y=3）西南侧放置小嘉年华帐篷点缀，避开东侧(-10, -8)电梯口、宝箱和南侧围栏。
-            SpawnFit("opt_carnival_tent_1", new Vector3(-11.8f, 3f, -9.4f), 35f, new Vector3(1.9f, 2.0f, 1.9f));
+            Transform tent1 = SpawnFit("opt_carnival_tent_1", new Vector3(-11.8f, 3f, -9.4f), 35f, new Vector3(1.9f, 2.0f, 1.9f));
+            if (tent1 != null) RegisterInteractiveProp(InteractKind.PropTent, "参观", "高台嘉年华帐篷", new Vector3(-11.8f, 3f, -9.4f), tent1, 2.7f, 2.1f);
 
             // 主岛安全草地角落（[-14, 14] x [-10, 10]）放置小摊与帐篷，全部通过 IsFree 避开道路/机关/竞技场。
-            SpawnIfFree("opt_carnival_tent_2", new[] { new Vector2(-6.6f, 8.8f), new Vector2(-5.4f, 9.2f) }, 145f, new Vector3(2.5f, 2.7f, 2.5f), 1.4f);
-            SpawnIfFree("opt_carnival_tent_3", new[] { new Vector2(12.2f, 8.4f), new Vector2(10.8f, 8.8f) }, -140f, new Vector3(2.5f, 2.7f, 2.5f), 1.4f);
-            SpawnIfFree("opt_stall1", new[] { new Vector2(5.6f, 9.0f), new Vector2(7.0f, 8.6f) }, 180f, new Vector3(2.4f, 2.2f, 1.6f), 1.3f);
+            Transform tent2 = SpawnIfFree("opt_carnival_tent_2", new[] { new Vector2(-6.6f, 8.8f), new Vector2(-5.4f, 9.2f) }, 145f, new Vector3(2.4f, 2.5f, 2.4f), 1.3f);
+            if (tent2 != null) RegisterInteractiveProp(InteractKind.PropTent, "参观", "北岸彩虹帐篷", new Vector3(tent2.localPosition.x, 0f, tent2.localPosition.z), tent2, 2.9f, 2.4f);
+            Transform tent3 = SpawnIfFree("opt_carnival_tent_3", new[] { new Vector2(12.0f, 10.0f), new Vector2(10.8f, 10.0f) }, -140f, new Vector3(2.4f, 2.5f, 2.4f), 1.3f);
+            if (tent3 != null) RegisterInteractiveProp(InteractKind.PropTent, "参观", "东岸派对帐篷", new Vector3(tent3.localPosition.x, 0f, tent3.localPosition.z), tent3, 2.9f, 2.4f);
+            Transform stall1 = SpawnIfFree("opt_stall1", new[] { new Vector2(5.6f, 9.0f), new Vector2(7.0f, 8.6f) }, 180f, new Vector3(2.4f, 2.2f, 1.6f), 1.3f);
+            if (stall1 != null) RegisterInteractiveProp(InteractKind.PropMallShop, "逛摊", "主城零食摊", new Vector3(stall1.localPosition.x, 0f, stall1.localPosition.z), stall1, 2.9f, 2.3f, 1);
             SpawnIfFree("opt_prop_picnictable", new[] { new Vector2(-6.2f, -8.8f), new Vector2(-5.2f, -7.8f) }, 15f, new Vector3(1.9f, 1.1f, 1.4f), 1.1f);
 
             // 广场外缘保留两盏小路灯、长椅与立式“换装镜”道具。
-            if (IsFree(-4.5f, -4.5f, 0.55f)) { SpawnFit("opt_sm_lamppost", new Vector3(-4.5f, 0f, -4.5f), 145f, new Vector3(0.65f, 2.5f, 0.65f)); decorFootprints.Add(new Vector3(-4.5f, -4.5f, 0.8f)); }
-            if (IsFree(4.5f, 3.8f, 0.55f)) { SpawnFit("opt_sm_lamppost", new Vector3(4.5f, 0f, 3.8f), -35f, new Vector3(0.65f, 2.5f, 0.65f)); decorFootprints.Add(new Vector3(4.5f, 3.8f, 0.8f)); }
+            if (IsFree(-4.5f, -4.5f, 0.55f))
+            {
+                Transform lampL = SpawnFit("opt_sm_lamppost", new Vector3(-4.5f, 0f, -4.5f), 145f, new Vector3(0.65f, 2.5f, 0.65f));
+                if (lampL != null) RegisterInteractiveProp(InteractKind.PropLamp, "点亮", "广场南路灯", new Vector3(-4.5f, 0f, -4.5f), lampL, 2.3f, 2.3f);
+                decorFootprints.Add(new Vector3(-4.5f, -4.5f, 0.8f));
+            }
+            if (IsFree(4.5f, 3.8f, 0.55f))
+            {
+                Transform lampR = SpawnFit("opt_sm_lamppost", new Vector3(4.5f, 0f, 3.8f), -35f, new Vector3(0.65f, 2.5f, 0.65f));
+                if (lampR != null) RegisterInteractiveProp(InteractKind.PropLamp, "点亮", "广场东路灯", new Vector3(4.5f, 0f, 3.8f), lampR, 2.3f, 2.3f);
+                decorFootprints.Add(new Vector3(4.5f, 3.8f, 0.8f));
+            }
             if (IsFree(-5.8f, 3.6f, 0.75f)) { SpawnFit("opt_bench", new Vector3(-5.8f, 0f, 3.6f), 90f, new Vector3(1.65f, 0.95f, 0.7f)); decorFootprints.Add(new Vector3(-5.8f, 3.6f, 1.2f)); }
             {
                 // 立式“换装镜”固定摆放在出生广场西缘，避开中心出生点及长椅，确保任何时候都真实可见并可交互
@@ -265,7 +311,8 @@ namespace LobbySync.Demo.PartyIsland
             }
 
             // 东侧航道之外的海面小帆船，明确浮于水面且远离渡船航线与栈桥。
-            SpawnFit("opt_boat002", new Vector3(30.5f, -3.22f, 15.2f), -35f, new Vector3(4.2f, 2.0f, 2.0f));
+            Transform mainBoat = SpawnFit("opt_boat002", new Vector3(30.5f, -3.22f, 15.2f), -35f, new Vector3(4.2f, 2.0f, 2.0f));
+            if (mainBoat != null) RegisterInteractiveProp(InteractKind.PropBoat, "鸣笛", "海面小帆船", new Vector3(30.5f, -0.35f, 15.2f), mainBoat, 4.6f, 0.85f);
         }
 
         void BuildEnvironment()
@@ -306,7 +353,7 @@ namespace LobbySync.Demo.PartyIsland
                         Island(min, max);
                         break;
                     case PartyBlockKind.Arena:
-                        Cube("arena", new Vector3((min.x + max.x) * 0.5f, 0.01f, (min.z + max.z) * 0.5f), new Vector3(max.x - min.x, 0.04f, max.z - min.z), "sand");
+                        Cube("arena", new Vector3((min.x + max.x) * 0.5f, 0.008f, (min.z + max.z) * 0.5f), new Vector3(max.x - min.x, 0.024f, max.z - min.z), "sand");
                         break;
                     case PartyBlockKind.Stone:
                         Slab(block.Box, "stone", "stone_top", 0.1f);
@@ -339,7 +386,11 @@ namespace LobbySync.Demo.PartyIsland
                         }
                         break;
                     case PartyBlockKind.Tree:
-                        treeModels.Add(Spawn(i % 2 == 0 ? "tree-pine" : "tree", new Vector3((min.x + max.x) * 0.5f, 0f, (min.z + max.z) * 0.5f), i * 47f, 1.7f));
+                        {
+                            Vector3 tPos = new Vector3((min.x + max.x) * 0.5f, 0f, (min.z + max.z) * 0.5f);
+                            treeModels.Add(Spawn(i % 2 == 0 ? "tree-pine" : "tree", tPos, i * 47f, 1.7f));
+                            RegisterInteractiveProp(InteractKind.PropHarvestTree, "摇树", "小岛大树", tPos, null, 2.6f, 2.5f);
+                        }
                         break;
                     case PartyBlockKind.Fence:
                         bool alongX = max.x - min.x > max.z - min.z;
@@ -380,23 +431,38 @@ namespace LobbySync.Demo.PartyIsland
 
             FixBox arena = PartyLevel.ArenaArea;
             float ax0 = arena.Min.X.ToFloat(), ax1 = arena.Max.X.ToFloat(), az0 = arena.Min.Z.ToFloat(), az1 = arena.Max.Z.ToFloat();
-            Spawn("flag", new Vector3(ax0 + 0.3f, 0f, az1 - 0.3f), 0f, 2.2f);
-            Spawn("flag", new Vector3(ax0 + 0.3f, 0f, az0 + 0.5f), 0f, 2.2f);
-            Spawn("flag", new Vector3(ax1 - 0.5f, 0f, az1 - 0.3f), 0f, 2.2f);
-            Spawn("sign", new Vector3(ax0 - 0.8f, 0f, az1 + 0.8f), 200f, 2f);
-            Spawn("chest", new Vector3(ax0 - 0.9f, 0f, az1 - 3f), 90f, 1.6f);
+            Transform flag1 = Spawn("flag", new Vector3(ax0 + 0.3f, 0f, az1 - 0.3f), 0f, 2.2f);
+            Transform flag2 = Spawn("flag", new Vector3(ax0 + 0.3f, 0f, az0 + 0.5f), 0f, 2.2f);
+            Transform flag3 = Spawn("flag", new Vector3(ax1 - 0.5f, 0f, az1 - 0.3f), 0f, 2.2f);
+            Transform arenaSign = SpawnMallSignPost(new Vector3(ax0 - 0.8f, 0f, az1 + 0.8f), 200f, "抢金币竞技场", "走进沙地开玩!", "gold", 0.72f);
+            Transform arenaChest = Spawn("chest", new Vector3(ax0 - 0.9f, 0f, az1 - 3f), 90f, 1.6f);
             Spawn("coin-gold", new Vector3(ax0 - 0.9f, 1.1f, az1 - 3f), 30f, 1.5f);
 
-            Spawn("ladder", new Vector3(-12f, 0f, 5.95f), 0f, new Vector3(1.6f, 1f, 1f));
-            Spawn("barrel", new Vector3(-14f, 1f, 7f), 0f, 1.6f);
-            Spawn("barrel", new Vector3(-13.9f, 1f, 8.1f), 30f, 1.6f);
-            Spawn("star", new Vector3(-12f, 2.5f, 9f), 0f, 2.2f);
-            Spawn("jewel", new Vector3(-12.5f, 3.4f, -8f), 0f, 2f);
-            Spawn("hedge", new Vector3(-2f, 0f, 11f), 0f, 2f);
-            Spawn("hedge", new Vector3(2f, 0f, 11f), 0f, 2f);
+            Transform ladderTr = Spawn("ladder", new Vector3(-12f, 0f, 5.95f), 0f, new Vector3(1.6f, 1f, 1f));
+            Transform barrel1 = Spawn("barrel", new Vector3(-14f, 1f, 7f), 0f, 1.6f);
+            Transform barrel2 = Spawn("barrel", new Vector3(-13.9f, 1f, 8.1f), 30f, 1.6f);
+            Transform starTr = Spawn("star", new Vector3(-12f, 2.5f, 9f), 0f, 2.2f);
+            Transform jewelTr = Spawn("jewel", new Vector3(-12.5f, 3.4f, -8f), 0f, 2f);
+            Transform hedge1 = Spawn("hedge", new Vector3(-2f, 0f, 11f), 0f, 2f);
+            Transform hedge2 = Spawn("hedge", new Vector3(2f, 0f, 11f), 0f, 2f);
             Spawn("poles", new Vector3(16f, -0.4f, 0f), 90f, 1.4f);
-            Spawn("chest", new Vector3(28.5f, 0f, 2.5f), -120f, 1.8f);
-            Spawn("rocks", new Vector3(24.8f, 0f, 3.2f), 0f, 1.6f);
+            Transform eastChest = Spawn("chest", new Vector3(28.5f, 0f, 2.5f), -120f, 1.8f);
+            Transform eastRocks = Spawn("rocks", new Vector3(24.8f, 0f, 3.2f), 0f, 1.6f);
+
+            if (flag1 != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "竞技场彩旗", new Vector3(ax0 + 0.3f, 0f, az1 - 0.3f), flag1, 2.2f, 1.9f);
+            if (flag2 != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "竞技场彩旗", new Vector3(ax0 + 0.3f, 0f, az0 + 0.5f), flag2, 2.2f, 1.9f);
+            if (flag3 != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "竞技场彩旗", new Vector3(ax1 - 0.5f, 0f, az1 - 0.3f), flag3, 2.2f, 1.9f);
+            if (arenaSign != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "抢金币告示牌", new Vector3(ax0 - 0.8f, 0f, az1 + 0.8f), arenaSign, 1.85f, 1.62f);
+            if (arenaChest != null) RegisterInteractiveProp(InteractKind.PropChest, "打开", "竞技场宝箱", new Vector3(ax0 - 0.9f, 0f, az1 - 3f), arenaChest, 2.6f, 1.5f);
+            if (ladderTr != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "趣味攀爬梯", new Vector3(-12f, 0f, 5.95f), ladderTr, 2.4f, 1.6f);
+            if (barrel1 != null) RegisterInteractiveProp(InteractKind.PropBarrel, "敲桶", "惊喜木桶", new Vector3(-14f, 1f, 7f), barrel1, 2.3f, 1.3f);
+            if (barrel2 != null) RegisterInteractiveProp(InteractKind.PropBarrel, "敲桶", "惊喜木桶", new Vector3(-13.9f, 1f, 8.1f), barrel2, 2.3f, 1.3f);
+            if (starTr != null) RegisterInteractiveProp(InteractKind.PropToy, "许愿", "幸运大星星", new Vector3(-12f, 2.5f, 9f), starTr, 2.5f, 1.5f);
+            if (jewelTr != null) RegisterInteractiveProp(InteractKind.PropHarvestGem, "采集", "高台宝石", new Vector3(-12.5f, 3f, -8f), jewelTr, 2.6f, 1.6f);
+            if (hedge1 != null) RegisterInteractiveProp(InteractKind.PropHarvestFlower, "拨开", "北门绿篱", new Vector3(-2f, 0f, 11f), hedge1, 2.2f, 1.1f, 0, true);
+            if (hedge2 != null) RegisterInteractiveProp(InteractKind.PropHarvestFlower, "拨开", "北门绿篱", new Vector3(2f, 0f, 11f), hedge2, 2.2f, 1.1f, 0, true);
+            if (eastChest != null) RegisterInteractiveProp(InteractKind.PropChest, "打开", "东岸小岛宝箱", new Vector3(28.5f, 0f, 2.5f), eastChest, 2.8f, 1.5f);
+            if (eastRocks != null) RegisterInteractiveProp(InteractKind.PropHarvestGem, "敲敲", "东岛晶石堆", new Vector3(24.8f, 0f, 3.2f), eastRocks, 2.3f, 1.1f, 0, true);
 
             BuildCarnivalDressing();
 

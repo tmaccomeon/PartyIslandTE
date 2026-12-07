@@ -3,12 +3,12 @@ namespace LobbySync.Demo.PartyIsland
     /// <summary>
     /// 小地图的坐标换算（纯 C#，不引用 UnityEngine）。常量必须和 gen_minimap.py 里的一致——
     /// 脚本会把它用的数写进 minimap_constants.json，控制台检查会逐项对比。
-    /// 底图 minimap_base.png：1280×800，上北（+Z）右东（+X），覆盖世界 x -76~84、z -28~72（4 岛全览）。
+    /// 底图 minimap_base.png：1280×1056，上北（+Z）右东（+X），覆盖世界 x -76~84、z -60~72（5 岛全览）。
     /// </summary>
     public static class ParkMinimapMath
     {
-        public const float WorldMinX = -76f, WorldMaxX = 84f, WorldMinZ = -28f, WorldMaxZ = 72f;
-        public const int ImageWidth = 1280, ImageHeight = 800;
+        public const float WorldMinX = -76f, WorldMaxX = 84f, WorldMinZ = -60f, WorldMaxZ = 72f;
+        public const int ImageWidth = 1280, ImageHeight = 1056;
         /// <summary>每米多少像素（横竖一样）。</summary>
         public const float PixelsPerMeter = 8f;
 
@@ -73,7 +73,7 @@ namespace LobbySync.Demo.PartyIsland
         public static float ArrowRotation(float yawDegrees) => -yawDegrees;
 
         /// <summary>主城与群岛各区域在大地图上的文字地标：名字、世界 x、世界 z（与箭头及设施图标错开避免重叠）。</summary>
-        public static readonly string[] MainNames = { "出生广场", "小游戏场", "高台", "游乐区", "对岸小岛", "海滨嘉年华", "阳光泳湾", "天空浮岛", "观景灯塔" };
-        public static readonly float[,] MainSpots = { { 0f, -1.8f }, { 10.5f, -7.8f }, { -12.8f, -7.5f }, { -5.2f, 8.2f }, { 27f, -6.2f }, { -34f, 4f }, { -54f, -6.5f }, { 3f, 37f }, { 2f, 61.5f } };
+        public static readonly string[] MainNames = { "出生广场", "小游戏场", "高台", "游乐区", "对岸小岛", "海滨嘉年华", "阳光泳湾", "天空浮岛", "观景灯塔", "阳光商场岛", "萌趣百货商场" };
+        public static readonly float[,] MainSpots = { { 0f, -1.8f }, { 10.5f, -9.8f }, { -12.8f, -7.5f }, { -5.2f, 8.2f }, { 27f, -6.2f }, { -34f, 4f }, { -54f, -6.5f }, { 3f, 37f }, { 2f, 61.5f }, { 0f, -34f }, { 0f, -48.5f } };
     }
 }

@@ -53,7 +53,9 @@ namespace LobbySync.Demo.PartyIsland
                 new Vector4(36f, 4.5f, 8f, 19f),        // 游乐园彩虹大门与小超市
                 new Vector4(47f, 4.2f, -10.5f, 22f),    // 游乐园南侧小房子/咖啡厅/蹦床
                 new Vector4(2f, 7.2f, 42f, 22f),        // 北岛天空气球港湾
-                new Vector4(-10.5f, 3.4f, 34f, 11f)     // 北岛港湾售货亭暖色内部补光
+                new Vector4(-10.5f, 3.4f, 34f, 11f),    // 北岛港湾售货亭暖色内部补光
+                new Vector4(0f, 4.4f, -33.5f, 26f),     // 南岛阳光商场中央喷泉广场
+                new Vector4(0f, 4.2f, -45.5f, 22f)      // 南岛百货大楼商业街
             };
             for (int i = 0; i < pointLights.Length; i++)
             {
@@ -70,12 +72,14 @@ namespace LobbySync.Demo.PartyIsland
                 new Vector3(-18.5f, 1.35f, -1.8f), new Vector3(-23.5f, 1.35f, 1.8f),
                 new Vector3(-37.8f, 2.8f, 15.2f), new Vector3(-28.2f, 2.8f, 15.2f),
                 new Vector3(34.5f, 3.8f, 5.4f), new Vector3(34.5f, 3.8f, 10.6f),
-                new Vector3(42.1f, 1.6f, 4.9f), new Vector3(41.8f, 1.6f, -10.5f), new Vector3(62.7f, 1.6f, 3.1f),
+                new Vector3(44.6f, 2.38f, 4.9f), new Vector3(45.6f, 2.38f, -11.4f), new Vector3(59.7f, 2.38f, 3.2f),
                 new Vector3(-2.0f, 5.2f, 28.8f), new Vector3(2.0f, 5.2f, 28.8f),
                 new Vector3(-5.2f, 4.42f, 33.5f), new Vector3(5.6f, 4.42f, 33.5f),
                 new Vector3(-5.2f, 4.42f, 42.5f), new Vector3(7.2f, 4.42f, 42.5f),
                 new Vector3(-4.8f, 7.62f, 51.5f), new Vector3(7.6f, 7.62f, 51.5f),
-                new Vector3(-10.5f, 3.72f, 34.0f)
+                new Vector3(-10.5f, 3.72f, 34.0f),
+                new Vector3(-5.5f, 2.38f, -25.8f), new Vector3(4.2f, 2.38f, -25.8f),
+                new Vector3(-6.8f, 2.38f, -39.5f), new Vector3(6.8f, 2.38f, -39.5f)
             };
             Material glowBase = assets.GetMaterial("night_glow") ?? assets.GetMaterial("white");
             for (int i = 0; i < bulbSpots.Length; i++)

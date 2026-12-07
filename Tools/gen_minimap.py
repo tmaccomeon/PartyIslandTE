@@ -10,10 +10,10 @@ DECOR_JSON = os.path.join(ROOT, "PartyIslandTE", "Staging", "ParkView", "decor_p
 
 WORLD_MIN_X = -76.0
 WORLD_MAX_X = 84.0
-WORLD_MIN_Z = -28.0
+WORLD_MIN_Z = -60.0
 WORLD_MAX_Z = 72.0
 IMAGE_WIDTH = 1280
-IMAGE_HEIGHT = 800
+IMAGE_HEIGHT = 1056
 PIXELS_PER_METER = 8.0
 
 
@@ -36,9 +36,20 @@ def main():
     for gx in range(-70, 84, 10):
         x, _ = w2p(gx, 0)
         d.line([(x, 0), (x, IMAGE_HEIGHT)], fill=(58, 138, 214, 255), width=1)
-    for gz in range(-20, 72, 10):
+    for gz in range(-50, 72, 10):
         _, y = w2p(0, gz)
         d.line([(0, y), (IMAGE_WIDTH, y)], fill=(58, 138, 214, 255), width=1)
+
+    # South Shopping Mall Island & Bridge (x -22..22, z -52..-20)
+    rect(d, -3.0, -20.0, 0.5, -12.0, (194, 146, 98, 255), (138, 98, 60, 255), 2)   # South bridge
+    rect(d, -22, -52, 22, -20, (112, 200, 106, 255), (78, 154, 72, 255), 3)        # South island ground
+    rect(d, -15.5, -45.5, 15.5, -24.5, (238, 228, 202, 255), (192, 178, 148, 255), 2) # Mall courtyard
+    rect(d, -2.5, -36.5, 2.5, -31.5, (92, 214, 240, 255), (218, 226, 236, 255), 2) # Wishing fountain
+    rect(d, -15.5, -28.0, -9.5, -24.0, (255, 134, 168, 255), (212, 84, 120, 255), 2) # Sweets shop
+    rect(d, 9.5, -28.0, 15.5, -24.0, (255, 186, 74, 255), (212, 138, 42, 255), 2)   # Toy shop
+    rect(d, -15.5, -45.0, -9.5, -40.5, (186, 128, 248, 255), (140, 84, 204, 255), 2) # Boutique gifts
+    rect(d, 9.5, -45.0, 15.5, -40.5, (92, 204, 186, 255), (54, 158, 142, 255), 2)  # Pet treats & sell
+    rect(d, -7.5, -51.2, 7.5, -46.2, (116, 182, 246, 255), (72, 132, 198, 255), 2)  # Grand mall landmark
 
     # West Beach Carnival Island & Bridge
     rect(d, -24, -2, -16, 2, (194, 146, 98, 255), (138, 98, 60, 255), 2)     # West bridge

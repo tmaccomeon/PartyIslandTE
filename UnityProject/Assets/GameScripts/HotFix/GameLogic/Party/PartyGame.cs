@@ -124,6 +124,7 @@ namespace LobbySync.Demo.PartyIsland
                 else if (args[i] == "--shots-upgrade" && hasValue) shotDirector.EnableUpgrade(args[i + 1]);
                 else if (args[i] == "--shots-polish" && hasValue) shotDirector.EnablePolish(args[i + 1]);
                 else if (args[i] == "--shots-kids" && hasValue) shotDirector.EnableKids(args[i + 1]);
+                else if (args[i] == "--shots-feedback" && hasValue) shotDirector.EnableFeedback(args[i + 1]);
                 else if (args[i] == "--time" && hasValue && int.TryParse(args[i + 1], out int timePreset))
                     PartyWeatherSource.TimeOverride = timePreset;
                 else if (args[i] == "--replay-hash" && hasValue)
@@ -292,7 +293,12 @@ namespace LobbySync.Demo.PartyIsland
                     hud.OpenPet();
                     view.PlayUi(hud.PetVisible ? "open" : "close");
                 }
-                else if (!hud.WardrobeVisible && !hud.PetVisible)
+                else if (Input.GetKeyDown(KeyCode.G))
+                {
+                    hud.OpenShop();
+                    view.PlayUi(hud.ShopVisible ? "open" : "close");
+                }
+                else if (!hud.WardrobeVisible && !hud.PetVisible && !hud.ShopVisible)
                 {
                     if (Input.GetKeyDown(KeyCode.F)) TriggerLocalInteract();
                     else if (Input.GetKeyDown(KeyCode.T)) CycleTimePreset();

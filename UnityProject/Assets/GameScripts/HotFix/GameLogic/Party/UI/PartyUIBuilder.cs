@@ -324,6 +324,10 @@ namespace LobbySync.Demo.PartyIsland
             RectTransform petBtn = Box("m_btn_Pet", hud, TR, TR, new Vector2(-368f, -24f), new Vector2(116f, 66f));
             MakeButton(assets, petBtn, "button_red", "萌宠 P", 20, font);
 
+            // 左上状态栏下方、小地图右侧空区放入“商场·金币 G”按钮，8 种屏幕比例零重叠
+            RectTransform shopBtn = Box("m_btn_Shop", hud, TL, TL, new Vector2(254f, -140f), new Vector2(110f, 58f));
+            MakeButton(assets, shopBtn, "button_yellow", "商场 G\n120币", 15, font);
+
             RectTransform roster = Box("m_go_RosterPanel", hud, TR, TR, new Vector2(-24f, -102f), new Vector2(270f, 276f));
             Sprite(assets, roster, "panel", Color.white);
             Text rosterText = Label(font, "m_text_Roster", roster, "", 20, TextAnchor.UpperLeft, Color.white);
@@ -386,7 +390,7 @@ namespace LobbySync.Demo.PartyIsland
             photoRestore.gameObject.SetActive(false);
 
             // 环境控制浮窗（点击左上角天气按钮展开；不计入常态排布校验）
-            RectTransform envPanel = Box("m_go_EnvPanel", hud, TL, TL, new Vector2(254f, -150f), new Vector2(384f, 134f));
+            RectTransform envPanel = Box("m_go_EnvPanel", hud, TL, TL, new Vector2(254f, -206f), new Vector2(384f, 134f));
             Sprite(assets, envPanel, "panel", Color.white);
             LabelAt(font, "m_text_EnvTitle", envPanel, TC, TC, new Vector2(0f, -8f), new Vector2(356f, 22f), "环境调节 · T 切时段 · Y 切天气", 14, TextAnchor.MiddleCenter, Color.white, true);
             string[] timeBtnNames = { "m_btn_TimeAuto", "m_btn_TimeDay", "m_btn_TimeSunset", "m_btn_TimeNight" };
@@ -400,8 +404,17 @@ namespace LobbySync.Demo.PartyIsland
             envPanel.gameObject.SetActive(false);
 
             // 上下文“使用”交互按钮（靠近可交互物件或设施时出现，按 F 或点击使用）
-            RectTransform interactBtn = Box("m_btn_Interact", hud, BC, BC, new Vector2(0f, 128f), new Vector2(280f, 62f));
+            RectTransform interactBtn = Box("m_btn_Interact", hud, BC, BC, new Vector2(0f, 128f), new Vector2(316f, 64f));
             MakeButton(assets, interactBtn, "button_green", "F 使用", 22, font);
+            Text interactTxt = interactBtn.Find("m_text_Label")?.GetComponent<Text>();
+            if (interactTxt != null)
+            {
+                interactTxt.resizeTextForBestFit = true;
+                interactTxt.resizeTextMinSize = 14;
+                interactTxt.resizeTextMaxSize = 22;
+                interactTxt.rectTransform.offsetMin = new Vector2(12f, 8f);
+                interactTxt.rectTransform.offsetMax = new Vector2(-12f, -6f);
+            }
             interactBtn.gameObject.SetActive(false);
         }
 
@@ -611,8 +624,8 @@ namespace LobbySync.Demo.PartyIsland
             LabelAt(font, "m_text_FavLabel", fav, TL, TL, new Vector2(0f, 0f), new Vector2(700f, 28f), "我的最爱衣橱（点最爱直接穿 · 点下面存入当前搭配）", 18, TextAnchor.MiddleLeft, InkSoft);
             for (int i = 0; i < 4; i++)
             {
-                MakeButton(assets, Box("m_btn_FavLoad" + i, fav, TL, TL, new Vector2(i * 180f, -34f), new Vector2(168f, 54f)), "button_grey", "最爱 " + (i + 1) + "\n点下面存", 15, font);
-                MakeButton(assets, Box("m_btn_FavSave" + i, fav, TL, TL, new Vector2(i * 180f, -96f), new Vector2(168f, 42f)), "button_yellow", "存入最爱", 16, font);
+                MakeButton(assets, Box("m_btn_FavLoad" + i, fav, TL, TL, new Vector2(i * 180f, -34f), new Vector2(168f, 58f)), "button_grey", "最爱 " + (i + 1) + "\n点下面存", 14, font);
+                MakeButton(assets, Box("m_btn_FavSave" + i, fav, TL, TL, new Vector2(i * 180f, -98f), new Vector2(168f, 40f)), "button_yellow", "存入最爱", 16, font);
             }
 
             MakeButton(assets, Box("m_btn_Random", card, BL, BL, new Vector2(24f, 24f), new Vector2(148f, 60f)), "button_yellow", "魔法随机", 20, font);
@@ -672,6 +685,68 @@ namespace LobbySync.Demo.PartyIsland
 
             MakeButton(assets, Box("m_btn_Cancel", card, BR, BR, new Vector2(-248f, 26f), new Vector2(148f, 60f)), "button", "取消", 22, font);
             MakeButton(assets, Box("m_btn_Save", card, BR, BR, new Vector2(-28f, 26f), new Vector2(204f, 60f)), "button_green", "带它出发!", 22, font);
+        }
+
+        /// <summary>南岛「阳光萌趣商场」与随身背包界面：买买买 / 卖东西换金币 / 使用物品。</summary>
+        public static void BuildShopUI(Transform parent, PartyCatalog assets, Font font)
+        {
+            RectTransform dim = Stretch("m_img_Dim", parent);
+            Image dimImg = dim.gameObject.AddComponent<Image>();
+            dimImg.color = new Color(0.04f, 0.10f, 0.20f, 0.56f);
+            dim.gameObject.AddComponent<Button>().targetGraphic = dimImg;
+
+            RectTransform card = Box("m_rect_Card", parent, CC, CC, new Vector2(0f, 6f), new Vector2(1020f, 690f));
+            Sprite(assets, card, "panel_light", Color.white);
+            Attach<PartyPop>(card.gameObject);
+
+            Text title = LabelAt(font, "m_text_Title", card, TL, TL, new Vector2(28f, -16f), new Vector2(560f, 48f), "阳光萌趣商场 · 买卖与背包", 32, TextAnchor.MiddleLeft, Ink);
+            title.fontStyle = FontStyle.Bold;
+
+            RectTransform coinPill = Box("m_go_CoinPill", card, TR, TR, new Vector2(-84f, -16f), new Vector2(226f, 48f));
+            Sprite(assets, coinPill, "button_yellow", Color.white).raycastTarget = false;
+            Text coinText = Label(font, "m_text_Coins", coinPill, "金币：120", 21, TextAnchor.MiddleCenter, Color.white, true);
+            coinText.fontStyle = FontStyle.Bold;
+
+            RectTransform closeRect = Box("m_btn_Close", card, TR, TR, new Vector2(-20f, -18f), new Vector2(48f, 48f));
+            MakeButton(assets, closeRect, "button_red", "", 18, font);
+            Icon(assets, "m_img_Icon", closeRect, "icon_close", CC, new Vector2(0f, 2f), 24f, Color.white);
+
+            string[] modes = { "买买买", "卖东西换币", "我的背包" };
+            for (int i = 0; i < modes.Length; i++)
+                MakeButton(assets, Box("m_btn_Mode" + i, card, TL, TL, new Vector2(28f + i * 188f, -76f), new Vector2(176f, 50f)), i == 0 ? "button" : "button_grey", modes[i], 20, font);
+            LabelAt(font, "m_text_ModeTip", card, TL, TL, new Vector2(598f, -76f), new Vector2(394f, 50f), "去各岛采集小花/贝壳/宝石可高价卖出！", 16, TextAnchor.MiddleRight, InkSoft);
+
+            RectTransform catRow = Box("m_go_CatRow", card, TL, TL, new Vector2(28f, -134f), new Vector2(720f, 44f));
+            string[] cats = { "全部", "甜品屋", "玩具城", "萌宠屋", "精品馆" };
+            for (int i = 0; i < cats.Length; i++)
+                MakeButton(assets, Box("m_btn_Cat" + i, catRow, TL, TL, new Vector2(i * 126f, 0f), new Vector2(118f, 42f)), i == 0 ? "button_yellow" : "button_grey", cats[i], 16, font);
+
+            MakeButton(assets, Box("m_btn_SellTreasures", card, TR, TR, new Vector2(-28f, -134f), new Vector2(228f, 44f)), "button_green", "一键卖出全部宝藏", 17, font);
+
+            LabelAt(font, "m_text_Empty", card, CC, CC, new Vector2(0f, -18f), new Vector2(780f, 120f), "", 21, TextAnchor.MiddleCenter, InkSoft);
+
+            for (int i = 0; i < 8; i++)
+            {
+                int col = i % 2, row = i / 2;
+                RectTransform slot = Box("m_go_Slot" + i, card, TL, TL, new Vector2(28f + col * 488f, -188f - row * 106f), new Vector2(476f, 98f));
+                Sprite(assets, slot, "panel_light", new Color(0.95f, 0.97f, 1f, 1f));
+
+                RectTransform badge = Box("m_img_Badge", slot, TL, TL, new Vector2(14f, -18f), new Vector2(62f, 62f));
+                Sprite(assets, badge, "round", new Color(1f, 0.45f, 0.58f, 1f), false).raycastTarget = false;
+                Text tag = Label(font, "m_text_Tag", badge, "甜", 26, TextAnchor.MiddleCenter, Color.white, true);
+                tag.fontStyle = FontStyle.Bold;
+
+                Text nameTxt = LabelAt(font, "m_text_ItemName", slot, TL, TL, new Vector2(88f, -10f), new Vector2(236f, 30f), "草莓奶油蛋糕", 20, TextAnchor.MiddleLeft, Ink);
+                nameTxt.fontStyle = FontStyle.Bold;
+                Text ownedTxt = LabelAt(font, "m_text_Owned", slot, TR, TR, new Vector2(-14f, -10f), new Vector2(132f, 26f), "已有 ×0", 15, TextAnchor.MiddleRight, InkSoft);
+                ownedTxt.fontStyle = FontStyle.Bold;
+                LabelAt(font, "m_text_ItemDesc", slot, TL, TL, new Vector2(88f, -42f), new Vector2(236f, 48f), "甜甜的粉红草莓小蛋糕", 14, TextAnchor.UpperLeft, InkSoft);
+                MakeButton(assets, Box("m_btn_Action", slot, BR, BR, new Vector2(-12f, 12f), new Vector2(136f, 44f)), "button_yellow", "买 · 15币", 16, font);
+            }
+
+            MakeButton(assets, Box("m_btn_PrevPage", card, BL, BL, new Vector2(28f, 16f), new Vector2(138f, 44f)), "button_grey", "◀ 上一页", 17, font);
+            LabelAt(font, "m_text_Page", card, BC, BC, new Vector2(0f, 18f), new Vector2(280f, 38f), "第 1 / 1 页", 18, TextAnchor.MiddleCenter, InkSoft);
+            MakeButton(assets, Box("m_btn_NextPage", card, BR, BR, new Vector2(-28f, 16f), new Vector2(138f, 44f)), "button_grey", "下一页 ▶", 17, font);
         }
 
         /// <summary>断线遮罩窗口。</summary>
@@ -791,19 +866,19 @@ namespace LobbySync.Demo.PartyIsland
             dimImg.color = new Color(0.04f, 0.1f, 0.2f, 0.55f);
             bigDim.gameObject.AddComponent<Button>().targetGraphic = dimImg;
 
-            RectTransform card = Box("m_rect_Card", bigPanel, CC, CC, new Vector2(0f, -14f), new Vector2(940f, 624f));
+            RectTransform card = Box("m_rect_Card", bigPanel, CC, CC, new Vector2(0f, 2f), new Vector2(760f, 646f));
             Sprite(assets, card, "panel_light", Color.white);
             Attach<PartyPop>(card.gameObject);
-            Text title = LabelAt(font, "m_text_Title", card, TC, TC, new Vector2(-24f, -12f), new Vector2(800f, 44f), "派对小岛 · 全岛地图（按 M 或点空白处关闭）", 26, TextAnchor.MiddleLeft, Ink);
+            Text title = LabelAt(font, "m_text_Title", card, TC, TC, new Vector2(-24f, -12f), new Vector2(670f, 42f), "派对小岛 · 五岛全览图（按 M 或点空白处关闭）", 23, TextAnchor.MiddleLeft, Ink);
             title.fontStyle = FontStyle.Bold;
 
             RectTransform closeRect = Box("m_btn_BigClose", card, TR, TR, new Vector2(-18f, -14f), new Vector2(44f, 44f));
             MakeButton(assets, closeRect, "button_red", "", 18, font);
             Icon(assets, "m_img_Icon", closeRect, "icon_close", CC, new Vector2(0f, 2f), 22f, Color.white);
 
-            const float bigMapW = 860f;
+            const float bigMapW = 670f;
             float bigMapH = ParkMinimapMath.MapHeight(bigMapW);
-            RectTransform bigMap = Box("m_go_BigMap", card, BC, BC, new Vector2(0f, 18f), new Vector2(bigMapW, bigMapH));
+            RectTransform bigMap = Box("m_go_BigMap", card, BC, BC, new Vector2(0f, 16f), new Vector2(bigMapW, bigMapH));
             RectTransform bigBase = Box("m_img_BigBase", bigMap, CC, CC, Vector2.zero, new Vector2(bigMapW, bigMapH));
             Sprite(assets, bigBase, ParkAssetList.MinimapBase, Color.white, false).raycastTarget = false;
             for (int i = 0; i < MinimapIcons.Length; i++)
@@ -815,17 +890,17 @@ namespace LobbySync.Demo.PartyIsland
                 bool labelAbove = false;
                 switch (group)
                 {
-                    case ParkGroup.Gate: dx = 20f; dy = 0f; labelAbove = false; break;
-                    case ParkGroup.Market: dx = 2f; dy = 4f; labelAbove = true; break;
+                    case ParkGroup.Gate: dx = -18f; dy = 10f; labelAbove = true; break;
+                    case ParkGroup.Market: dx = 4f; dy = 10f; labelAbove = true; break;
                     case ParkGroup.House: dx = -4f; dy = 0f; labelAbove = false; break;
                     case ParkGroup.Cafe: dx = 0f; dy = 0f; labelAbove = false; break;
                     case ParkGroup.Rockery: dx = 4f; dy = 4f; labelAbove = true; break;
                     case ParkGroup.Slide: dx = -8f; dy = 4f; labelAbove = true; break;
-                    case ParkGroup.Trampoline: dx = 2f; dy = -6f; labelAbove = false; break;
+                    case ParkGroup.Trampoline: dx = 2f; dy = -12f; labelAbove = false; break;
                     case ParkGroup.Swing: dx = 6f; dy = 4f; labelAbove = true; break;
                     case ParkGroup.Coaster: dx = 0f; dy = 4f; labelAbove = true; break;
-                    case ParkGroup.WaterPark: dx = 22f; dy = -30f; labelAbove = false; break;
-                    case ParkGroup.GlassWalk: dx = 0f; dy = 12f; labelAbove = true; break;
+                    case ParkGroup.WaterPark: dx = 16f; dy = -38f; labelAbove = false; break;
+                    case ParkGroup.GlassWalk: dx = -4f; dy = 22f; labelAbove = true; break;
                 }
                 Icon(assets, "BigIcon_" + i, bigMap, MinimapIcons[i].sprite, CC, new Vector2(ix + dx, iy + dy), 18f, Color.white);
                 Text lbl = labelAbove

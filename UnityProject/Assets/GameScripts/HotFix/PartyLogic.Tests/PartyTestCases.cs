@@ -745,7 +745,8 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 new KeyValuePair<string, Action>("游乐园·服务端每帧耗时（6 人、12 人，170 个盒子）", ParkStepCost),
                 new KeyValuePair<string, Action>("群岛扩建·西岛海滨泳湾游泳与北岛天空浮岛弹跳重生", ArchipelagoExpansion),
                 new KeyValuePair<string, Action>("Avatar换装·编码兼容与局内换装 RPC 全房广播同步", AvatarCustomization),
-                new KeyValuePair<string, Action>("萌宠系统·图鉴校验、起名净化与联机互动 RPC 全房同步", PetSyncAndCatalog)
+                new KeyValuePair<string, Action>("萌宠系统·图鉴校验、起名净化与联机互动 RPC 全房同步", PetSyncAndCatalog),
+                new KeyValuePair<string, Action>("南岛商场·过南桥踏入商场、实体建筑防穿模、掉落重生与买卖背包闭环", SouthMallAndShopEconomy)
             };
         }
 
@@ -1779,6 +1780,58 @@ namespace LobbySync.Demo.PartyIsland.Tests
             c1.Stop();
             c2.Stop();
             server.Stop();
+        }
+
+        static void SouthMallAndShopEconomy()
+        {
+            var rig = new Rig();
+            FixBody a = rig.Join(1);
+            rig.Run(20);
+
+            // 1. 从主城南广场 (-1.25, -10.5) 走过南桥踏上南侧「阳光商场岛」(-1.25, -24.0)
+            rig.Teleport(1, C(-125), C(0), C(-1050));
+            rig.Run(3);
+            Check(WalkTo(rig, 1, -125, -2400, false, 700), "应该能不跳直接走过南桥到达阳光商场岛，实际 " + a.Position);
+            Check(a.Grounded && a.Position.Y.Raw == 0 && a.Position.Z <= C(-2300), "南岛地面应为 Y=0，实际 " + a.Position);
+
+            // 2. 商场店铺实体碰撞：走向 1 号甜品屋建筑正面应该被挡在店门前而不穿模
+            rig.Teleport(1, C(-1250), C(0), C(-3350));
+            rig.Run(3);
+            for (int tick = 0; tick < 120; tick++)
+            {
+                rig.Set(1, 0, 127);
+                rig.Run(1);
+            }
+            rig.Set(1, 0, 0);
+            Check(a.Position.Z < C(-3040), "甜品屋前柜台应有实体碰撞挡住玩家不穿模，实际 Z=" + a.Position.Z);
+
+            // 3. 在南岛外海掉落时应重生到南岛广场入口
+            int respawnsBefore = rig.Count(PartyEventKind.Respawn);
+            rig.Teleport(1, C(200), C(-200), C(-5600));
+            rig.Run(120);
+            Check(rig.Count(PartyEventKind.Respawn) == respawnsBefore + 1 && a.Position.Z < C(-2100) && a.Position.Z > C(-3000),
+                "南岛掉海应该重生回南岛入口，实际 " + a.Position);
+
+            // 4. 买卖与背包闭环：买商品扣币、卖商品回币、岛上宝藏只能卖出换金币、序列化还原一致
+            var wallet = new PartyWalletState();
+            Check(wallet.Coins == PartyShop.DefaultCoins, "初始零花钱应为 120 金币");
+            Check(wallet.TryBuy(1, 2), "购买 2 个草莓蛋糕应成功");
+            Check(wallet.Coins == 90 && wallet.GetCount(1) == 2, "买 2 个 15 币蛋糕后应剩 90 币且持有 2 个");
+            Check(wallet.TrySell(1, 1), "卖出 1 个草莓蛋糕应成功");
+            Check(wallet.Coins == 100 && wallet.GetCount(1) == 1, "卖 1 个蛋糕应加 10 币并剩 1 个");
+            Check(!wallet.TryBuy(17, 1), "海岛采集宝藏只能卖不能直接买");
+            wallet.AddItem(20, 2);
+            Check(wallet.TrySell(20, 2) && wallet.Coins == 150, "卖出 2 颗闪亮海岛宝石(+50币)后应有 150 金币");
+            Check(wallet.TryUse(1) && wallet.GetCount(1) == 0, "使用草莓蛋糕后数量应减 1");
+            wallet.Reset(5);
+            Check(!wallet.TryBuy(7, 1) && wallet.Coins == 5, "金币不足时不能透支购买");
+            wallet.AddItem(5, 3);
+            wallet.AddItem(18, 4);
+            string serialized = wallet.SerializeBag();
+            var restored = new PartyWalletState();
+            restored.DeserializeBag(serialized);
+            Check(restored.GetCount(5) == 3 && restored.GetCount(18) == 4 && restored.TotalItemCount == 7,
+                "背包序列化往返还原后数量应逐项一致：" + serialized);
         }
     }
 }

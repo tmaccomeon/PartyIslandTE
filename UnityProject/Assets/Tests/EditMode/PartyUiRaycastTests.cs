@@ -13,7 +13,7 @@ namespace LobbySync.DemoEditTests
         static readonly string[] InteractiveWindows =
         {
             "PartyLoadingUI", "LoginUI", "IslandHudUI", "SettingsUI",
-            "MenuUI", "WardrobeUI", "PetUI", "OverlayUI", "MinimapUI", "TouchControlsUI"
+            "MenuUI", "WardrobeUI", "PetUI", "ShopUI", "OverlayUI", "MinimapUI", "TouchControlsUI"
         };
 
         static readonly string[] DisplayOnlyWindows =

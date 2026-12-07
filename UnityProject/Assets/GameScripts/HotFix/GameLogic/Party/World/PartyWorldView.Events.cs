@@ -88,17 +88,12 @@ namespace LobbySync.Demo.PartyIsland
                     case PartyEventKind.GameStart:
                         fx.Confetti(at);
                         Audio.Play("go", 1f);
-                        PartyPlayer starter = sim.GetPlayer(client.PlayerId);
-                        if (starter != null && starter.InGame && !OverviewPosition.HasValue) Rig.PlayCinematic(() => at, 19f, 2.2f);
                         break;
                     case PartyEventKind.GameEnd:
                         fx.Confetti(at);
                         fx.Confetti(at + new Vector3(3f, 0f, 2f));
                         fx.Confetti(at + new Vector3(-3f, 0f, -2f));
                         Audio.Play("end", 1f);
-                        int winner = e.A;
-                        if (winner != 0 && !OverviewPosition.HasValue)
-                            Rig.PlayCinematic(() => TryGetActorPosition(winner, out Vector3 w) ? w : at, 8.5f, 5f);
                         break;
                     case PartyEventKind.RideEnter:
                     {
