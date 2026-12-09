@@ -167,6 +167,10 @@ namespace LobbySync.Demo.PartyIsland
                     case PartyEventKind.CoasterArrive:
                         Play("park_coaster_brake", at, 0.9f, e.A);
                         break;
+                    case PartyEventKind.HomeTeleport:
+                        fx.DressUpMagic(at + Vector3.up * 0.5f);
+                        Play("spring", at, 0.85f, e.A);
+                        break;
                 }
             }
         }    }

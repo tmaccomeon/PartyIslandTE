@@ -250,6 +250,12 @@ OPT_PREFABS = [
     "Props/Prop-5_Toys_UnorganizedPile_90.prefab", "Props/Prop-5_Toys_UnorganizedPile_Toy1_90.prefab",
     "Props/Prop-5_Toys_Rubiks_90.prefab", "Props/Prop-5_Toys_SoccerBall_90.prefab", "Props/Prop-PicnicTable_90.prefab",
     "SolidColorModel/Stall1_90.prefab", "SolidColorModel/Stall2_90.prefab", "SolidColorModel/Stall3_90.prefab",
+    "BRbedL_90.prefab", "BRbed_90.prefab", "DressingTable_90.prefab", "BRwardrobe_90.prefab",
+    "BRnighttable_90.prefab", "BRsofaPurple_90.prefab", "BRsofaRed_90.prefab", "BRchairA_90.prefab",
+    "Dormitory_DiningTable_90.prefab", "SM_MiniKitchen_90.prefab", "BRCarpet01_90.prefab",
+    "Dormitory_BearSkin_90.prefab", "BRfireplace_90.prefab", "BRlamp_90.prefab", "Bookcase_90.prefab",
+    "Props/SM_Gazebo_90.prefab", "Fountain_90.prefab", "FlowerBed_90.prefab", "Mailbox_90.prefab",
+    "Archaeological_potted01_90.prefab",
 ]
 ENTRIES.extend(
     ("AAResourcesExtends/Assets_Opt/" + name, "Opt/" + name.split("/")[-1])

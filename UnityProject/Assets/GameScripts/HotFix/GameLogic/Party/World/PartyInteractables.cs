@@ -39,7 +39,9 @@ namespace LobbySync.Demo.PartyIsland
         PropBed,
         PropTrash,
         PropBarrel,
-        YardPetCompanion
+        YardPetCompanion,
+        PropHomeSign,
+        PropHomeFurniture
     }
 
     public struct ScenePropSpot
@@ -281,10 +283,13 @@ namespace LobbySync.Demo.PartyIsland
                 if (score < bestDynPropScore)
                 {
                     bestDynPropScore = score;
+                    string verb = s.Kind == InteractKind.PropLamp && view.Weather != null && view.Weather.TimeLook.LampGlow > 0.35f
+                        ? "欣赏"
+                        : s.Verb;
                     bestSceneProp = new InteractOption
                     {
                         Kind = s.Kind,
-                        Verb = s.Verb,
+                        Verb = verb,
                         TargetName = s.Name,
                         WorldPos = s.Pos + Vector3.up * (s.BeaconHeight > 0f ? s.BeaconHeight : 1.25f),
                         Param = s.Param,
@@ -293,6 +298,19 @@ namespace LobbySync.Demo.PartyIsland
                 }
             }
             if (bestSceneProp.Valid) return bestSceneProp;
+
+            // 4c. 6 号梦幻家园室内外 DIY 家具（靠得比装饰花草更近时优先展示家具互动）
+            if (view.TryFindNearestHomeFurniture(myPos, out PartyWorldView.HomeFurnitureOption homeOpt))
+            {
+                return new InteractOption
+                {
+                    Kind = InteractKind.PropHomeFurniture,
+                    Verb = homeOpt.Verb,
+                    TargetName = homeOpt.Name,
+                    WorldPos = homeOpt.WorldPos,
+                    Param = homeOpt.Uid
+                };
+            }
 
             // 5. 萌宠院子里散步的小动物：按 F 摸摸头
             if (view.TryFindNearestYardPet(myPos, out Vector3 yardPetPos, out string yardPetName, out int yardIndex))
@@ -598,6 +616,13 @@ namespace LobbySync.Demo.PartyIsland
                     view.PlayUi("coin");
                     view.TriggerYardPetBounce(opt.Param);
                     hud?.Toast("摸了摸 " + opt.TargetName + "，它开心地摇尾巴啦！");
+                    break;
+                case InteractKind.PropHomeSign:
+                    view.PlayUi("open");
+                    hud?.ShowHome(true);
+                    break;
+                case InteractKind.PropHomeFurniture:
+                    view.InteractHomeFurniture(opt.Param, input, hud);
                     break;
             }
         }

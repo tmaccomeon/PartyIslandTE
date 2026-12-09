@@ -51,6 +51,13 @@ def main():
     rect(d, 9.5, -45.0, 15.5, -40.5, (92, 204, 186, 255), (54, 158, 142, 255), 2)  # Pet treats & sell
     rect(d, -7.5, -51.2, 7.5, -46.2, (116, 182, 246, 255), (72, 132, 198, 255), 2)  # Grand mall landmark
 
+    # Southeast Home Island & Garden Bridge (x 29..57, z -50..-24)
+    rect(d, 22.0, -36.5, 29.0, -31.5, (194, 146, 98, 255), (138, 98, 60, 255), 2)   # Garden bridge
+    rect(d, 29.0, -50.0, 57.0, -24.0, (124, 212, 114, 255), (84, 162, 78, 255), 3)  # Home island lawn
+    rect(d, 29.1, -36.5, 34.5, -31.5, (238, 228, 202, 255), (192, 178, 148, 255), 1) # Courtyard landing pad
+    rect(d, 34.5, -38.6, 41.0, -35.4, (238, 228, 202, 255))                        # Cottage walkway
+    rect(d, 41.0, -43.0, 53.0, -31.0, (255, 134, 168, 255), (212, 84, 120, 255), 2) # Cozy fairy cottage roof
+
     # West Beach Carnival Island & Bridge
     rect(d, -24, -2, -16, 2, (194, 146, 98, 255), (138, 98, 60, 255), 2)     # West bridge
     rect(d, -24, 2.2, -16, 4.2, (74, 130, 145, 255))                          # Fast conveyor

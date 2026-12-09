@@ -28,5 +28,21 @@ namespace LobbySync.DemoEditTests
             string[] lines = System.IO.File.ReadAllLines(path);
             Assert.Greater(lines.Length, 10, "应该有几十行指纹，实际 " + lines.Length);
         }
+
+        [Test]
+        public void 家园DIY面板_Prefab结构和控件齐全()
+        {
+            var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/AssetRaw/UI/HomeUI.prefab");
+            Assert.IsNotNull(prefab, "HomeUI.prefab 应该已经生成");
+            Assert.IsNotNull(prefab.GetComponent<UnityEngine.UI.GraphicRaycaster>(), "HomeUI 需要 GraphicRaycaster 响应点地与按钮交互");
+            foreach (string child in new[]
+            {
+                "m_go_TopBar", "m_go_Dock", "m_go_SelectBar", "m_go_Dock/m_go_ItemRow", "m_go_Dock/m_go_StyleRow",
+                "m_go_TopBar/m_btn_GoHome", "m_go_TopBar/m_btn_Photo", "m_go_TopBar/m_btn_HomeClose",
+                "m_go_Dock/m_btn_Tab0", "m_go_Dock/m_btn_Tab5", "m_go_Dock/m_btn_Rotate", "m_go_Dock/m_btn_ResetDefault",
+                "m_go_Dock/m_go_ItemRow/m_btn_Card0", "m_go_Dock/m_go_StyleRow/m_btn_Style0"
+            })
+                Assert.IsNotNull(prefab.transform.Find(child), "HomeUI.prefab 缺少节点：" + child);
+        }
     }
 }

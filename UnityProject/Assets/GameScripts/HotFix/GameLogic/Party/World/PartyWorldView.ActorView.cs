@@ -634,7 +634,25 @@ namespace LobbySync.Demo.PartyIsland
                     if (actor.TeamRing != null && actor.TeamRing.gameObject.activeSelf) actor.TeamRing.gameObject.SetActive(false);
                     continue;
                 }
-                if (actor.Id == client.PlayerId && !OverviewPosition.HasValue) position += UpdateLocalLead(position - actor.LastShown + localLead, deltaTime);
+                if (actor.Id == client.PlayerId && HomeSitActive)
+                {
+                    PartyPlayer sp = sim.GetPlayer(actor.Id);
+                    FixBody sb = sim.Physics.GetBody(actor.Id);
+                    float sitVel = sb != null ? new Vector2(sb.MoveVelocity.X.ToFloat(), sb.MoveVelocity.Z.ToFloat()).magnitude : 0f;
+                    if (HomeCameraActive || Aerial.Active || WardrobeCameraActive || PetCameraActive || sp == null || sp.State != PartyPlayerState.Normal ||
+                        (sb != null && sb.HeldBy != 0) || LocalMoveHint.sqrMagnitude > 0.08f || sitVel > 0.25f || (position - homeSitBodyOrigin).sqrMagnitude > 0.14f)
+                    {
+                        ClearHomeSit();
+                    }
+                    else
+                    {
+                        position = homeSitPos;
+                    }
+                }
+                else if (actor.Id == client.PlayerId && !OverviewPosition.HasValue)
+                {
+                    position += UpdateLocalLead(position - actor.LastShown + localLead, deltaTime);
+                }
                 Vector3 moved = position - actor.LastShown;
                 actor.LastShown = position;
                 actor.Root.localPosition = position;
@@ -643,7 +661,7 @@ namespace LobbySync.Demo.PartyIsland
                     FixBody shadowBody = sim.Physics.GetBody(actor.Id);
                     PartyPlayer shadowPlayer = actor.IsPlayer ? sim.GetPlayer(actor.Id) : null;
                     bool swimmingHide = shadowPlayer != null && shadowPlayer.State == PartyPlayerState.Swimming;
-                    float ground = GroundHeightBelow(position);
+                    float ground = (actor.Id == client.PlayerId && HomeSitActive) ? homeSitFloorY : GroundHeightBelow(position);
                     float height = Mathf.Max(0f, position.y - ground);
                     bool show = !swimmingHide && ground > -50f && (shadowBody == null || shadowBody.HeldBy == 0);
                     float shrink = Mathf.Clamp01(1f - height / 6f);
@@ -688,10 +706,12 @@ namespace LobbySync.Demo.PartyIsland
                 if (player == null || body == null) continue;
 
                 var facing = new Vector3(player.FacingX.ToFloat(), 0f, player.FacingZ.ToFloat());
-                bool localControl = actor.Id == client.PlayerId && (player.State == PartyPlayerState.Normal || player.State == PartyPlayerState.Swimming) && body.HeldBy == 0 && LocalMoveHint.sqrMagnitude > 0.04f;
-                if (localControl) facing = new Vector3(LocalMoveHint.x, 0f, LocalMoveHint.y);   // 自己的角色：一按键就先转过去
+                bool sittingHome = actor.Id == client.PlayerId && HomeSitActive;
+                bool localControl = !sittingHome && actor.Id == client.PlayerId && (player.State == PartyPlayerState.Normal || player.State == PartyPlayerState.Swimming) && body.HeldBy == 0 && LocalMoveHint.sqrMagnitude > 0.04f;
+                if (sittingHome) facing = Quaternion.Euler(0f, homeSitYaw, 0f) * Vector3.forward;
+                else if (localControl) facing = new Vector3(LocalMoveHint.x, 0f, LocalMoveHint.y);   // 自己的角色：一按键就先转过去
                 if (facing.sqrMagnitude > 0.001f) actor.Facing = Quaternion.LookRotation(facing);
-                actor.Root.localRotation = Quaternion.Slerp(actor.Root.localRotation, actor.Facing, 1f - Mathf.Exp(-14f * deltaTime));
+                actor.Root.localRotation = sittingHome ? actor.Facing : Quaternion.Slerp(actor.Root.localRotation, actor.Facing, 1f - Mathf.Exp(-14f * deltaTime));
 
                 bool frozen = actor.Freeze > 0f;
                 if (actor.Freeze > 0f) actor.Freeze = Mathf.Max(0f, actor.Freeze - deltaTime);
@@ -707,7 +727,9 @@ namespace LobbySync.Demo.PartyIsland
                 if (actor.Humanoid != null)
                 {
                     bool pushingCrate = player.State == PartyPlayerState.Normal && body.Grounded && body.Carrying == 0 && moveSpeed > 0.25f && IsPushingCrate(body, facing);
-                    string state = ChooseHumanoidClip(player, body, localControl, moveSpeed, pushingCrate, actor.Clip == "Locomotion");
+                    string state = sittingHome
+                        ? (homeSitSleep ? "GroundSitIdleLoop" : "BenchSitIdleLoop")
+                        : ChooseHumanoidClip(player, body, localControl, moveSpeed, pushingCrate, actor.Clip == "Locomotion");
                     float shownSpeed = deltaTime > 0.0001f ? new Vector2(moved.x, moved.z).magnitude / deltaTime : moveSpeed;
                     float effectiveSpeed = Mathf.Min(moveSpeed, Mathf.Lerp(moveSpeed, shownSpeed, 0.35f));
                     float walkRef = sim.Config.WalkSpeedMmps / 1000f;
@@ -772,7 +794,7 @@ namespace LobbySync.Demo.PartyIsland
                     }
                     if (actor.FaceRenderer != null)
                     {
-                        string expression = AvatarFaceFor(player, body);
+                        string expression = sittingHome ? "happy" : AvatarFaceFor(player, body);
                         if (expression != actor.FaceExpression)
                         {
                             Material faceMaterial = assets.GetMaterial("avatar_face_" + actor.LookIndex + "_" + expression);

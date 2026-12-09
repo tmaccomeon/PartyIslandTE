@@ -55,7 +55,9 @@ namespace LobbySync.Demo.PartyIsland
                 new Vector4(2f, 7.2f, 42f, 22f),        // 北岛天空气球港湾
                 new Vector4(-10.5f, 3.4f, 34f, 11f),    // 北岛港湾售货亭暖色内部补光
                 new Vector4(0f, 4.4f, -33.5f, 26f),     // 南岛阳光商场中央喷泉广场
-                new Vector4(0f, 4.2f, -45.5f, 22f)      // 南岛百货大楼商业街
+                new Vector4(0f, 4.2f, -45.5f, 22f),     // 南岛百货大楼商业街
+                new Vector4(35.5f, 4.0f, -35.0f, 20f),  // 6号梦幻家园庭院
+                new Vector4(47.0f, 3.8f, -37.0f, 18f)   // 6号梦幻家园小屋室内
             };
             for (int i = 0; i < pointLights.Length; i++)
             {

@@ -107,7 +107,8 @@ namespace LobbySync.Demo.PartyIsland
                 string track = "lobby";
                 if (TryGetActorPosition(client.PlayerId, out Vector3 p))
                 {
-                    if (parkOccluders != null && ParkOcclusionMath.IndoorGroup(parkOccluders, p.x, p.y + 0.8f, p.z) == ParkGroup.Cafe)
+                    if ((parkOccluders != null && ParkOcclusionMath.IndoorGroup(parkOccluders, p.x, p.y + 0.8f, p.z) == ParkGroup.Cafe) ||
+                        (p.x > 28f && p.z < -23f))
                         track = "cafe";
                     else if (p.x > 25f)
                         track = "carousel";
@@ -168,6 +169,11 @@ namespace LobbySync.Demo.PartyIsland
                     float y = Mathf.Lerp(treeModels[i].localScale.y, 1.7f, 1f - Mathf.Exp(-9f * deltaTime));
                     treeModels[i].localScale = new Vector3(1.7f, y, 1.7f);
                 }
+                return;
+            }
+            if (HomeCameraActive)
+            {
+                UpdateHomeCamera(deltaTime);
                 return;
             }
             if (!actors.TryGetValue(client.PlayerId, out Actor mine)) return;

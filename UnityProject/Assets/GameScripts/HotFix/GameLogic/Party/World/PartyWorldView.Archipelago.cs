@@ -27,6 +27,7 @@ namespace LobbySync.Demo.PartyIsland
             BuildWestBeachCarnival();
             BuildNorthSkyHarbor();
             BuildSouthMallIsland();
+            BuildHomeIsland();
         }
 
         GameObject ArchMesh(string name, Mesh mesh, Vector3 pos, string matName, float yaw = 0f, bool shadows = true)

@@ -48,7 +48,8 @@ namespace LobbySync.Demo.PartyIsland
             public string CurrentClip;
             public Material CollarMat, SwimRingMat;
             public Vector3 Position;
-            public float Yaw, HopPhase, ActionTimer, SpinAngle, RippleTimer, TreatTimer, SwimRingScale;
+            public float Yaw, HopPhase, ActionTimer, SpinAngle, RippleTimer, TreatTimer, SwimRingScale, NookTimer;
+            public Vector3 NookPos;
             public int ActionKind;
             public bool Initialized, WasFloating, HasIdle, HasRun, HasHappy;
         }
@@ -207,6 +208,14 @@ namespace LobbySync.Demo.PartyIsland
             }
             position = default;
             return false;
+        }
+
+        public void TriggerHomePetNook(Vector3 nookPos)
+        {
+            if (!activePets.TryGetValue(client.PlayerId, out PetActor pet) || pet.Root == null) return;
+            pet.NookPos = nookPos + new Vector3(-0.75f, 0f, -0.75f);
+            pet.NookTimer = 3.2f;
+            TriggerPetActionVisual(client.PlayerId, PartyPet.ActionSpin);
         }
 
         void HandleNetworkPetAction(int ownerId, int actionKind)
@@ -457,10 +466,18 @@ namespace LobbySync.Demo.PartyIsland
             Vector3 ownerFwd = owner.Root.forward;
             Vector3 ownerRight = owner.Root.right;
             bool studioPose = owner.Id == client.PlayerId && (WardrobeCameraActive || PetCameraActive);
+            bool sitPose = !studioPose && owner.Id == client.PlayerId && HomeSitActive;
 
             Vector3 targetPos = studioPose
                 ? ownerPos + ownerRight * 0.86f + ownerFwd * 0.28f
-                : ownerPos - ownerFwd * 1.18f + ownerRight * 0.68f;
+                : (sitPose
+                    ? new Vector3(ownerPos.x, homeSitFloorY, ownerPos.z) + ownerRight * 1.45f + ownerFwd * 0.55f
+                    : ownerPos - ownerFwd * 1.18f + ownerRight * 0.68f);
+            if (!studioPose && pet.NookTimer > 0f)
+            {
+                pet.NookTimer = Mathf.Max(0f, pet.NookTimer - deltaTime);
+                targetPos = pet.NookPos;
+            }
 
             if (!pet.Initialized)
             {

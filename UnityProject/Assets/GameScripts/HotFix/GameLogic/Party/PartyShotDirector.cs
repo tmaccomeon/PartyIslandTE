@@ -89,6 +89,8 @@ namespace LobbySync.Demo.PartyIsland
         public void EnableKids(string outputFolder) { folder = outputFolder; specialMode = 9; enabledRun = true; Run().Forget(); }
         /// <summary>--shots-feedback 目录：6 项女儿体验改进验收截图（地坪接缝/行走动画/南岛商场买卖/小地图/无拉镜头/交互/宠物泳圈）。</summary>
         public void EnableFeedback(string outputFolder) { folder = outputFolder; specialMode = 10; enabledRun = true; Run().Forget(); }
+        /// <summary>--shots-home 目录：6 号岛「梦幻家园」外观、室内淡出、DIY网格虚影、换风格摆家具、互动、夜景与六岛全览图。</summary>
+        public void EnableHome(string outputFolder) { folder = outputFolder; specialMode = 11; enabledRun = true; Run().Forget(); }
 
         public void EnablePerf() => logPerformance = true;
 
@@ -328,6 +330,7 @@ namespace LobbySync.Demo.PartyIsland
             else if (specialMode == 8) await PolishShots();
             else if (specialMode == 9) await KidsShots();
             else if (specialMode == 10) await FeedbackShots();
+            else if (specialMode == 11) await HomeShots();
             Debug.Log("[截图] 完成：第 " + client.Sync.World.Frame + " 帧，打完 " + sim.RoundsCompleted + " 局");
             Application.Quit();
         }
@@ -1134,6 +1137,106 @@ namespace LobbySync.Demo.PartyIsland
             await WaitRealtime(0.75f);
             await Shot("14_east_pool_pet_swimring", 0.12f);
             walkTarget = null;
+
+            PartyWeatherSource.ShotLockOverride = -1;
+            PartyWeatherSource.LocalWeatherOverride = -2;
+            PartyWeatherSource.TimeOverride = -1;
+        }
+
+        async UniTask HomeShots()
+        {
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Sunny;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
+            PartySettings.Wallet.Reset(PartyShop.DefaultCoins);
+            PartySettings.AddWalletCoins(150, false);
+            PartySettings.Home.ApplyStarterLayout(false);
+            game.View.RebuildHomeFurniture(0);
+
+            PartyCameraRig rig = game.View.Rig;
+            rig.StopCinematic();
+
+            // 1. 南岛东桥头远眺 6 号梦幻家园岛：花园木桥、花园路牌、完整屋顶童话小屋
+            Tap(PartyInput.GoHome);
+            await WaitRealtime(0.45f);
+            await WalkTo(20.4f, -34.0f, 9f, 0.45f, true);
+            rig.Yaw = 80f;
+            rig.Pitch = 10f;
+            rig.Distance = 10.6f;
+            await WaitRealtime(0.55f);
+            await Shot("01_home_bridge_exterior", 0.2f);
+
+            // 2. 过花园木桥穿过敞开西门走进小屋室内：屋顶平滑淡出，完整可见初始卧室/客厅布置
+            await WalkTo(26.0f, -34.0f, 8f, 0.55f, true);
+            await WalkTo(35.0f, -36.8f, 9f, 0.55f, true);
+            await WalkTo(44.2f, -37.0f, 8f, 0.45f, true);
+            rig.Yaw = 68f;
+            rig.Pitch = 36f;
+            rig.Distance = 8.6f;
+            await WaitRealtime(0.75f);
+            await Shot("02_home_interior_starter", 0.2f);
+
+            // 3. 打开 HomeUI 梦幻家园 DIY 模式：俯视视角、地面网格、绿色 3D 预览虚影与底部家具工具坞
+            game.Hud.OpenHome();
+            await WaitRealtime(0.65f);
+            game.View.SelectHomeBrush(8); // 柔软单人椅（已解锁）
+            game.View.HomeShotHoverGridX = 13;
+            game.View.HomeShotHoverGridZ = 10;
+            await WaitRealtime(0.55f);
+            await Shot("03_home_diy_mode_grid", 0.2f);
+            game.View.HomeShotHoverGridX = null;
+            game.View.HomeShotHoverGridZ = null;
+
+            // 4. 切换樱花粉甜心风格 + 解锁摆放迷你小厨房/暖暖小壁炉/许愿小喷泉/花园大凉亭 + 金色选环与操作浮条
+            game.View.SetHomeStyle(1);
+            PartySettings.Home.TryUnlock(10, PartySettings.Wallet);
+            PartySettings.Home.TryUnlock(13, PartySettings.Wallet);
+            PartySettings.Home.TryUnlock(21, PartySettings.Wallet);
+            PartySettings.Home.TryUnlock(22, PartySettings.Wallet);
+            PartySettings.Home.TryPlace(10, 11, 13, 2, out _);
+            PartySettings.Home.TryPlace(13, 15, 13, 2, out HomePlacement fireplacePl);
+            PartySettings.Home.TryPlace(21, 1, 15, 0, out _);
+            PartySettings.Home.TryPlace(22, 0, 1, 0, out _);
+            game.View.RebuildHomeFurniture(fireplacePl != null ? fireplacePl.Uid : 0);
+            if (fireplacePl != null) game.View.SelectHomePlacement(fireplacePl.Uid);
+            await WaitRealtime(0.55f);
+            await Shot("04_home_diy_pink_theme_placed", 0.2f);
+
+            // 5. 点击「回家逛逛」关闭 DIY 并靠近紫沙发展示 [F] 交互与坐下爱心反馈
+            ClickUiButton("m_btn_GoHome", "HomeUI");
+            await WaitRealtime(0.65f);
+            await WalkTo(35.0f, -36.8f, 9f, 0.5f, false);
+            await WalkTo(44.2f, -37.0f, 8f, 0.5f, false);
+            await WalkTo(47.0f, -39.6f, 6f, 0.45f, false);
+            rig.Yaw = 152f;
+            rig.Pitch = 24f;
+            rig.Distance = 5.4f;
+            await WaitRealtime(0.45f);
+            await Shot("05a_home_interact_prompt", 0.1f);
+            ClickUiButton("m_btn_Interact");
+            await WaitRealtime(0.60f);
+            await Shot("05_home_interact_furniture", 0.2f);
+
+            // 6. 黑夜时段小屋暖窗灯火、点亮壁炉暖光、庭院路灯、明月星空与自然夜海
+            game.View.ClearHomeSit();
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Night;
+            await WalkTo(44.2f, -37.0f, 8f, 0.55f, false);
+            await WalkTo(38.5f, -37.0f, 8f, 0.55f, false);
+            await WalkTo(38.5f, -45.5f, 8f, 0.55f, false);
+            await WalkTo(40.5f, -45.5f, 8f, 0.55f, false);
+            rig.Yaw = 23.2f;
+            rig.Pitch = 0.5f;
+            rig.Distance = 16.5f;
+            await WaitRealtime(0.85f);
+            await Shot("06_home_night_cozy", 0.25f);
+
+            // 7. 切回白天并打开全岛大地图展示六岛全览与主城 Home 按钮布局
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            await WaitRealtime(0.45f);
+            game.Hud.SetBigMap(true);
+            await Shot("07_home_six_island_map", 0.55f);
+            game.Hud.SetBigMap(false);
+            await WaitRealtime(0.25f);
 
             PartyWeatherSource.ShotLockOverride = -1;
             PartyWeatherSource.LocalWeatherOverride = -2;

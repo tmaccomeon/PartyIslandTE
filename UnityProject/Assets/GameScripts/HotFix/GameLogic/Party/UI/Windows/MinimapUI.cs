@@ -16,7 +16,7 @@ namespace LobbySync.Demo.PartyIsland
         public const float MiniViewportW = 208f;
         public const float MiniViewportH = 128f;
         public const float MiniMapW = 440f;
-        public const float BigMapW = 740f;
+        public const float BigMapW = 670f;
 
         RectTransform _miniPanel, _miniMap, _miniArrow, _miniDots;
         RectTransform _bigPanel, _bigMap, _bigArrow, _bigDots;
@@ -105,7 +105,7 @@ namespace LobbySync.Demo.PartyIsland
             }
 
             UpdateDots(_miniDots, _miniDotPool, MiniMapW, 8f, sim, view, client.PlayerId);
-            if (showBig && _bigDots != null) UpdateDots(_bigDots, _bigDotPool, BigMapW, 13f, sim, view, client.PlayerId);
+            if (showBig && _bigDots != null) UpdateDots(_bigDots, _bigDotPool, BigMapW, 16f, sim, view, client.PlayerId);
         }
 
         static void UpdateDots(RectTransform layer, List<Image> pool, float mapW, float size, PartySim sim, PartyWorldView view, int localId)
@@ -135,6 +135,12 @@ namespace LobbySync.Demo.PartyIsland
             while (pool.Count <= index)
             {
                 Image img = PartyUIBuilder.Icon(PartyHud.Catalog, "Dot_" + pool.Count, layer, "round", PartyUIBuilder.CC, Vector2.zero, size, Color.white);
+                if (size >= 12f)
+                {
+                    var outline = img.gameObject.AddComponent<Outline>();
+                    outline.effectColor = new Color(0.06f, 0.12f, 0.24f, 0.95f);
+                    outline.effectDistance = new Vector2(1.5f, -1.5f);
+                }
                 pool.Add(img);
             }
             return pool[index];

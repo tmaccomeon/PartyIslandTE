@@ -148,8 +148,8 @@ namespace LobbySync.Demo.PartyIsland
             Vector3[] mallFlora =
             {
                 new Vector3(-7.6f, 0f, -22.8f), new Vector3(6.2f, 0f, -22.8f),
-                new Vector3(-17.8f, 0f, -31.5f), new Vector3(17.8f, 0f, -31.5f),
-                new Vector3(-17.8f, 0f, -36.5f), new Vector3(17.8f, 0f, -36.5f),
+                new Vector3(-17.8f, 0f, -31.5f), new Vector3(17.8f, 0f, -29.6f),
+                new Vector3(-17.8f, 0f, -36.5f), new Vector3(17.8f, 0f, -38.4f),
                 new Vector3(-8.8f, 0f, -44.2f), new Vector3(8.8f, 0f, -44.2f)
             };
             for (int i = 0; i < mallFlora.Length; i++)
@@ -168,9 +168,12 @@ namespace LobbySync.Demo.PartyIsland
             mallShell.transform.SetParent(southMallRoot, true);
             RegisterInteractiveProp(InteractKind.PropHarvestShell, "捡起", "海边彩虹贝壳", shoreW, mallShell.transform, 2.5f, 0.95f);
 
-            Vector3 shoreE = new Vector3(19.5f, 0f, -34.0f);
+            Vector3 shoreE = new Vector3(19.5f, 0f, -29.2f);
             Transform mallGem = Spawn("jewel", shoreE + Vector3.up * 0.35f, 25f, 1.6f);
             RegisterInteractiveProp(InteractKind.PropHarvestGem, "采集", "闪亮海岛宝石", shoreE, mallGem, 2.5f, 1.2f);
+
+            Transform homeBridgeSign = SpawnMallSignPost(new Vector3(20.6f, 0f, -30.5f), -32f, "→ 梦幻家园岛", "DIY 专属童话小屋与庭院", "mint");
+            RegisterInteractiveProp(InteractKind.PropFlagSign, "看路牌", "通往梦幻家园的花园木桥", new Vector3(20.6f, 0f, -30.5f), homeBridgeSign, 2.6f, 2.35f);
         }
 
         void SpawnMallFountain(Vector3 pos)

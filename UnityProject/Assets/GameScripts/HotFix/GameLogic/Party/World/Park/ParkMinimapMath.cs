@@ -73,7 +73,7 @@ namespace LobbySync.Demo.PartyIsland
         public static float ArrowRotation(float yawDegrees) => -yawDegrees;
 
         /// <summary>主城与群岛各区域在大地图上的文字地标：名字、世界 x、世界 z（与箭头及设施图标错开避免重叠）。</summary>
-        public static readonly string[] MainNames = { "出生广场", "小游戏场", "高台", "游乐区", "对岸小岛", "海滨嘉年华", "阳光泳湾", "天空浮岛", "观景灯塔", "阳光商场岛", "萌趣百货商场" };
-        public static readonly float[,] MainSpots = { { 0f, -1.8f }, { 10.5f, -9.8f }, { -12.8f, -7.5f }, { -5.2f, 8.2f }, { 27f, -6.2f }, { -34f, 4f }, { -54f, -6.5f }, { 3f, 37f }, { 2f, 61.5f }, { 0f, -34f }, { 0f, -48.5f } };
+        public static readonly string[] MainNames = { "出生广场", "小游戏场", "高台", "游乐区", "对岸小岛", "海滨嘉年华", "阳光泳湾", "天空浮岛", "观景灯塔", "阳光商场岛", "萌趣百货商场", "梦幻家园" };
+        public static readonly float[,] MainSpots = { { 0f, -1.8f }, { 10.5f, -9.8f }, { -12.8f, -7.5f }, { -5.2f, 8.2f }, { 27f, -6.2f }, { -34f, 4f }, { -54f, -6.5f }, { 3f, 37f }, { 2f, 61.5f }, { 0f, -34f }, { 0f, -48.5f }, { 43f, -37f } };
     }
 }

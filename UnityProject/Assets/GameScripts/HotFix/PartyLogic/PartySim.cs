@@ -8,8 +8,8 @@ namespace LobbySync.Demo.PartyIsland
     /// <summary>玩家每帧的输入：摇杆方向、几个按键、想做的表情。一共 4 个字节。</summary>
     public struct PartyInput
     {
-        public const byte Jump = 1, Dash = 2, Grab = 4, Sprint = 8;
-        public const byte AllButtons = Jump | Dash | Grab | Sprint;
+        public const byte Jump = 1, Dash = 2, Grab = 4, Sprint = 8, GoHome = 16;
+        public const byte AllButtons = Jump | Dash | Grab | Sprint | GoHome;
         public const byte MaxEmote = 4;
 
         public sbyte X;
@@ -142,7 +142,9 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>推了秋千一下：A 推的人，B 第几个秋千。</summary>
         SwingPush,
         /// <summary>过山车关门出站 / 回站开门：A 过山车号（现在只有 0）。</summary>
-        CoasterDepart, CoasterArrive
+        CoasterDepart, CoasterArrive,
+        /// <summary>传送回 6 号梦幻家园岛：A 玩家。</summary>
+        HomeTeleport
     }
 
     /// <summary>这一帧发生的事，只给表现层播特效和音效用，不影响逻辑，也不进快照。</summary>
@@ -383,6 +385,22 @@ namespace LobbySync.Demo.PartyIsland
                 return;
             }
             player.HeldTicks = 0;
+
+            // 一键回到 6 号「梦幻家园」岛（小游戏中或被抓住/骑乘时忽略，保持公平）
+            if ((pressed & PartyInput.GoHome) != 0 && !player.InGame && !player.Ride.Riding && body.HeldBy == 0 &&
+                (player.State == PartyPlayerState.Normal || player.State == PartyPlayerState.Swimming || player.State == PartyPlayerState.Emote))
+            {
+                body.Position = PartyArchipelagoLevel.HomeSpawnPoint(player.Id);
+                body.Velocity = FixVec3.Zero;
+                body.MoveVelocity = FixVec3.Zero;
+                player.State = PartyPlayerState.Normal;
+                player.Emote = 0;
+                player.Water = default(Water);
+                player.FacingX = Fix64.One;
+                player.FacingZ = Fix64.Zero;
+                Emit(PartyEventKind.HomeTeleport, player.Id, 0, body.Position);
+                return;
+            }
 
             // 水：浅水减速，深水浮起来（眩晕着掉进去也会浮）。
             bool canAct = player.State == PartyPlayerState.Normal || player.State == PartyPlayerState.Swimming || player.State == PartyPlayerState.Emote;

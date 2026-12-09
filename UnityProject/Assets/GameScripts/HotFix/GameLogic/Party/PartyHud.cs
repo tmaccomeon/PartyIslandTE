@@ -38,6 +38,7 @@ namespace LobbySync.Demo.PartyIsland
         WardrobeUI wardrobeUI;
         PetUI petUI;
         ShopUI shopUI;
+        HomeUI homeUI;
 
         bool chatSubmitGuard, escGuard, wasRunning, lostConnection, gameStarted;
 
@@ -57,6 +58,7 @@ namespace LobbySync.Demo.PartyIsland
         public Action<int> OnAppearanceSaved;
         public Action<int, int, string> OnPetSaved;
         public Action<int> OnPetActionRequested;
+        public Action OnGoHomeRequested;
 
         public PartyHud(Font font, PartySession session)
         {
@@ -68,12 +70,13 @@ namespace LobbySync.Demo.PartyIsland
 
         public bool IsTyping => (hudUI != null && hudUI.IsTyping) || (loginUI != null && loginUI.IsTyping && LoginVisible) || (petUI != null && petUI.IsTyping && PetVisible);
         public bool LoginVisible => loginUI != null && loginUI.gameObject != null && IsLoginCardVisible();
-        public bool MenuOpen => SettingsVisible || PauseVisible || WardrobeVisible || PetVisible || ShopVisible;
+        public bool MenuOpen => SettingsVisible || PauseVisible || WardrobeVisible || PetVisible || ShopVisible || HomeVisible;
         public bool SettingsVisible { get; private set; }
         public bool PauseVisible { get; private set; }
         public bool WardrobeVisible { get; private set; }
         public bool PetVisible { get; private set; }
         public bool ShopVisible { get; private set; }
+        public bool HomeVisible { get; private set; }
         public bool BigMapOpen => minimapUI != null && minimapUI.BigMapOpen;
         public void SetBigMap(bool open) => minimapUI?.SetBigMap(open);
         public void ToggleBigMap() { if (minimapUI != null) { minimapUI.ToggleBigMap(); OnSound?.Invoke(minimapUI.BigMapOpen ? "open" : "close"); } }
@@ -84,6 +87,8 @@ namespace LobbySync.Demo.PartyIsland
         public void OpenPet() => ShowPet(!PetVisible);
         public void OpenShop() => ShowShop(!ShopVisible);
         public void OpenShopTab(int mode, int catFilter) => ShowShop(true, mode, catFilter);
+        public void OpenHome() => ShowHome(!HomeVisible);
+        public void RequestGoHome() => OnGoHomeRequested?.Invoke();
         public void SelectWardrobeTab(int tab) => wardrobeUI?.SelectTab(tab);
 
         public void RotateWardrobe(float deltaYaw)
@@ -219,7 +224,7 @@ namespace LobbySync.Demo.PartyIsland
 
         public async void ShowPause(bool show)
         {
-            if (show && (SettingsVisible || WardrobeVisible || PetVisible || ShopVisible)) return;
+            if (show && (SettingsVisible || WardrobeVisible || PetVisible || ShopVisible || HomeVisible)) return;
             PauseVisible = show;
             if (show) await GameModule.UI.ShowUIAsyncAwait<MenuUI>();
             else GameModule.UI.CloseUI<MenuUI>();
@@ -231,6 +236,7 @@ namespace LobbySync.Demo.PartyIsland
             if (show && PauseVisible) ShowPause(false);
             if (show && PetVisible) ShowPet(false);
             if (show && ShopVisible) ShowShop(false);
+            if (show && HomeVisible) ShowHome(false);
             WardrobeVisible = show;
             PartyWorldView view = ViewProvider?.Invoke();
             if (show)
@@ -271,6 +277,7 @@ namespace LobbySync.Demo.PartyIsland
             if (show && PauseVisible) ShowPause(false);
             if (show && WardrobeVisible) ShowWardrobe(false);
             if (show && ShopVisible) ShowShop(false);
+            if (show && HomeVisible) ShowHome(false);
             PetVisible = show;
             PartyWorldView view = ViewProvider?.Invoke();
             if (show)
@@ -313,6 +320,7 @@ namespace LobbySync.Demo.PartyIsland
             if (show && PauseVisible) ShowPause(false);
             if (show && WardrobeVisible) ShowWardrobe(false);
             if (show && PetVisible) ShowPet(false);
+            if (show && HomeVisible) ShowHome(false);
             ShopVisible = show;
             PartyWorldView view = ViewProvider?.Invoke();
             if (show)
@@ -332,6 +340,54 @@ namespace LobbySync.Demo.PartyIsland
             else
             {
                 GameModule.UI.CloseUI<ShopUI>();
+                hudUI?.SetWardrobeHidden(false);
+            }
+        }
+
+        public async void ShowHome(bool show)
+        {
+            if (show && SettingsVisible) return;
+            if (show && PauseVisible) ShowPause(false);
+            if (show && WardrobeVisible) ShowWardrobe(false);
+            if (show && PetVisible) ShowPet(false);
+            if (show && ShopVisible) ShowShop(false);
+            HomeVisible = show;
+            PartyWorldView view = ViewProvider?.Invoke();
+            if (show)
+            {
+                if (view != null && view.Aerial.Active) view.SetAerialMode(false);
+                if (view != null)
+                {
+                    view.HomeCameraActive = true;
+                    view.OnHomeStateChanged = () => homeUI?.RefreshView();
+                    view.OnHomeToast = Toast;
+                }
+                hudUI?.SetEnvPanelOpen(false);
+                hudUI?.SetWardrobeHidden(true);
+                homeUI = await GameModule.UI.ShowUIAsyncAwait<HomeUI>();
+                if (!HomeVisible)
+                {
+                    if (view != null)
+                    {
+                        view.HomeCameraActive = false;
+                        view.OnHomeStateChanged = null;
+                        view.OnHomeToast = null;
+                    }
+                    GameModule.UI.CloseUI<HomeUI>();
+                    hudUI?.SetWardrobeHidden(false);
+                    return;
+                }
+                homeUI?.SyncAndRefresh();
+            }
+            else
+            {
+                if (view != null)
+                {
+                    view.HomeCameraActive = false;
+                    view.OnHomeStateChanged = null;
+                    view.OnHomeToast = null;
+                }
+                GameModule.UI.CloseUI<HomeUI>();
                 hudUI?.SetWardrobeHidden(false);
             }
         }
@@ -377,6 +433,20 @@ namespace LobbySync.Demo.PartyIsland
             if (esc && !escGuard && gameStarted)
             {
                 if (ShopVisible) { ShowShop(false); OnSound?.Invoke("close"); }
+                else if (HomeVisible)
+                {
+                    PartyWorldView v = ViewProvider?.Invoke();
+                    if (v != null && (v.HomeBrushItemId > 0 || v.HomeMovingUid > 0))
+                    {
+                        v.SelectHomeBrush(0);
+                        OnSound?.Invoke("close");
+                    }
+                    else
+                    {
+                        ShowHome(false);
+                        OnSound?.Invoke("close");
+                    }
+                }
                 else if (PetVisible) { ShowPet(false); OnSound?.Invoke("close"); }
                 else if (WardrobeVisible) { ShowWardrobe(false); OnSound?.Invoke("close"); }
                 else if (SettingsVisible) { ShowSettings(false); OnSound?.Invoke("close"); }
@@ -415,7 +485,7 @@ namespace LobbySync.Demo.PartyIsland
             resultUI?.RefreshResult(client, view, results, results ? sim.PhaseTimer / sim.Rules.TickRate + 1 : 0);
             nameplates?.RefreshPlates(client, view);
             nameplates?.RefreshPopups(view, dt);
-            bool photoHide = (view != null && view.Aerial.Active && view.Aerial.PhotoMode) || WardrobeVisible || PetVisible || ShopVisible;
+            bool photoHide = (view != null && view.Aerial.Active && view.Aerial.PhotoMode) || WardrobeVisible || PetVisible || ShopVisible || HomeVisible;
             miniGameUI?.SetPhotoHidden(photoHide);
             nameplates?.SetPhotoHidden(photoHide);
             minimapUI?.SetPhotoHidden(photoHide);
@@ -461,7 +531,8 @@ namespace LobbySync.Demo.PartyIsland
             GameModule.UI.CloseUI<WardrobeUI>();
             GameModule.UI.CloseUI<PetUI>();
             GameModule.UI.CloseUI<ShopUI>();
-            loginUI = null; hudUI = null; miniGameUI = null; resultUI = null; wardrobeUI = null; petUI = null; shopUI = null;
+            GameModule.UI.CloseUI<HomeUI>();
+            loginUI = null; hudUI = null; miniGameUI = null; resultUI = null; wardrobeUI = null; petUI = null; shopUI = null; homeUI = null;
             nameplates = null; minimapUI = null; touchUI = null; toastUI = null; overlayUI = null;
             if (Current == this) Current = null;
         }

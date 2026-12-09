@@ -746,7 +746,8 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 new KeyValuePair<string, Action>("群岛扩建·西岛海滨泳湾游泳与北岛天空浮岛弹跳重生", ArchipelagoExpansion),
                 new KeyValuePair<string, Action>("Avatar换装·编码兼容与局内换装 RPC 全房广播同步", AvatarCustomization),
                 new KeyValuePair<string, Action>("萌宠系统·图鉴校验、起名净化与联机互动 RPC 全房同步", PetSyncAndCatalog),
-                new KeyValuePair<string, Action>("南岛商场·过南桥踏入商场、实体建筑防穿模、掉落重生与买卖背包闭环", SouthMallAndShopEconomy)
+                new KeyValuePair<string, Action>("南岛商场·过南桥踏入商场、实体建筑防穿模、掉落重生与买卖背包闭环", SouthMallAndShopEconomy),
+                new KeyValuePair<string, Action>("梦幻家园·6号岛过花园木桥进小屋、一键回家同步、防穿墙、落水重生与DIY家具摆放序列化", HomeIslandAndDiyLayout)
             };
         }
 
@@ -1832,6 +1833,84 @@ namespace LobbySync.Demo.PartyIsland.Tests
             restored.DeserializeBag(serialized);
             Check(restored.GetCount(5) == 3 && restored.GetCount(18) == 4 && restored.TotalItemCount == 7,
                 "背包序列化往返还原后数量应逐项一致：" + serialized);
+        }
+
+        static void HomeIslandAndDiyLayout()
+        {
+            var rig = new Rig();
+            FixBody a = rig.Join(1);
+            rig.Run(20);
+
+            // 1. 从南岛东岸走过花园木桥踏上 6 号岛「梦幻家园」，直入小屋室内 (46, -37)
+            rig.Teleport(1, C(2050), C(0), C(-3400));
+            rig.Run(3);
+            Check(WalkTo(rig, 1, 3400, -3400, false, 600), "应该能不跳走过花园木桥踏上 6 号梦幻家园岛，实际 " + a.Position);
+            Check(WalkTo(rig, 1, 4050, -3700, false, 450), "应该能走到小屋门前，实际 " + a.Position);
+            Check(WalkTo(rig, 1, 4600, -3700, false, 400), "应该能穿过敞开西门走进小屋室内，实际 " + a.Position);
+            Check(a.Grounded && a.Position.Y.Raw == 0 && PartyArchipelagoLevel.IsInHomeIsland(a.Position), "小屋室内地面应为 Y=0 且属于家园岛，实际 " + a.Position);
+
+            // 2. 小屋实墙碰撞防穿模：面向北墙 (z=-31.2) 持续行走不应穿出墙外
+            for (int tick = 0; tick < 150; tick++)
+            {
+                rig.Set(1, 0, 127);
+                rig.Run(1);
+            }
+            rig.Set(1, 0, 0);
+            Check(a.Position.Z < C(-3100), "童话小屋北墙应拦住角色不穿模，实际 Z=" + a.Position.Z);
+
+            // 3. GoHome 帧同步一键回家：从主城确定性传送回 6 号岛门口（小游戏期间忽略）
+            rig.Teleport(1, C(0), C(0), C(0));
+            rig.Run(3);
+            int teleBefore = rig.Count(PartyEventKind.HomeTeleport);
+            Press(rig, 1, PartyInput.GoHome);
+            rig.Run(2);
+            Check(rig.Count(PartyEventKind.HomeTeleport) == teleBefore + 1 && PartyArchipelagoLevel.IsInHomeIsland(a.Position),
+                "按下 GoHome 按钮应触发确定性回家传送，实际 " + a.Position);
+            rig.Sim.GetPlayer(1).InGame = true;
+            rig.Teleport(1, C(900), C(0), C(-700));
+            rig.Run(2);
+            Press(rig, 1, PartyInput.GoHome);
+            rig.Run(2);
+            Check(rig.Count(PartyEventKind.HomeTeleport) == teleBefore + 1 && a.Position.X < C(2000),
+                "小游戏进行期间 GoHome 应被屏蔽以保证公平");
+            rig.Sim.GetPlayer(1).InGame = false;
+
+            // 4. 在 6 号岛外海掉落时应重生回 6 号岛花园入口
+            int respawnsBefore = rig.Count(PartyEventKind.Respawn);
+            rig.Teleport(1, C(4300), C(-200), C(-5400));
+            rig.Run(120);
+            Check(rig.Count(PartyEventKind.Respawn) == respawnsBefore + 1 && PartyArchipelagoLevel.IsInHomeIsland(a.Position) && a.Position.Y.Raw >= 0,
+                "6号岛外海落水应重生回梦幻家园岛，实际 " + a.Position);
+
+            // 5. DIY 家园网格、解锁扣币、地毯叠放、旋转/移动/移除与序列化往返
+            var home = new PartyHomeState();
+            home.ApplyStarterLayout(false);
+            Check(home.Placements.Count == 11, "默认应预置 11 件温馨室内外家具，实际 " + home.Placements.Count);
+            Check(!home.CanPlace(1, 4, 2, 0), "仅限室内的床不能摆到庭院中");
+            Check(!home.CanPlace(17, 15, 10, 0), "仅限庭院的宠物小窝不能摆到室内");
+            Check(!home.CanPlace(8, 1, 12, 0), "花园木桥出生迎宾走廊应保持畅通禁止放置");
+            Check(!home.CanPlace(8, 15, 5, 0), "已有沙发的非地毯格位应禁止重叠放置");
+            Check(home.TryPlace(8, 15, 8, 1, out HomePlacement chairOnRug), "地毯上应该允许叠放单人椅");
+            Check(home.TryRotate(chairOnRug.Uid) && chairOnRug.RotSteps == 2, "单人椅旋转 90 度后朝向步骤应更新");
+
+            var wallet = new PartyWalletState();
+            Check(home.TryUnlock(10, wallet) && wallet.Coins == PartyShop.DefaultCoins - 45, "花 45 币解锁迷你小厨房后应剩 75 币");
+            Check(!home.TryUnlock(22, new PartyWalletState { Coins = 30 }), "金币不足 55 时不应允许解锁花园大凉亭");
+            Check(home.TryPlace(10, 12, 4, 0, out HomePlacement kitchen), "已解锁的迷你小厨房应能摆入室内西南空位");
+            Check(home.TryMove(kitchen.Uid, 17, 4, 0), "已摆厨房应能移动到东南室内空位");
+            int lampUid = home.FindAtCell(19, 5).Uid;
+            bool nextLit = home.ToggleLit(lampUid);
+            Check(!nextLit && home.ToggleLit(lampUid), "暖光落地灯应支持反复开关切换");
+
+            home.SetStyle(2);
+            string saved = home.Serialize();
+            var restoredHome = new PartyHomeState();
+            Check(restoredHome.Deserialize(saved), "家园序列化数据应能成功反序列化");
+            Check(restoredHome.StyleId == 2 && restoredHome.IsUnlocked(10) && restoredHome.Placements.Count == home.Placements.Count,
+                "反序列化后风格、已解锁清单和摆放数量应完全一致");
+            HomePlacement restoredKitchen = restoredHome.FindAtCell(17, 4);
+            Check(restoredKitchen != null && restoredKitchen.ItemId == 10, "反序列化后厨房应在移动后的新坐标");
+            Check(home.TryRemove(kitchen.Uid) && !home.TryPlace(10, 15, 5, 0, out _), "收起家具成功，且不能放在已被占用格");
         }
     }
 }

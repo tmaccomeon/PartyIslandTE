@@ -175,7 +175,7 @@ namespace LobbySync.Demo.PartyIsland
             for (int i = 0; i < 6; i++)
             {
                 float angle = i * 60f * Mathf.Deg2Rad;
-                Vector3 at = new Vector3(Mathf.Cos(angle) * (48f + i * 5f), 14.5f + i % 3 * 3.5f, Mathf.Sin(angle) * (44f + i * 4f));
+                Vector3 at = new Vector3(Mathf.Cos(angle) * (94f + i * 4f), 18.5f + (i % 3) * 4.0f, Mathf.Sin(angle) * (84f + i * 4f));
                 Transform fitted = SpawnFit("opt_hotairballoon", at, i * 31f, new Vector3(4.8f, 6.6f, 4.8f), false);
                 if (fitted != null)
                 {

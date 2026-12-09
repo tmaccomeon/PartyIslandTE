@@ -149,11 +149,11 @@ Shader "PartyIsland/WeatherSky"
                     col += (s1 * 1.0 + s2 * 0.65) * starMask * half3(0.86, 0.93, 1.0);
 
                     float md = dot(w, normalize(_MoonDir.xyz));
-                    float moonDisc = smoothstep(0.9964, 0.9975, md);
-                    float moonGlow = pow(saturate(md) + 0.0001, 24.0) * 0.46 + pow(saturate(md) + 0.0001, 6.5) * 0.12;
+                    float moonDisc = smoothstep(0.99940, 0.99958, md);
+                    float moonGlow = pow(saturate(md) + 0.0001, 320.0) * 0.45 + pow(saturate(md) + 0.0001, 48.0) * 0.14;
                     half moonVis = smoothstep(0.42, 0.82, _NightAmount);
-                    half moonMask = moonVis * (1.0 - density * 0.72);
-                    col += half3(0.98, 0.985, 1.0) * (moonDisc * 1.42 + moonGlow * 0.88) * moonMask;
+                    half moonMask = moonVis * (1.0 - density * 0.35);
+                    col += half3(0.99, 0.985, 0.95) * (moonDisc * 1.25 + moonGlow * 0.72) * moonMask;
                 }
 
                 // 太阳：圆盘 + 光晕（受白天与无云遮挡调制）。

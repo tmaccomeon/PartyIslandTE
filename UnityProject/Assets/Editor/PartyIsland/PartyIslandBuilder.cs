@@ -144,6 +144,26 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             { "opt_tree01", "Opt/Tree01_90.prefab" },
             { "opt_vendingmachine", "Opt/VendingMachine_90.prefab" },
             { "opt_welcomesign", "Opt/WelcomeSign_90.prefab" },
+            { "opt_brbed_l", "Opt/BRbedL_90.prefab" },
+            { "opt_brbed", "Opt/BRbed_90.prefab" },
+            { "opt_dressingtable", "Opt/DressingTable_90.prefab" },
+            { "opt_brwardrobe", "Opt/BRwardrobe_90.prefab" },
+            { "opt_brnighttable", "Opt/BRnighttable_90.prefab" },
+            { "opt_brsofa_purple", "Opt/BRsofaPurple_90.prefab" },
+            { "opt_brsofa_red", "Opt/BRsofaRed_90.prefab" },
+            { "opt_brchair_a", "Opt/BRchairA_90.prefab" },
+            { "opt_dorm_diningtable", "Opt/Dormitory_DiningTable_90.prefab" },
+            { "opt_minikitchen", "Opt/SM_MiniKitchen_90.prefab" },
+            { "opt_brcarpet01", "Opt/BRCarpet01_90.prefab" },
+            { "opt_dorm_bearskin", "Opt/Dormitory_BearSkin_90.prefab" },
+            { "opt_brfireplace", "Opt/BRfireplace_90.prefab" },
+            { "opt_brlamp", "Opt/BRlamp_90.prefab" },
+            { "opt_bookcase", "Opt/Bookcase_90.prefab" },
+            { "opt_sm_gazebo", "Opt/SM_Gazebo_90.prefab" },
+            { "opt_fountain", "Opt/Fountain_90.prefab" },
+            { "opt_flowerbed", "Opt/FlowerBed_90.prefab" },
+            { "opt_mailbox", "Opt/Mailbox_90.prefab" },
+            { "opt_potted01", "Opt/Archaeological_potted01_90.prefab" },
             { "fxprefab_bubbles", "Effects/Bubbles.prefab" },
             { "fxprefab_buff_spring", "Effects/Buff_Spring.prefab" },
             { "fxprefab_campus_waterfall", "Effects/Campus_Waterfall.prefab" },
@@ -884,6 +904,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             // 南侧“阳光商场岛”与南栈桥浪花（抵消 3.1m 岛崖透视遮挡，确保四面海岸均呈碧绿浅滩+白浪）
             water.SetVector("_IslandF", new Vector4(0f, -36f, 25.6f, 19.4f));
             water.SetVector("_IslandG", new Vector4(-1.25f, -16f, 3.0f, 4.8f));
+            water.SetVector("_IslandH", new Vector4(43.0f, -37.0f, 14.5f, 13.5f));
+            water.SetVector("_IslandI", new Vector4(25.5f, -34.0f, 4.0f, 2.8f));
 
             string particles = Kenney + "Particles/";
             var materials = new Dictionary<string, Material>
@@ -927,7 +949,10 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 { "fx_heart", Particle("fx_heart", EnsureHeartTexture(), new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
                 { "fx_dressup_star", ParticleAdditive("fx_dressup_star", particles + "star_08.png", new Color(1f, 0.92f, 0.55f, 0.9f)) },
                 { "night_glow", Save("night_glow", new Material(Shader.Find("PartyIsland/NightGlow"))) },
-                { "light_beam", Save("light_beam", new Material(Shader.Find("PartyIsland/LightBeam"))) }
+                { "light_beam", Save("light_beam", new Material(Shader.Find("PartyIsland/LightBeam"))) },
+                { "home_ghost_ok", ParkTransparent("home_ghost_ok", new Color(0.24f, 0.92f, 0.56f), 0.52f, 0.05f, null, false) },
+                { "home_ghost_bad", ParkTransparent("home_ghost_bad", new Color(0.98f, 0.34f, 0.34f), 0.55f, 0.05f, null, false) },
+                { "home_grid_mat", ParkTransparent("home_grid_mat", new Color(1f, 1f, 1f), 0.38f, 0.02f, null, false) }
             };
             // Hovl Studio 与金币拾取特效材质（直接引用源材质资产，shader/贴图依赖会随 AssetBundle 一起收集）。
             void AddExternalMaterial(string key, string relative)

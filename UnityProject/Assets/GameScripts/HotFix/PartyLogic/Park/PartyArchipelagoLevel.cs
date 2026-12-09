@@ -19,7 +19,8 @@ namespace LobbySync.Demo.PartyIsland
         PoolWall = 11,
         MallGround = 12,
         MallPlaza = 13,
-        PropSolid = 14
+        PropSolid = 14,
+        HomeGround = 15
     }
 
     public struct ArchipelagoBlock
@@ -72,6 +73,14 @@ namespace LobbySync.Demo.PartyIsland
         {
             P(-125, 50, -2350), P(-325, 50, -2500), P(100, 50, -2500), P(-125, 50, -2700)
         };
+
+        public static readonly FixVec3[] HomeSpawns =
+        {
+            P(3200, 50, -3380), P(3260, 50, -3450), P(3140, 50, -3310), P(3220, 50, -3300)
+        };
+
+        public static FixVec3 HomeSpawnPoint(int playerId) => HomeSpawns[(playerId & 0x7FFFFFFF) % HomeSpawns.Length];
+        public static bool IsInHomeIsland(FixVec3 position) => position.X >= C(2300) && position.Z <= C(-2200);
 
         // 主城西高台(-15..10)外缘在 x=-16，西桥从 x=-24..-16, z=-2..2 接出；传送带紧邻北侧 z=2.2..4.2
         public static readonly FixBox WestConveyorBox = new FixBox(P(-2400, -100, 220), P(-1600, 0, 420))
@@ -137,7 +146,22 @@ namespace LobbySync.Demo.PartyIsland
             Add(list, ArchipelagoBlockKind.Rail, 32, 0, -2000, 50, 45, -1200);
             Add(list, ArchipelagoBlockKind.MallGround, -2200, -100, -5200, 2200, 0, -2000);
 
-            // ---- 4. 南岛商场建筑/喷泉/长椅 与 四岛关键摆件实体碰撞（防穿模） ----
+            // ---- 4. 东南侧：6 号岛「梦幻家园」 (x 29..57, z -50..-24) + 花园木桥 ----
+            Add(list, ArchipelagoBlockKind.Bridge, 2200, -60, -3650, 2900, 0, -3150);
+            Add(list, ArchipelagoBlockKind.Rail, 2200, 0, -3675, 2900, 95, -3635);
+            Add(list, ArchipelagoBlockKind.Rail, 2200, 0, -3165, 2900, 95, -3125);
+            Add(list, ArchipelagoBlockKind.HomeGround, 2900, -160, -5000, 5700, 0, -2400);
+
+            // 童话小屋四面外墙（西面 z -39.0..-35.0 留出 4m 敞开拱门）
+            Add(list, ArchipelagoBlockKind.PropSolid, 4080, 0, -3120, 5320, 360, -3080); // 北墙
+            Add(list, ArchipelagoBlockKind.PropSolid, 5280, 0, -4320, 5320, 360, -3080); // 东墙
+            Add(list, ArchipelagoBlockKind.PropSolid, 4080, 0, -4320, 5320, 360, -4280); // 南墙
+            Add(list, ArchipelagoBlockKind.PropSolid, 4080, 0, -3500, 4120, 360, -3080); // 西墙北段
+            Add(list, ArchipelagoBlockKind.PropSolid, 4080, 0, -4320, 4120, 360, -3900); // 西墙南段
+            Add(list, ArchipelagoBlockKind.PropSolid, 2990, 0, -3810, 3070, 140, -3710); // 庭院小邮箱
+            Add(list, ArchipelagoBlockKind.PropSolid, 2980, 0, -3110, 3100, 210, -2990); // 布置家园路牌
+
+            // ---- 5. 南岛商场建筑/喷泉/长椅 与 四岛关键摆件实体碰撞（防穿模） ----
             AddMallColliders(list);
             AddExistingPropColliders(list);
 
@@ -257,6 +281,11 @@ namespace LobbySync.Demo.PartyIsland
         /// </summary>
         public static bool TryGetExpansionRespawn(FixVec3 position, int playerId, out FixVec3 spawn)
         {
+            if (IsInHomeIsland(position))
+            {
+                spawn = HomeSpawnPoint(playerId);
+                return true;
+            }
             if (position.X < C(-2000))
             {
                 spawn = WestSpawns[(playerId & 0x7FFFFFFF) % WestSpawns.Length];

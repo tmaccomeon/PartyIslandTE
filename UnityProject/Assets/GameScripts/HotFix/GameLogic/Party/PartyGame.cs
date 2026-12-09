@@ -90,6 +90,11 @@ namespace LobbySync.Demo.PartyIsland
             hud.OnAppearanceSaved = packed => LocalClient?.SendAppearance(packed);
             hud.OnPetSaved = (kind, color, petName) => LocalClient?.SendPet(kind, color, petName);
             hud.OnPetActionRequested = HandleLocalPetAction;
+            hud.OnGoHomeRequested = () =>
+            {
+                inputSource?.QueueButton(PartyInput.GoHome, 0.15f);
+                hud?.Toast("已回到梦幻家园，快进小屋看看吧！");
+            };
             hud.OnToggleAerial = ToggleAerialMode;
             hud.OnToggleAerialOrbit = () => { if (view != null && view.Aerial.Active) { view.Aerial.AutoOrbit = !view.Aerial.AutoOrbit; view.PlayUi("click"); } };
             hud.OnToggleAerialPhoto = () => { if (view != null && view.Aerial.Active) { view.Aerial.PhotoMode = !view.Aerial.PhotoMode; view.PlayUi("click"); } };
@@ -125,6 +130,7 @@ namespace LobbySync.Demo.PartyIsland
                 else if (args[i] == "--shots-polish" && hasValue) shotDirector.EnablePolish(args[i + 1]);
                 else if (args[i] == "--shots-kids" && hasValue) shotDirector.EnableKids(args[i + 1]);
                 else if (args[i] == "--shots-feedback" && hasValue) shotDirector.EnableFeedback(args[i + 1]);
+                else if (args[i] == "--shots-home" && hasValue) shotDirector.EnableHome(args[i + 1]);
                 else if (args[i] == "--time" && hasValue && int.TryParse(args[i + 1], out int timePreset))
                     PartyWeatherSource.TimeOverride = timePreset;
                 else if (args[i] == "--replay-hash" && hasValue)
@@ -298,7 +304,12 @@ namespace LobbySync.Demo.PartyIsland
                     hud.OpenShop();
                     view.PlayUi(hud.ShopVisible ? "open" : "close");
                 }
-                else if (!hud.WardrobeVisible && !hud.PetVisible && !hud.ShopVisible)
+                else if (Input.GetKeyDown(KeyCode.H) && !view.Aerial.Active)
+                {
+                    hud.OpenHome();
+                    view.PlayUi(hud.HomeVisible ? "open" : "close");
+                }
+                else if (!hud.WardrobeVisible && !hud.PetVisible && !hud.ShopVisible && !hud.HomeVisible)
                 {
                     if (Input.GetKeyDown(KeyCode.F)) TriggerLocalInteract();
                     else if (Input.GetKeyDown(KeyCode.T)) CycleTimePreset();
@@ -347,7 +358,7 @@ namespace LobbySync.Demo.PartyIsland
 
                 if (view != null)
                 {
-                    view.CameraInputBlocked = hud.IsTyping || hud.MenuOpen || hud.BigMapOpen;
+                    view.CameraInputBlocked = hud.IsTyping || hud.BigMapOpen || hud.SettingsVisible || hud.PauseVisible || hud.WardrobeVisible || hud.PetVisible || hud.ShopVisible;
                     if (view.Alive) view.Render((float)client.Sync.InterpolationAlpha, Time.unscaledDeltaTime);
                 }
                 hud.Refresh(client, view, session.Server != null ? session.Server.Sync.PlayerCount : 0);

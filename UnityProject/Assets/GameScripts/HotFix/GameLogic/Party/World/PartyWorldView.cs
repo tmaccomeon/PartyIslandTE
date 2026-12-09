@@ -196,7 +196,7 @@ namespace LobbySync.Demo.PartyIsland
             if (actors.TryGetValue(id, out Actor actor))
             {
                 FixBody body = sim != null ? sim.Physics.GetBody(id) : null;
-                float offset = (body != null && body.Carrying != 0) ? 2.18f : 1.62f;
+                float offset = (body != null && body.Carrying != 0) ? 1.88f : 1.28f;
                 position = actor.Root.position + Vector3.up * offset;
                 return true;
             }
@@ -228,6 +228,7 @@ namespace LobbySync.Demo.PartyIsland
             RenderDecor(deltaTime);
             UpdatePropBounces(deltaTime);
             UpdateCamera(deltaTime);
+            UpdateHomeMode(deltaTime);
             UpdateParkOcclusion(deltaTime);
             RenderWeather(alpha, deltaTime);
             UpdateNightLights(deltaTime);
@@ -243,7 +244,7 @@ namespace LobbySync.Demo.PartyIsland
 
         void UpdateInteractables(float deltaTime)
         {
-            if (OverviewPosition.HasValue || Aerial.Active || WardrobeCameraActive || PetCameraActive || MuteWorld)
+            if (OverviewPosition.HasValue || Aerial.Active || WardrobeCameraActive || PetCameraActive || HomeCameraActive || MuteWorld)
             {
                 CurrentInteract = default;
                 if (interactBeacon != null && interactBeacon.gameObject.activeSelf) interactBeacon.gameObject.SetActive(false);
@@ -252,7 +253,7 @@ namespace LobbySync.Demo.PartyIsland
             CurrentInteract = PartyInteractables.Evaluate(client, this);
             if (interactBeacon != null)
             {
-                bool show = CurrentInteract.Valid && CurrentInteract.Kind != InteractKind.PetCompanion;
+                bool show = CurrentInteract.Valid && CurrentInteract.Kind != InteractKind.PetCompanion && !HomeSitActive;
                 if (interactBeacon.gameObject.activeSelf != show) interactBeacon.gameObject.SetActive(show);
                 if (show)
                 {
@@ -343,6 +344,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             disposed = true;
             if (client != null) client.OnPetAction -= HandleNetworkPetAction;
+            DisposeHome();
             DisposePets();
             dynamicProps.Clear();
             staticRewardCooldowns.Clear();

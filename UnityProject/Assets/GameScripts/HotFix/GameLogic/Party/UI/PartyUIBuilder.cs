@@ -324,9 +324,11 @@ namespace LobbySync.Demo.PartyIsland
             RectTransform petBtn = Box("m_btn_Pet", hud, TR, TR, new Vector2(-368f, -24f), new Vector2(116f, 66f));
             MakeButton(assets, petBtn, "button_red", "萌宠 P", 20, font);
 
-            // 左上状态栏下方、小地图右侧空区放入“商场·金币 G”按钮，8 种屏幕比例零重叠
+            // 左上状态栏下方、小地图右侧空区放入“商场·金币 G”和“家园 H”按钮，8 种屏幕比例零重叠
             RectTransform shopBtn = Box("m_btn_Shop", hud, TL, TL, new Vector2(254f, -140f), new Vector2(110f, 58f));
             MakeButton(assets, shopBtn, "button_yellow", "商场 G\n120币", 15, font);
+            RectTransform homeBtn = Box("m_btn_Home", hud, TL, TL, new Vector2(254f, -208f), new Vector2(110f, 58f));
+            MakeButton(assets, homeBtn, "button_green", "家园 H", 17, font);
 
             RectTransform roster = Box("m_go_RosterPanel", hud, TR, TR, new Vector2(-24f, -102f), new Vector2(270f, 276f));
             Sprite(assets, roster, "panel", Color.white);
@@ -389,8 +391,8 @@ namespace LobbySync.Demo.PartyIsland
             MakeButton(assets, photoRestore, "button", "H 显示界面 · V 返回", 16, font);
             photoRestore.gameObject.SetActive(false);
 
-            // 环境控制浮窗（点击左上角天气按钮展开；不计入常态排布校验）
-            RectTransform envPanel = Box("m_go_EnvPanel", hud, TL, TL, new Vector2(254f, -206f), new Vector2(384f, 134f));
+            // 环境控制浮窗（点击左上角天气按钮展开；放在商场/家园按钮右侧不重叠）
+            RectTransform envPanel = Box("m_go_EnvPanel", hud, TL, TL, new Vector2(376f, -140f), new Vector2(384f, 134f));
             Sprite(assets, envPanel, "panel", Color.white);
             LabelAt(font, "m_text_EnvTitle", envPanel, TC, TC, new Vector2(0f, -8f), new Vector2(356f, 22f), "环境调节 · T 切时段 · Y 切天气", 14, TextAnchor.MiddleCenter, Color.white, true);
             string[] timeBtnNames = { "m_btn_TimeAuto", "m_btn_TimeDay", "m_btn_TimeSunset", "m_btn_TimeNight" };
@@ -749,6 +751,115 @@ namespace LobbySync.Demo.PartyIsland
             MakeButton(assets, Box("m_btn_NextPage", card, BR, BR, new Vector2(-28f, 16f), new Vector2(138f, 44f)), "button_grey", "下一页 ▶", 17, font);
         }
 
+        /// <summary>6 号岛「梦幻家园 · 专属小屋与庭院 DIY」界面：上下轻量化浮条，中央通透直接点地摆放。</summary>
+        public static void BuildHomeUI(Transform parent, PartyCatalog assets, Font font)
+        {
+            // 顶部栏
+            RectTransform topBar = Box("m_go_TopBar", parent, TC, TC, new Vector2(0f, -12f), new Vector2(1120f, 62f));
+            Sprite(assets, topBar, "panel_light", Color.white);
+            Text homeTitle = LabelAt(font, "m_text_HomeTitle", topBar, TL, TL, new Vector2(18f, -10f), new Vector2(330f, 42f), "梦幻家园 DIY · 11/48", 21, TextAnchor.MiddleLeft, Ink);
+            homeTitle.fontStyle = FontStyle.Bold;
+            homeTitle.resizeTextForBestFit = true;
+            homeTitle.resizeTextMinSize = 14;
+            homeTitle.resizeTextMaxSize = 21;
+
+            RectTransform coinPill = Box("m_go_CoinsPill", topBar, TL, TL, new Vector2(356f, -11f), new Vector2(140f, 40f));
+            Sprite(assets, coinPill, "button_yellow", Color.white).raycastTarget = false;
+            Text coinsTxt = Label(font, "m_text_HomeCoins", coinPill, "金币 120", 17, TextAnchor.MiddleCenter, Color.white, true);
+            coinsTxt.fontStyle = FontStyle.Bold;
+
+            MakeButton(assets, Box("m_btn_OrbitLeft", topBar, TL, TL, new Vector2(506f, -10f), new Vector2(64f, 42f)), "button_grey", "左转", 16, font);
+            MakeButton(assets, Box("m_btn_OrbitRight", topBar, TL, TL, new Vector2(576f, -10f), new Vector2(64f, 42f)), "button_grey", "右转", 16, font);
+            MakeButton(assets, Box("m_btn_GoHome", topBar, TR, TR, new Vector2(-258f, -10f), new Vector2(132f, 42f)), "button_yellow", "回家逛逛", 17, font);
+            MakeButton(assets, Box("m_btn_Photo", topBar, TR, TR, new Vector2(-140f, -10f), new Vector2(110f, 42f)), "button_green", "拍照留念", 17, font);
+            MakeButton(assets, Box("m_btn_HomeClose", topBar, TR, TR, new Vector2(-18f, -10f), new Vector2(114f, 42f)), "button_red", "完成离开", 17, font);
+
+            // 中下选中家具操作浮条（仅点选已摆家具时展开）
+            RectTransform selBar = Box("m_go_SelectBar", parent, BC, BC, new Vector2(0f, 226f), new Vector2(620f, 54f));
+            Sprite(assets, selBar, "panel_light", Color.white);
+            Text selName = LabelAt(font, "m_text_SelName", selBar, TL, TL, new Vector2(16f, -8f), new Vector2(210f, 38f), "已选家具", 17, TextAnchor.MiddleLeft, Ink);
+            selName.fontStyle = FontStyle.Bold;
+            selName.resizeTextForBestFit = true;
+            selName.resizeTextMinSize = 13;
+            selName.resizeTextMaxSize = 17;
+            MakeButton(assets, Box("m_btn_SelRotate", selBar, TL, TL, new Vector2(234f, -8f), new Vector2(116f, 38f)), "button", "旋转 R", 16, font);
+            MakeButton(assets, Box("m_btn_SelMove", selBar, TL, TL, new Vector2(358f, -8f), new Vector2(116f, 38f)), "button_yellow", "移动位置", 16, font);
+            MakeButton(assets, Box("m_btn_SelDelete", selBar, TL, TL, new Vector2(482f, -8f), new Vector2(118f, 38f)), "button_red", "收起", 16, font);
+            selBar.gameObject.SetActive(false);
+
+            // 底部 DIY 工具坞
+            RectTransform dock = Box("m_go_Dock", parent, BC, BC, new Vector2(0f, 10f), new Vector2(1260f, 210f));
+            Sprite(assets, dock, "panel_light", Color.white);
+            Attach<PartyPop>(dock.gameObject);
+
+            string[] tabs = { "全部", "卧室", "客厅", "装饰", "庭院", "换风格" };
+            for (int i = 0; i < tabs.Length; i++)
+                MakeButton(assets, Box("m_btn_Tab" + i, dock, TL, TL, new Vector2(18f + i * 94f, -12f), new Vector2(88f, 40f)), i == 0 ? "button_yellow" : "button_grey", tabs[i], 15, font);
+
+            LabelAt(font, "m_text_DockTip", dock, TL, TL, new Vector2(586f, -12f), new Vector2(142f, 40f), "点绿格摆 · R旋转", 13, TextAnchor.MiddleCenter, InkSoft);
+            Text dockTipTxt = dock.Find("m_text_DockTip")?.GetComponent<Text>();
+            if (dockTipTxt != null) { dockTipTxt.resizeTextForBestFit = true; dockTipTxt.resizeTextMinSize = 10; dockTipTxt.resizeTextMaxSize = 13; }
+            MakeButton(assets, Box("m_btn_SelectMode", dock, TR, TR, new Vector2(-412f, -12f), new Vector2(114f, 40f)), "button_grey", "点选调整", 15, font);
+            MakeButton(assets, Box("m_btn_Rotate", dock, TR, TR, new Vector2(-290f, -12f), new Vector2(114f, 40f)), "button", "旋转 0度", 15, font);
+            MakeButton(assets, Box("m_btn_ResetDefault", dock, TR, TR, new Vector2(-146f, -12f), new Vector2(136f, 40f)), "button_green", "恢复默认", 15, font);
+            MakeButton(assets, Box("m_btn_ClearAll", dock, TR, TR, new Vector2(-18f, -12f), new Vector2(120f, 40f)), "button_red", "清空重搭", 15, font);
+
+            RectTransform itemRow = Box("m_go_ItemRow", dock, BC, BC, new Vector2(0f, 12f), new Vector2(1224f, 140f));
+            MakeButton(assets, Box("m_btn_PrevPage", itemRow, TL, TL, new Vector2(0f, -28f), new Vector2(52f, 84f)), "button_grey", "<", 24, font);
+            MakeButton(assets, Box("m_btn_NextPage", itemRow, TR, TR, new Vector2(0f, -28f), new Vector2(52f, 84f)), "button_grey", ">", 24, font);
+            for (int i = 0; i < 7; i++)
+            {
+                RectTransform card = Box("m_btn_Card" + i, itemRow, TL, TL, new Vector2(60f + i * 158f, -6f), new Vector2(150f, 128f));
+                Image cardBg = Sprite(assets, card, "panel_light", Color.white);
+                var btn = card.gameObject.AddComponent<Button>();
+                btn.targetGraphic = cardBg;
+                Attach<PartyButtonFx>(card.gameObject);
+
+                RectTransform zonePill = Box("m_img_ZonePill", card, TL, TL, new Vector2(8f, -8f), new Vector2(48f, 22f));
+                Sprite(assets, zonePill, "button", Color.white).raycastTarget = false;
+                Text zoneTxt = Label(font, "m_text_Zone", zonePill, "室内", 12, TextAnchor.MiddleCenter, Color.white, true);
+                zoneTxt.fontStyle = FontStyle.Bold;
+                zoneTxt.rectTransform.offsetMin = Vector2.zero;
+                zoneTxt.rectTransform.offsetMax = Vector2.zero;
+
+                Text copyTxt = LabelAt(font, "m_text_Copy", card, TR, TR, new Vector2(-8f, -8f), new Vector2(72f, 22f), "0/2", 12, TextAnchor.MiddleRight, InkSoft);
+                copyTxt.fontStyle = FontStyle.Bold;
+
+                Text nameTxt = LabelAt(font, "m_text_ItemName", card, CC, CC, new Vector2(0f, 6f), new Vector2(136f, 44f), "甜梦公主床", 16, TextAnchor.MiddleCenter, Ink);
+                nameTxt.fontStyle = FontStyle.Bold;
+                nameTxt.resizeTextForBestFit = true;
+                nameTxt.resizeTextMinSize = 12;
+                nameTxt.resizeTextMaxSize = 16;
+
+                RectTransform statusBar = Box("m_img_StatusBar", card, BC, BC, new Vector2(0f, 8f), new Vector2(132f, 34f));
+                Sprite(assets, statusBar, "button_green", Color.white).raycastTarget = false;
+                Text priceTxt = Label(font, "m_text_Price", statusBar, "点击摆放", 14, TextAnchor.MiddleCenter, Color.white, true);
+                priceTxt.fontStyle = FontStyle.Bold;
+                priceTxt.rectTransform.offsetMin = new Vector2(4f, 4f);
+                priceTxt.rectTransform.offsetMax = new Vector2(-4f, -2f);
+            }
+
+            RectTransform styleRow = Box("m_go_StyleRow", dock, BC, BC, new Vector2(0f, 12f), new Vector2(1224f, 140f));
+            for (int i = 0; i < PartyHomeCatalog.StyleCount; i++)
+            {
+                RectTransform stCard = Box("m_btn_Style" + i, styleRow, TL, TL, new Vector2(34f + i * 294f, -8f), new Vector2(274f, 124f));
+                Image stBg = Sprite(assets, stCard, "panel_light", Color.white);
+                var stBtn = stCard.gameObject.AddComponent<Button>();
+                stBtn.targetGraphic = stBg;
+                Attach<PartyButtonFx>(stCard.gameObject);
+
+                Sprite(assets, Box("m_img_SwatchWall", stCard, TL, TL, new Vector2(22f, -14f), new Vector2(68f, 28f)), "panel_light", Color.white).raycastTarget = false;
+                Sprite(assets, Box("m_img_SwatchRoof", stCard, TL, TL, new Vector2(102f, -14f), new Vector2(68f, 28f)), "panel_light", Color.white).raycastTarget = false;
+                Sprite(assets, Box("m_img_SwatchFloor", stCard, TL, TL, new Vector2(182f, -14f), new Vector2(68f, 28f)), "panel_light", Color.white).raycastTarget = false;
+
+                Text stName = LabelAt(font, "m_text_StyleName", stCard, TL, TL, new Vector2(22f, -50f), new Vector2(230f, 34f), "奶油童话屋", 20, TextAnchor.MiddleCenter, Ink);
+                stName.fontStyle = FontStyle.Bold;
+                Text stTag = LabelAt(font, "m_text_StyleTag", stCard, BC, BC, new Vector2(0f, 10f), new Vector2(220f, 28f), "点击切换风格", 15, TextAnchor.MiddleCenter, InkSoft);
+                stTag.fontStyle = FontStyle.Bold;
+            }
+            styleRow.gameObject.SetActive(false);
+        }
+
         /// <summary>断线遮罩窗口。</summary>
         public static void BuildOverlay(Transform parent, PartyCatalog assets, Font font)
         {
@@ -869,7 +980,7 @@ namespace LobbySync.Demo.PartyIsland
             RectTransform card = Box("m_rect_Card", bigPanel, CC, CC, new Vector2(0f, 2f), new Vector2(760f, 646f));
             Sprite(assets, card, "panel_light", Color.white);
             Attach<PartyPop>(card.gameObject);
-            Text title = LabelAt(font, "m_text_Title", card, TC, TC, new Vector2(-24f, -12f), new Vector2(670f, 42f), "派对小岛 · 五岛全览图（按 M 或点空白处关闭）", 23, TextAnchor.MiddleLeft, Ink);
+            Text title = LabelAt(font, "m_text_Title", card, TC, TC, new Vector2(-24f, -12f), new Vector2(670f, 42f), "派对小岛 · 六岛全览图（按 M 或点空白处关闭）", 23, TextAnchor.MiddleLeft, Ink);
             title.fontStyle = FontStyle.Bold;
 
             RectTransform closeRect = Box("m_btn_BigClose", card, TR, TR, new Vector2(-18f, -14f), new Vector2(44f, 44f));
@@ -881,6 +992,7 @@ namespace LobbySync.Demo.PartyIsland
             RectTransform bigMap = Box("m_go_BigMap", card, BC, BC, new Vector2(0f, 16f), new Vector2(bigMapW, bigMapH));
             RectTransform bigBase = Box("m_img_BigBase", bigMap, CC, CC, Vector2.zero, new Vector2(bigMapW, bigMapH));
             Sprite(assets, bigBase, ParkAssetList.MinimapBase, Color.white, false).raycastTarget = false;
+            Stretch("m_go_BigDots", bigMap);
             for (int i = 0; i < MinimapIcons.Length; i++)
             {
                 int group = MinimapIcons[i].group;
@@ -890,17 +1002,17 @@ namespace LobbySync.Demo.PartyIsland
                 bool labelAbove = false;
                 switch (group)
                 {
-                    case ParkGroup.Gate: dx = -18f; dy = 10f; labelAbove = true; break;
-                    case ParkGroup.Market: dx = 4f; dy = 10f; labelAbove = true; break;
-                    case ParkGroup.House: dx = -4f; dy = 0f; labelAbove = false; break;
-                    case ParkGroup.Cafe: dx = 0f; dy = 0f; labelAbove = false; break;
+                    case ParkGroup.Gate: dx = -34f; dy = 16f; labelAbove = true; break;
+                    case ParkGroup.Market: dx = 8f; dy = 0f; labelAbove = false; break;
+                    case ParkGroup.House: dx = -10f; dy = 0f; labelAbove = false; break;
+                    case ParkGroup.Cafe: dx = 10f; dy = 0f; labelAbove = false; break;
                     case ParkGroup.Rockery: dx = 4f; dy = 4f; labelAbove = true; break;
                     case ParkGroup.Slide: dx = -8f; dy = 4f; labelAbove = true; break;
-                    case ParkGroup.Trampoline: dx = 2f; dy = -12f; labelAbove = false; break;
+                    case ParkGroup.Trampoline: dx = 2f; dy = 4f; labelAbove = true; break;
                     case ParkGroup.Swing: dx = 6f; dy = 4f; labelAbove = true; break;
                     case ParkGroup.Coaster: dx = 0f; dy = 4f; labelAbove = true; break;
                     case ParkGroup.WaterPark: dx = 16f; dy = -38f; labelAbove = false; break;
-                    case ParkGroup.GlassWalk: dx = -4f; dy = 22f; labelAbove = true; break;
+                    case ParkGroup.GlassWalk: dx = 16f; dy = 20f; labelAbove = true; break;
                 }
                 Icon(assets, "BigIcon_" + i, bigMap, MinimapIcons[i].sprite, CC, new Vector2(ix + dx, iy + dy), 18f, Color.white);
                 Text lbl = labelAbove
@@ -916,7 +1028,6 @@ namespace LobbySync.Demo.PartyIsland
                 mlbl.fontStyle = FontStyle.Bold;
                 AddMapOutline(mlbl);
             }
-            Stretch("m_go_BigDots", bigMap);
             Icon(assets, "m_img_BigArrow", bigMap, ParkAssetList.MinimapArrow, CC, Vector2.zero, 28f, Color.white);
             bigPanel.gameObject.SetActive(false);
         }

@@ -246,7 +246,7 @@ namespace LobbySync.PlayModeTests
             Assert.IsFalse(hud.OverlayVisible);
             hud.Toast("测试提示条");
             Assert.IsNotNull(GameObject.Find("m_go_Toast"));
-            foreach (string name in new[] { "m_btn_Gear", "m_go_DashBadge", "m_go_GrabBadge", "m_go_StatusPanel", "m_go_RosterPanel", "m_go_ChatPanel", "m_go_EmoteBar" })
+            foreach (string name in new[] { "m_btn_Gear", "m_btn_Shop", "m_btn_Home", "m_go_DashBadge", "m_go_GrabBadge", "m_go_StatusPanel", "m_go_RosterPanel", "m_go_ChatPanel", "m_go_EmoteBar" })
                 Assert.IsNotNull(GameObject.Find(name), "主界面应该有 " + name);
             Object.Destroy(game.gameObject);
             yield return null;

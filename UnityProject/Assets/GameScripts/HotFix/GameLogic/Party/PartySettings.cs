@@ -38,6 +38,7 @@ namespace LobbySync.Demo.PartyIsland
         public static int PetColor;
         public static string PetName = "";
         public static readonly PartyWalletState Wallet = new PartyWalletState();
+        public static readonly PartyHomeState Home = new PartyHomeState();
 
         public static readonly int[,] Resolutions = { { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 } };
         public static readonly string[] QualityNames = { "流畅", "均衡", "精致" };
@@ -73,6 +74,7 @@ namespace LobbySync.Demo.PartyIsland
             PetColor = 0;
             PetName = "";
             Wallet.Reset(PartyShop.DefaultCoins);
+            Home.ApplyStarterLayout(false);
         }
 
         public static void Load()
@@ -102,6 +104,8 @@ namespace LobbySync.Demo.PartyIsland
             PetName = PartyPet.SanitizeName(PlayerPrefs.GetString(Prefix + "pet_name", ""), PetKind);
             Wallet.Coins = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "coins", PartyShop.DefaultCoins), 0, 999999);
             Wallet.DeserializeBag(PlayerPrefs.GetString(Prefix + "bag", ""));
+            string homeRaw = PlayerPrefs.GetString(Prefix + "home_data", "");
+            if (!Home.Deserialize(homeRaw)) Home.ApplyStarterLayout(false);
             ApplyToAudioModule();
             Changed?.Invoke();
             GameEvent.Get<ISettingsEvent>()?.OnSettingsChanged();
@@ -129,6 +133,7 @@ namespace LobbySync.Demo.PartyIsland
             PlayerPrefs.SetString(Prefix + "pet_name", PetName ?? "");
             PlayerPrefs.SetInt(Prefix + "coins", Wallet.Coins);
             PlayerPrefs.SetString(Prefix + "bag", Wallet.SerializeBag());
+            PlayerPrefs.SetString(Prefix + "home_data", Home.Serialize());
             PlayerPrefs.Save();
             ApplyToAudioModule();
             Changed?.Invoke();
@@ -174,7 +179,7 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>删除所有已保存的设置（测试收尾用）。</summary>
         public static void DeleteSaved()
         {
-            foreach (string key in new[] { "music", "sfx", "sensitivity", "invertY", "shake", "muteUnfocused", "quality", "fullscreen", "resolution", "name", "color", "look", "appearance", "fav_look_0", "fav_look_1", "fav_look_2", "fav_look_3", "pet_kind", "pet_color", "pet_name", "coins", "bag" })
+            foreach (string key in new[] { "music", "sfx", "sensitivity", "invertY", "shake", "muteUnfocused", "quality", "fullscreen", "resolution", "name", "color", "look", "appearance", "fav_look_0", "fav_look_1", "fav_look_2", "fav_look_3", "pet_kind", "pet_color", "pet_name", "coins", "bag", "home_data" })
                 PlayerPrefs.DeleteKey(Prefix + key);
         }
 
