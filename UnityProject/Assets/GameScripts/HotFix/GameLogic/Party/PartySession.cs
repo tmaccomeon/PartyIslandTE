@@ -34,7 +34,7 @@ namespace LobbySync.Demo.PartyIsland
         public PartyTransport transport = PartyTransport.Kcp;
         public bool startLocalServer = true;
         public string serverHost = "127.0.0.1";
-        [Range(0, 12)] public int botCount = 5;
+        [Range(0, 12)] public int botCount = 7;
         public bool autoPilot;
         public PartyServerOptions serverOptions = new PartyServerOptions();
         public SyncClientConfig clientConfig = new SyncClientConfig();

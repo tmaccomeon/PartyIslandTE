@@ -25,8 +25,8 @@ namespace LobbySync.Demo.PartyIsland
     {
         static readonly double[,] WanderPoints =
         {
-            { 0, 0 }, { -3, -2 }, { 2.5, 2 }, { -1, 3.5 }, { 0, 8.5 }, { -6, 3 }, { 8, 4 }, { -8.5, -3 }, { 12, 8 }, { -12.5, 3 },
-            { 2, -6 }, { -6, -8 }, { 10, 0 }, { -3, 9.5 }, { 6, 9 }, { 14.5, 0 }, { -1.5, -4.5 }, { 5, 3 }
+            { 0, 0 }, { -3, -2 }, { 2.5, 2 }, { -1, 3.5 }, { 2, 8.5 }, { -8.5, 3 }, { 9.5, 5.5 }, { -8.5, -3 }, { 11.5, 6.5 }, { -12.5, 3 },
+            { 2, -6 }, { -8.5, -8.5 }, { 10, 0 }, { -3, 9.5 }, { 3, 9 }, { 14.5, 0 }, { -1.5, -4.5 }, { 5, 3 }
         };
 
         readonly int seed;
@@ -38,14 +38,14 @@ namespace LobbySync.Demo.PartyIsland
         byte emote;
         double lastX, lastZ;
 
-        /// <summary>按种子分配性格：每 6 个里 2 个爱抢金币、2 个爱玩游乐设施、1 个爱捣乱、1 个爱逛。</summary>
+        /// <summary>按种子分配性格：使小游戏、游乐园与四方群岛同时各有机器人分布。</summary>
         static readonly PartyBotMood[] MoodBySeed =
         {
-            PartyBotMood.RideFan, PartyBotMood.Collector, PartyBotMood.Troublemaker,
-            PartyBotMood.RideFan, PartyBotMood.Collector, PartyBotMood.Wanderer
+            PartyBotMood.Wanderer, PartyBotMood.Collector, PartyBotMood.Troublemaker, PartyBotMood.RideFan,
+            PartyBotMood.Collector, PartyBotMood.Wanderer, PartyBotMood.RideFan, PartyBotMood.Wanderer
         };
 
-        public PartyBot(int seed) : this(seed, MoodBySeed[(seed < 0 ? -seed : seed) % 6]) { }
+        public PartyBot(int seed) : this(seed, MoodBySeed[(seed < 0 ? -seed : seed) % MoodBySeed.Length]) { }
 
         /// <summary>指定性格（测试和演示用）。</summary>
         public PartyBot(int seed, PartyBotMood mood)
@@ -54,6 +54,7 @@ namespace LobbySync.Demo.PartyIsland
             rng = (uint)(this.seed * 2654435761u + 12345u) | 1u;
             Mood = mood;
             InitPark();
+            InitArchipelago();
             dashCooldown = 150 + Next(600);
             grabCooldown = 300 + Next(900);
             pauseTicks = 20 + Next(60);
@@ -78,6 +79,14 @@ namespace LobbySync.Demo.PartyIsland
                 if (b.Kind == PartyBlockKind.Tree || b.Kind == PartyBlockKind.Fence) continue;
                 if (x > b.Box.Min.X.ToDouble() && x < b.Box.Max.X.ToDouble() && z > b.Box.Min.Z.ToDouble() && z < b.Box.Max.Z.ToDouble()) return true;
             }
+            for (int i = 0; i < PartyArchipelagoLevel.Blocks.Length; i++)
+            {
+                ArchipelagoBlock b = PartyArchipelagoLevel.Blocks[i];
+                if (b.Kind == ArchipelagoBlockKind.Rail || b.Kind == ArchipelagoBlockKind.PropSolid ||
+                    b.Kind == ArchipelagoBlockKind.PoolWall || b.Kind == ArchipelagoBlockKind.Reef ||
+                    b.Kind == ArchipelagoBlockKind.Tower) continue;
+                if (x > b.Box.Min.X.ToDouble() && x < b.Box.Max.X.ToDouble() && z > b.Box.Min.Z.ToDouble() && z < b.Box.Max.Z.ToDouble()) return true;
+            }
             return false;
         }
 
@@ -89,6 +98,13 @@ namespace LobbySync.Demo.PartyIsland
             {
                 PartyBlock b = PartyLevel.Blocks[i];
                 if (b.Box.Max.Y.ToDouble() <= feetY + 0.25) continue;
+                if (x > b.Box.Min.X.ToDouble() - margin && x < b.Box.Max.X.ToDouble() + margin &&
+                    z > b.Box.Min.Z.ToDouble() - margin && z < b.Box.Max.Z.ToDouble() + margin) return true;
+            }
+            for (int i = 0; i < PartyArchipelagoLevel.Blocks.Length; i++)
+            {
+                ArchipelagoBlock b = PartyArchipelagoLevel.Blocks[i];
+                if (b.Box.Max.Y.ToDouble() <= feetY + 0.25 || b.Box.Min.Y.ToDouble() >= feetY + 1.2) continue;
                 if (x > b.Box.Min.X.ToDouble() - margin && x < b.Box.Max.X.ToDouble() + margin &&
                     z > b.Box.Min.Z.ToDouble() - margin && z < b.Box.Max.Z.ToDouble() + margin) return true;
             }
@@ -125,12 +141,16 @@ namespace LobbySync.Demo.PartyIsland
             if (grabCooldown > 0) grabCooldown--;
             if (emoteCooldown > 0) emoteCooldown--;
 
-            // 游乐园行程（爱玩设施的一直在；别的性格偶尔去）：这一帧的输入由它决定
+            // 游乐园与群岛探索行程：这一帧若被远岛行程接管，则直接返回
             if (ParkThink(sim, playerId, me, self, ref input)) return input;
+            if (ArchipelagoThink(sim, playerId, me, self, ref input)) return input;
 
             bool playing = sim.Phase == PartyGamePhase.Playing && self.InGame;
+            bool waitingInArena = sim.Phase == PartyGamePhase.Idle && sim.PhaseTimer == 0 && sim.CountInArena() > 0;
             bool gameOpen = sim.Phase == PartyGamePhase.Countdown || (sim.Phase == PartyGamePhase.Idle && sim.PhaseTimer == 0);
-            bool joins = Mood == PartyBotMood.Collector ? gameOpen : (sim.Phase == PartyGamePhase.Countdown && seed % 2 == 0 || Mood == PartyBotMood.Troublemaker && sim.Phase == PartyGamePhase.Countdown);
+            bool joins = Mood == PartyBotMood.Collector
+                ? gameOpen
+                : (waitingInArena || sim.Phase == PartyGamePhase.Countdown && (seed % 2 == 0 || Mood == PartyBotMood.Troublemaker));
 
             // ---- 决定去哪 ----
             bool hurry = false, mustMove = false;
@@ -182,7 +202,11 @@ namespace LobbySync.Demo.PartyIsland
             }
             else if (!hasTarget)
             {
-                if (Mood != PartyBotMood.Collector || (sim.Phase == PartyGamePhase.Idle && sim.PhaseTimer > 0)) MaybeStartTrip();
+                if (Mood != PartyBotMood.Collector)
+                {
+                    MaybeStartIslandTrip(sim);
+                    MaybeStartTrip();
+                }
                 PickWanderTarget(x, z);
             }
 

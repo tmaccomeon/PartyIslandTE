@@ -82,8 +82,16 @@ namespace LobbySync.Demo.PartyIsland
             switch (sim.Phase)
             {
                 case PartyGamePhase.Idle:
-                    showBanner = sim.CountInArena() > 0 && sim.PhaseTimer == 0;
-                    _bannerText.text = inArena ? "再来 " + Mathf.Max(0, sim.Rules.MinPlayersToStart - sim.CountInArena()) + " 人就开始抢金币" : "有人在沙地等你抢金币";
+                    if (sim.PhaseTimer > 0)
+                    {
+                        showBanner = inArena;
+                        _bannerText.text = "本轮休整中，" + (sim.PhaseTimer / rate + 1) + " 秒后开启下一轮";
+                    }
+                    else
+                    {
+                        showBanner = sim.CountInArena() > 0;
+                        _bannerText.text = inArena ? "再来 " + Mathf.Max(0, sim.Rules.MinPlayersToStart - sim.CountInArena()) + " 人就开始抢金币" : "有人在沙地等你抢金币";
+                    }
                     break;
                 case PartyGamePhase.Countdown:
                     showBanner = true;
@@ -110,7 +118,7 @@ namespace LobbySync.Demo.PartyIsland
                         _builder.Append("<color=#").Append(PartyUIBuilder.Hex(p.Id == client.PlayerId ? PartyUIBuilder.Gold : view.ColorFor(p.Id))).Append('>');
                         _builder.Append(p.Id == client.PlayerId ? "<b>" : "").Append(client.NameOf(p.Id)).Append(' ').Append(p.Score).Append(p.Id == client.PlayerId ? "</b>" : "").Append("</color>");
                     }
-                    if (me != null && !me.InGame) _builder.Append("　（你在观战）");
+                    if (me != null && !me.InGame) _builder.Append("　（走进沙地即可加入）");
                     score = _builder.ToString();
                     if (me != null && me.Score != _lastMyScore)
                     {
@@ -120,6 +128,12 @@ namespace LobbySync.Demo.PartyIsland
                     break;
                 case PartyGamePhase.Results:
                     _lastMyScore = 0;
+                    if (inArena && sim.Config.ShowResults == 0)
+                    {
+                        showBanner = true;
+                        int nextSecs = (sim.PhaseTimer + sim.Rules.IdleCooldownTicks) / rate + 1;
+                        _bannerText.text = "本局结束！" + nextSecs + " 秒后可抢下一轮";
+                    }
                     break;
             }
 

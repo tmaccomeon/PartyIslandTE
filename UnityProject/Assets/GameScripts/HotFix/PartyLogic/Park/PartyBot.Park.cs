@@ -101,7 +101,7 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>别的性格偶尔也去游乐园：玩一两样就回来。</summary>
         void MaybeStartTrip()
         {
-            if (tripActive || Mood == PartyBotMood.RideFan || Next(100) >= 3) return;
+            if (tripActive || islandTripActive || Mood == PartyBotMood.RideFan || Mood == PartyBotMood.Collector || Next(100) >= 3) return;
             tripActive = true;
             tripReturning = false;
             tripLeft = 1 + Next(2);

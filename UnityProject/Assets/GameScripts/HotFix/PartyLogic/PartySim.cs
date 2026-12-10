@@ -649,6 +649,17 @@ namespace LobbySync.Demo.PartyIsland
 
                 case PartyGamePhase.Playing:
                     if (coins.Count < rules.MaxCoins && PhaseTimer % rules.CoinSpawnInterval == 0) SpawnCoin();
+                    for (int i = 0; i < players.Count; i++)
+                    {
+                        PartyPlayer p = players[i];
+                        if (p.InGame || p.Ride.Riding) continue;
+                        FixBody b = physics.GetBody(p.Id);
+                        if (b != null && b.HeldBy == 0 && physics.IsInside(PartyLevel.ArenaTrigger, p.Id))
+                        {
+                            p.InGame = true;
+                            p.Score = 0;
+                        }
+                    }
                     CollectCoins();
                     if (--PhaseTimer > 0) break;
                     Phase = PartyGamePhase.Results;

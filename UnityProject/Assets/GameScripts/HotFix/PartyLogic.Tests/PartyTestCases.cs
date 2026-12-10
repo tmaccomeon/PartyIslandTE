@@ -19,7 +19,8 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 new KeyValuePair<string, Action>("派对小岛·6 个机器人跑 2 分钟：两个世界逐帧哈希相同，快照恢复后继续相同，期间打完一局", Determinism),
                 new KeyValuePair<string, Action>("派对小岛·机器人节奏：速度、冲刺占比、冲撞和抓举频率在像人的范围内", BotPacing),
                 new KeyValuePair<string, Action>("派对小岛·联网（进程内假网络）：登录、名单、聊天、5 个客户端含中途加入逐帧一致并打完一局", () => Console.WriteLine("    " + OverMemory())),
-                new KeyValuePair<string, Action>("派对小岛·配置：登录时校验数值配置哈希，不一致的客户端被拒绝", ConfigHashReject)
+                new KeyValuePair<string, Action>("派对小岛·配置：登录时校验数值配置哈希，不一致的客户端被拒绝", ConfigHashReject),
+                new KeyValuePair<string, Action>("派对小岛·机器人分散到多座岛屿：西岛、南岛、北岛、家园岛、游乐园均有造访且抢金币可连开多轮", BotsSpreadAcrossIslands)
             };
             cases.AddRange(ParkCases());
             return cases;
@@ -376,7 +377,7 @@ namespace LobbySync.Demo.PartyIsland.Tests
             coin = rig.Sim.Coins[0];
             rig.Teleport(3, coin.X, F(0), coin.Z);
             rig.Run(2);
-            Check(rig.Sim.GetPlayer(3).Score == 0, "没参赛的人碰金币不得分");
+            Check(rig.Sim.GetPlayer(3).InGame && rig.Sim.GetPlayer(3).Score == 1, "开局后走进沙地应该允许中途加入抢金币并捡分");
             for (int i = 0; i < 2; i++)
             {
                 coin = rig.Sim.Coins[0];
@@ -388,14 +389,30 @@ namespace LobbySync.Demo.PartyIsland.Tests
 
             rig.Run(300);
             Check(rig.Sim.Phase == PartyGamePhase.Results && rig.Sim.RoundsCompleted == 1, "时间到应该结算");
-            Check(rig.Sim.Ranking.Count == 2 && rig.Sim.Ranking[0].PlayerId == 2 && rig.Sim.Ranking[0].Score == 2 && rig.Sim.Ranking[1].PlayerId == 1,
-                "排名应该是玩家 2 第一、玩家 1 第二");
+            Check(rig.Sim.Ranking.Count == 3 && rig.Sim.Ranking[0].PlayerId == 2 && rig.Sim.Ranking[0].Score == 2,
+                "排名应该是玩家 2 第一，中途加入的玩家 3 也进榜");
             Check(rig.Sim.Coins.Count == 0, "结算时金币应该清空");
             rig.Teleport(1, F(0), F(0), F(2));
             rig.Teleport(2, F(0), F(0), F(-2));
             rig.Run(70);
             Check(rig.Sim.Phase == PartyGamePhase.Idle && !rig.Sim.GetPlayer(1).InGame, "结算完应该回到空闲");
             Check(rig.Sim.GetPlayer(2).TotalCoins == 2, "累计金币应该保留");
+
+            // 第二轮验证：休整结束后再次走进沙地，能顺利开启第二轮并继续抢金币
+            rig.Run(40);
+            Check(rig.Sim.Phase == PartyGamePhase.Idle && rig.Sim.PhaseTimer == 0, "休整倒计时结束后应该允许立即开启下一轮");
+            rig.Teleport(1, F(8), F(0), F(-6));
+            rig.Teleport(2, F(12), F(0), F(-6));
+            rig.Run(5);
+            Check(rig.Sim.Phase == PartyGamePhase.Countdown, "第二轮两人进场应该开始倒计时，实际 " + rig.Sim.Phase);
+            rig.Run(70);
+            Check(rig.Sim.Phase == PartyGamePhase.Playing && rig.Sim.Coins.Count >= 1, "第二轮倒计时结束应该开局并刷出金币，实际 " + rig.Sim.Phase + " 金币=" + rig.Sim.Coins.Count);
+            coin = rig.Sim.Coins[0];
+            rig.Teleport(1, coin.X, F(0), coin.Z);
+            rig.Run(2);
+            Check(rig.Sim.GetPlayer(1).Score == 1 && rig.Sim.GetPlayer(1).TotalCoins == 2, "第二轮碰到金币应正常得分并累加总金币");
+            rig.Run(300);
+            Check(rig.Sim.Phase == PartyGamePhase.Results && rig.Sim.RoundsCompleted == 2, "第二轮时间到应该完成结算，RoundsCompleted=" + rig.Sim.RoundsCompleted);
         }
 
         static void Determinism()
@@ -507,8 +524,8 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 foreach (PartyEvent e in sim.Events)
                 {
                     counts[e.Kind] = counts.TryGetValue(e.Kind, out int n) ? n + 1 : 1;
-                    // 游乐园里上台阶只能跳，这些不算“乱跳”
-                    if (e.Kind == PartyEventKind.Jump && e.Position.X > F(15)) parkJumps++;
+                    // 游乐园和北侧天空浮岛上台阶只能跳，这些不算主城“乱跳”
+                    if (e.Kind == PartyEventKind.Jump && (e.Position.X > F(15) || e.Position.Z > F(18))) parkJumps++;
                 }
                 foreach (int id in bots.Keys)
                 {
@@ -1911,6 +1928,64 @@ namespace LobbySync.Demo.PartyIsland.Tests
             HomePlacement restoredKitchen = restoredHome.FindAtCell(17, 4);
             Check(restoredKitchen != null && restoredKitchen.ItemId == 10, "反序列化后厨房应在移动后的新坐标");
             Check(home.TryRemove(kitchen.Uid) && !home.TryPlace(10, 15, 5, 0, out _), "收起家具成功，且不能放在已被占用格");
+        }
+
+        static void BotsSpreadAcrossIslands()
+        {
+            var codec = new PartyInputCodec();
+            var world = new LockstepWorld<PartyInput>(new PartySim(), codec);
+            var sim = (PartySim)world.Simulation;
+            var bots = new Dictionary<int, PartyBot>();
+            var visitedPark = new HashSet<int>();
+            var visitedWest = new HashSet<int>();
+            var visitedSouth = new HashSet<int>();
+            var visitedHome = new HashSet<int>();
+            var visitedNorth = new HashSet<int>();
+
+            const int totalFrames = 6300;
+            for (int frame = 1; frame <= totalFrames; frame++)
+            {
+                var data = new FrameData { Frame = frame };
+                if (frame == 1)
+                {
+                    for (int id = 1; id <= 7; id++)
+                    {
+                        bots[id] = new PartyBot(id);
+                        data.Commands.Add(new FrameCommand { Kind = FrameCommandKind.Join, PlayerId = id });
+                    }
+                }
+                foreach (KeyValuePair<int, PartyBot> pair in bots)
+                {
+                    if (!world.HasPlayer(pair.Key)) continue;
+                    PartyInput input = pair.Value.Think(sim, pair.Key);
+                    var writer = new ByteWriter(8);
+                    codec.Write(writer, in input);
+                    data.Commands.Add(new FrameCommand { Kind = FrameCommandKind.Input, PlayerId = pair.Key, Payload = writer.ToArray() });
+                }
+                world.Apply(data);
+
+                for (int id = 1; id <= 7; id++)
+                {
+                    FixBody body = sim.Physics.GetBody(id);
+                    if (body == null) continue;
+                    double bx = body.Position.X.ToDouble(), by = body.Position.Y.ToDouble(), bz = body.Position.Z.ToDouble();
+                    if (bx > 34 && bz > -22) visitedPark.Add(id);
+                    if (bx < -25) visitedWest.Add(id);
+                    if (bz < -22 && bx > -22 && bx < 22) visitedSouth.Add(id);
+                    if (bx >= 30 && bz <= -24) visitedHome.Add(id);
+                    if (bz >= 28 && by >= 1.8) visitedNorth.Add(id);
+                }
+            }
+
+            Console.WriteLine("    [群岛分布] 3.5分钟 7机器人造访记录：游乐园[" + string.Join(",", visitedPark) + "] 西海岸[" + string.Join(",", visitedWest) +
+                              "] 南商场[" + string.Join(",", visitedSouth) + "] 梦幻家园[" + string.Join(",", visitedHome) + "] 北浮岛[" + string.Join(",", visitedNorth) +
+                              "] 抢金币局数=" + sim.RoundsCompleted);
+            Check(visitedPark.Count >= 2, "游乐园应至少有 2 个机器人到访");
+            Check(visitedWest.Count >= 1, "西侧阳光海滨嘉年华岛应有机器人到访");
+            Check(visitedSouth.Count >= 1, "南侧阳光商场岛应有机器人到访");
+            Check(visitedHome.Count >= 1, "东南 6 号梦幻家园岛应有机器人到访");
+            Check(visitedNorth.Count >= 1, "北侧天空浮岛应有机器人到访");
+            Check(sim.RoundsCompleted >= 2, "机器人分散各岛后主城抢金币也应能连开并完成至少 2 轮，实际 " + sim.RoundsCompleted);
         }
     }
 }

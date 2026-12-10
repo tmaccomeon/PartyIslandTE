@@ -41,8 +41,8 @@ namespace LobbySync.Demo.PartyIsland
         // ---- TbMiniGame ----
         public int CountdownFrames = 150;
         public int PlayFrames = 1800;
-        public int ResultFrames = 240;
-        public int IdleCooldownFrames = 600;
+        public int ResultFrames = 120;
+        public int IdleCooldownFrames = 150;
         public int MinPlayers = 2;
         public int MaxCoins = 6;
         public int CoinSpawnIntervalFrames = 30;
