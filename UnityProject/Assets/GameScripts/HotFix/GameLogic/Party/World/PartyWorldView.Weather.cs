@@ -25,6 +25,28 @@ namespace LobbySync.Demo.PartyIsland
             Weather.FlashScale = PartySettings.Shake ? 1f : 0.35f;      // 关了“镜头震动”的人多半也不喜欢强闪
             Weather.Muted = MuteWorld;
             Weather.Update(client.Sync.World.Frame, alpha, sim.Config.WeatherSchedule, PartyWeatherSource.LockFor(sim), Camera, deltaTime);
+            if (PostProcess != null)
+            {
+                TimeOfDayLook tl = Weather.TimeLook;
+                WeatherLook wl = Weather.Look;
+                PostProcess.QualityLevel = PartySettings.Quality;
+                PostProcess.Enabled = true;
+                float bloom = Mathf.Lerp(0.32f, 0.50f, tl.Sunset) + tl.Night * 0.42f;
+                float thresh = Mathf.Lerp(0.96f, 0.88f, tl.Sunset) - tl.Night * 0.16f - wl.RainAmount * 0.04f;
+                PostProcess.BloomIntensity = Mathf.Clamp(bloom, 0.20f, 0.82f);
+                PostProcess.BloomThreshold = Mathf.Clamp(thresh, 0.72f, 1.02f);
+                PostProcess.Vibrance = Mathf.Lerp(0.15f, 0.09f, wl.Wetness * 0.55f + tl.Night * 0.25f);
+                PostProcess.WarmLift = Color.Lerp(
+                    Color.Lerp(new Color(1.03f, 1.01f, 0.98f, 1f), new Color(1.06f, 0.98f, 0.92f, 1f), tl.Sunset),
+                    new Color(0.97f, 0.99f, 1.04f, 1f),
+                    tl.Night * 0.85f);
+                PostProcess.ShadowGrade = Color.Lerp(
+                    Color.Lerp(new Color(0.96f, 0.97f, 1.03f, 1f), new Color(1.01f, 0.95f, 1.02f, 1f), tl.Sunset),
+                    new Color(0.92f, 0.94f, 1.04f, 1f),
+                    tl.Night);
+                PostProcess.Vignette = Mathf.Lerp(0.11f, 0.20f, tl.Night * 0.7f + wl.RainAmount * 0.35f);
+                PostProcess.PhotoWarmth = PhotoCameraActive ? 0.22f : 0f;
+            }
         }
 
         /// <summary>

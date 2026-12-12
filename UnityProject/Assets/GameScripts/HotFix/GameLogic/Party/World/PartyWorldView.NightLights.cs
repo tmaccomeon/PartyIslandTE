@@ -71,18 +71,13 @@ namespace LobbySync.Demo.PartyIsland
                     new Color(1f, 0.80f, 0.48f), pointLights[i].w, 1.75f);
             }
 
-            // 2. 四岛道路与地标路灯发光灯球（使用自定义 PartyIsland/NightGlow + 柔和光晕片，打完包依然璀璨自发光）
+            // 2. 四岛道路与地标路灯发光灯球（主城灯柱改在 WorldBuilder 内随灯柱同生同灭；仅保留已落地灯柱/灯座）
             Vector3[] bulbSpots =
             {
-                new Vector3(-4.5f, 2.38f, -4.5f), new Vector3(4.5f, 2.38f, 3.8f), new Vector3(4.5f, 2.38f, -4.2f),
-                new Vector3(6.8f, 3.45f, 2.2f), new Vector3(11.2f, 3.45f, 2.2f),
-                new Vector3(-18.5f, 1.35f, -1.8f), new Vector3(-23.5f, 1.35f, 1.8f),
-                new Vector3(-37.8f, 2.8f, 15.2f), new Vector3(-28.2f, 2.8f, 15.2f),
                 new Vector3(34.5f, 3.8f, 5.4f), new Vector3(34.5f, 3.8f, 10.6f),
                 new Vector3(36.5f, 2.38f, 4.9f), new Vector3(44.6f, 2.38f, 4.1f), new Vector3(39.2f, 2.38f, -5.2f),
                 new Vector3(45.6f, 2.38f, -10.4f), new Vector3(52.5f, 2.38f, -10.5f), new Vector3(47.0f, 2.38f, -0.1f),
                 new Vector3(56.4f, 2.38f, -0.1f), new Vector3(59.7f, 2.38f, 3.2f), new Vector3(61.0f, 2.38f, 14.0f),
-                new Vector3(-2.0f, 5.2f, 28.8f), new Vector3(2.0f, 5.2f, 28.8f),
                 new Vector3(-5.2f, 4.42f, 33.5f), new Vector3(5.6f, 4.42f, 33.5f),
                 new Vector3(-5.2f, 4.42f, 42.5f), new Vector3(7.2f, 4.42f, 42.5f),
                 new Vector3(-4.8f, 7.62f, 51.5f), new Vector3(7.6f, 7.62f, 51.5f),
@@ -142,8 +137,8 @@ namespace LobbySync.Demo.PartyIsland
             {
                 lighthouseBeamMat = new Material(beamSrc);
                 if (lighthouseBeamMat.HasProperty("_MainTex")) lighthouseBeamMat.mainTexture = Texture2D.whiteTexture;
-                Mesh outerCone = CreateBeamCone(0.65f, 5.8f, 38f, 24);
-                Mesh innerCone = CreateBeamCone(0.30f, 2.4f, 30f, 20);
+                Mesh outerCone = CreateBeamCone(0.65f, 7.6f, 48f, 24);
+                Mesh innerCone = CreateBeamCone(0.32f, 3.4f, 38f, 20);
                 for (int dir = -1; dir <= 1; dir += 2)
                 {
                     AddBeamConeChild("LighthouseBeamCone", outerCone, dir);
@@ -180,13 +175,13 @@ namespace LobbySync.Demo.PartyIsland
             nightBulbs.Add(new GlowBulb
             {
                 Material = mat,
-                OffColor = new Color(0.68f, 0.68f, 0.72f, 1f),
+                OffColor = new Color(0.95f, 0.93f, 0.85f, 1f),
                 OnColor = new Color(1.00f, 0.85f, 0.40f, 1f),
                 EmissionBoost = emissionBoost,
                 Position = bulbPos,
                 ManualLight = ptLight
             });
-            AddGlowHalo(parent, bulbPos, haloSize);
+            AddGlowHalo(parent, bulbPos, Mathf.Max(haloSize, 1.15f));
         }
 
         public bool ToggleLampNear(Vector3 basePos)
@@ -274,8 +269,8 @@ namespace LobbySync.Demo.PartyIsland
             var uvs = new Vector2[vertCount];
             var tris = new int[sides * 6];
             float ny = -(r1 - r0) / Mathf.Max(0.01f, length);
-            Color startCol = new Color(1f, 0.92f, 0.58f, 0.92f);
-            Color endCol = new Color(1f, 0.82f, 0.40f, 0.0f);
+            Color startCol = new Color(1f, 0.94f, 0.64f, 1.0f);
+            Color endCol = new Color(1f, 0.85f, 0.45f, 0.25f);
             for (int i = 0; i <= sides; i++)
             {
                 float ang = i * Mathf.PI * 2f / sides;
@@ -339,6 +334,12 @@ namespace LobbySync.Demo.PartyIsland
             });
         }
 
+        public void SetLighthouseBeamYawForShot(float yawDegrees)
+        {
+            if (lighthouseBeamPivot != null)
+                lighthouseBeamPivot.localRotation = Quaternion.Euler(0f, yawDegrees, 0f);
+        }
+
         void UpdateNightLights(float deltaTime)
         {
             if (Weather == null) return;
@@ -391,18 +392,18 @@ namespace LobbySync.Demo.PartyIsland
                 if (h.Material == null) continue;
                 if (h.IsFxGlow)
                 {
-                    if (h.Material.HasProperty("_Color")) h.Material.SetColor("_Color", new Color(1f, 0.80f, 0.34f, Mathf.Clamp01(itemGlow * 0.50f)));
-                    if (h.Material.HasProperty("_Emission")) h.Material.SetFloat("_Emission", 1.8f);
+                    if (h.Material.HasProperty("_Color")) h.Material.SetColor("_Color", new Color(1f, 0.82f, 0.36f, Mathf.Clamp01(itemGlow * 0.82f)));
+                    if (h.Material.HasProperty("_Emission")) h.Material.SetFloat("_Emission", 2.15f);
                 }
                 else if (h.Material.HasProperty("_TintColor"))
                 {
-                    h.Material.SetColor("_TintColor", new Color(1f, 0.82f, 0.38f, itemGlow * 0.55f));
+                    h.Material.SetColor("_TintColor", new Color(1f, 0.82f, 0.38f, Mathf.Clamp01(itemGlow * 0.78f)));
                 }
             }
 
             if (lighthouseBeamPivot != null)
             {
-                lighthouseBeamPivot.Rotate(0f, 28f * deltaTime, 0f, Space.World);
+                lighthouseBeamPivot.Rotate(0f, 15f * deltaTime, 0f, Space.World);
                 float beamGlow = Mathf.Clamp01(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.38f, 0.85f, Weather.TimeLook.Night)) + lighthousePulseBoost);
                 bool showBeam = beamGlow > 0.04f;
                 for (int i = 0; i < lighthouseBeamPivot.childCount; i++)
@@ -414,9 +415,9 @@ namespace LobbySync.Demo.PartyIsland
                 if (lighthouseBeamMat != null)
                 {
                     if (lighthouseBeamMat.HasProperty("_Color"))
-                        lighthouseBeamMat.SetColor("_Color", new Color(1f, 0.90f, 0.56f, beamGlow * 0.46f));
+                        lighthouseBeamMat.SetColor("_Color", new Color(1f, 0.92f, 0.60f, beamGlow * 0.95f));
                     else if (lighthouseBeamMat.HasProperty("_TintColor"))
-                        lighthouseBeamMat.SetColor("_TintColor", new Color(1f, 0.86f, 0.48f, beamGlow * 0.46f));
+                        lighthouseBeamMat.SetColor("_TintColor", new Color(1f, 0.88f, 0.52f, beamGlow * 0.95f));
                 }
             }
         }

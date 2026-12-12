@@ -624,6 +624,8 @@ namespace LobbySync.Demo.PartyIsland
             }
             bool studioActive = WardrobeCameraActive || PetCameraActive;
             Vector3 localStudioPos = localActor != null && localActor.Root != null ? localActor.Root.position : Vector3.zero;
+            bool hasLocalActor = localActor != null && localActor.Root != null;
+            Vector3 localPosForGreet = localActor != null ? localActor.Position.Current : Vector3.zero;
             foreach (Actor actor in actors.Values)
             {
                 Vector3 position = actor.Position.Sample(alpha);
@@ -675,7 +677,8 @@ namespace LobbySync.Demo.PartyIsland
                     }
                     if (actor.TeamRing != null)
                     {
-                        actor.TeamRing.gameObject.SetActive(show);
+                        bool showRing = show && !(actor.Id == client.PlayerId && PhotoCameraActive);
+                        actor.TeamRing.gameObject.SetActive(showRing);
                         actor.TeamRing.localPosition = new Vector3(position.x, ground + 0.056f, position.z);
                         actor.TeamRing.localScale = Vector3.one;
                     }
@@ -728,9 +731,11 @@ namespace LobbySync.Demo.PartyIsland
                 if (actor.Humanoid != null)
                 {
                     bool pushingCrate = player.State == PartyPlayerState.Normal && body.Grounded && body.Carrying == 0 && moveSpeed > 0.25f && IsPushingCrate(body, facing);
-                    string state = sittingHome
-                        ? (homeSitSleep ? "GroundSitIdleLoop" : "BenchSitIdleLoop")
-                        : ChooseHumanoidClip(player, body, localControl, moveSpeed, pushingCrate, actor.Clip == "Locomotion");
+                    string state = (actor.Id == client.PlayerId && PhotoCameraActive)
+                        ? PhotoPoseClipName(PhotoPoseIndex)
+                        : (sittingHome
+                            ? (homeSitSleep ? "GroundSitIdleLoop" : "BenchSitIdleLoop")
+                            : ChooseHumanoidClip(player, body, localControl, moveSpeed, pushingCrate, actor.Clip == "Locomotion"));
                     float shownSpeed = deltaTime > 0.0001f ? new Vector2(moved.x, moved.z).magnitude / deltaTime : moveSpeed;
                     float effectiveSpeed = Mathf.Min(moveSpeed, Mathf.Lerp(moveSpeed, shownSpeed, 0.35f));
                     float walkRef = sim.Config.WalkSpeedMmps / 1000f;
@@ -793,9 +798,16 @@ namespace LobbySync.Demo.PartyIsland
                             }
                         }
                     }
+                    if (actor.HeadLook == null)
+                    {
+                        actor.HeadLook = actor.Humanoid.gameObject.GetComponent<PartyHeadLookAt>()
+                            ?? actor.Humanoid.gameObject.AddComponent<PartyHeadLookAt>();
+                        actor.HeadLook.Init(actor.Humanoid, actor.Root);
+                    }
+                    UpdateActorHeadLookAndGreeting(actor, player, position, hasLocalActor, localPosForGreet, deltaTime);
                     if (actor.FaceRenderer != null)
                     {
-                        string expression = sittingHome ? "happy" : AvatarFaceFor(player, body);
+                        string expression = (sittingHome || (actor.Id == client.PlayerId && PhotoCameraActive)) ? "happy" : AvatarFaceFor(player, body);
                         if (expression != actor.FaceExpression)
                         {
                             Material faceMaterial = assets.GetMaterial("avatar_face_" + actor.LookIndex + "_" + expression);
@@ -901,10 +913,43 @@ namespace LobbySync.Demo.PartyIsland
                     if (actor.StepTimer <= 0f)
                     {
                         actor.StepTimer = (soundMode == "sprint" ? 0.22f : 0.33f) / Mathf.Max(0.3f, actor.AnimSpeed);
-                        Play("step", position, 0.25f, FootstepSurface(position));
-                        if (soundMode == "sprint") fx.Dust(position, 1);
+                        int surface = FootstepSurface(position);
+                        Play("step", position, 0.25f, surface);
+                        fx.StepSurface(position, surface, soundMode == "sprint");
                     }
                 }
+            }
+        }
+
+        void UpdateActorHeadLookAndGreeting(Actor actor, PartyPlayer player, Vector3 position, bool hasLocalActor, Vector3 localPos, float deltaTime)
+        {
+            if (actor.HeadLook == null) return;
+            if (actor.Id == client.PlayerId)
+            {
+                if (PhotoCameraActive && Camera != null)
+                {
+                    actor.HeadLook.SetTarget(Camera.transform.position, PhotoPoseIndex != 4);
+                }
+                else if (player.State == PartyPlayerState.Normal && CurrentInteract.Valid && (CurrentInteract.WorldPos - position).sqrMagnitude <= 20.25f)
+                {
+                    actor.HeadLook.SetTarget(CurrentInteract.WorldPos, true);
+                }
+                else
+                {
+                    actor.HeadLook.SetTarget(Vector3.zero, false);
+                }
+                return;
+            }
+
+            actor.GreetCooldown = Mathf.Max(0f, actor.GreetCooldown - deltaTime);
+            bool nearLocal = hasLocalActor && !PhotoCameraActive && !WardrobeCameraActive && !PetCameraActive && player.State == PartyPlayerState.Normal;
+            float distSqr = nearLocal ? (localPos - position).sqrMagnitude : 999f;
+            actor.HeadLook.SetTarget(localPos + Vector3.up * 1.12f, nearLocal && distSqr <= 17.64f);
+            if (nearLocal && distSqr <= 12.96f && actor.GreetCooldown <= 0f)
+            {
+                actor.GreetCooldown = 28f + (Mathf.Abs(actor.Id) % 7) * 2.5f;
+                string[] greetings = { "嗨！一起玩呀~", "这里的风景真好看！", "去弹彩虹钢琴吧♪", "今天天气真不错~", "你的打扮好可爱！" };
+                PartyHud.Current?.ShowNpcGreeting(actor.Id, greetings[Mathf.Abs(actor.Id + sim.Frame / 90) % greetings.Length]);
             }
         }
     }

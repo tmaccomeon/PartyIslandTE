@@ -93,6 +93,8 @@ namespace LobbySync.Demo.PartyIsland
         public void EnableHome(string outputFolder) { folder = outputFolder; specialMode = 11; enabledRun = true; Run().Forget(); }
         /// <summary>--shots-detail 目录：长椅真坐姿、萌宠打地鼠街机、童话邮筒心愿单、泡泡机+烟花特效、夜灯开关与6号岛家具防穿模。</summary>
         public void EnableDetail(string outputFolder) { folder = outputFolder; specialMode = 12; enabledRun = true; Run().Forget(); }
+        /// <summary>--shots-quality2 目录：奶油糖果风全景、彩虹钢琴步道、拍立得自拍模式、六岛全览快速传送、夜景流萤串灯、日落生态海面与雨天湿滑反光。</summary>
+        public void EnableQuality2(string outputFolder) { folder = outputFolder; specialMode = 13; enabledRun = true; Run().Forget(); }
 
         public void EnablePerf() => logPerformance = true;
 
@@ -334,6 +336,7 @@ namespace LobbySync.Demo.PartyIsland
             else if (specialMode == 10) await FeedbackShots();
             else if (specialMode == 11) await HomeShots();
             else if (specialMode == 12) await DetailShots();
+            else if (specialMode == 13) await Quality2Shots();
             Debug.Log("[截图] 完成：第 " + client.Sync.World.Frame + " 帧，打完 " + sim.RoundsCompleted + " 局");
             Application.Quit();
         }
@@ -1374,6 +1377,90 @@ namespace LobbySync.Demo.PartyIsland
             rig.Distance = 7.6f;
             await WaitRealtime(0.55f);
             await Shot("06_home_diy_collision", 0.2f);
+
+            PartyWeatherSource.ShotLockOverride = -1;
+            PartyWeatherSource.LocalWeatherOverride = -2;
+            PartyWeatherSource.TimeOverride = -1;
+        }
+
+        async UniTask Quality2Shots()
+        {
+            if (client.PetOf(client.PlayerId).Kind <= 0)
+                client.SendPet(3, 0, "棉花糖");
+
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Sunny;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
+
+            PartyCameraRig rig = game.View.Rig;
+            rig.StopCinematic();
+
+            // 1. 白天奶油糖果风主城广场：Shader 柔和阴影与风吹树叶、彩蝶、门头串灯、海岸礁石与 HUD“拍照 C”按钮
+            await WalkTo(0.5f, -3.5f, 8f, 0.45f, false);
+            rig.Yaw = 22f;
+            rig.Pitch = 19f;
+            rig.Distance = 9.2f;
+            await WaitRealtime(0.85f);
+            game.Hud.ClearGoSplashForShot();
+            await WaitRealtime(0.08f);
+            await Shot("01_creamy_main_plaza", 0.2f);
+
+            // 2. 交互特色 1：踏上主城东侧通道旁「彩虹钢琴步道」（12.2, z=2.0..7.6）演奏发光琴键、光柱、音符晶钻与 ♪ 飘字
+            await WalkTo(12.2f, 1.3f, 9f, 0.5f, false);
+            await WalkTo(12.2f, 4.4f, 8f, 0.42f, false);
+            rig.Yaw = 42f;
+            rig.Pitch = 24f;
+            rig.Distance = 7.4f;
+            await WaitRealtime(0.22f);
+            game.View.TriggerPianoKeyVisual(4, false);
+            await Shot("02_rainbow_piano", 0.08f);
+
+            // 3. 交互特色 2：萌趣拍立得「海岛自拍模式」（朝阳光照向东北面微笑比耶、主动看镜头、宠物合拍、四角贴纸与拍立得白框）
+            await WalkTo(-2.4f, -3.6f, 9f, 0.5f, false);
+            await WalkTo(0.2f, -1.2f, 7f, 0.42f, false);
+            await WaitRealtime(0.40f);
+            game.Hud.OpenPhotoMode();
+            await WaitRealtime(0.65f);
+            game.Hud.PhotoWindow?.SelectPoseForShot(1);
+            game.Hud.PhotoWindow?.SelectFrameForShot(1);
+            game.View.FrameShotForTest(1, 1, 8f, 3.45f);
+            await WaitRealtime(0.55f);
+            await Shot("03_polaroid_photo_mode", 0.15f);
+            game.Hud.ShowPhoto(false);
+            await WaitRealtime(0.35f);
+
+            // 4. 全岛大地图 1~6 号岛确定性快速传送按钮栏
+            game.Hud.SetBigMap(true);
+            await Shot("04_bigmap_six_warp", 0.5f);
+            game.Hud.SetBigMap(false);
+            await WaitRealtime(0.25f);
+
+            // 5. 黑夜流萤微光、串灯暖光光晕、明月星空与灯塔光束
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Night;
+            await WalkTo(1.8f, 4.6f, 8f, 0.45f, false);
+            rig.Yaw = 22f;
+            rig.Pitch = 1.5f;
+            rig.Distance = 6.8f;
+            game.View.SetLighthouseBeamYawForShot(88f);
+            await WaitRealtime(1.1f);
+            game.View.SetLighthouseBeamYawForShot(88f);
+            await Shot("05_night_fireflies_lights", 0.25f);
+
+            // 6. 黄昏生态海面：外海慢航帆船、高空海鸥群与夕阳奶油暖调泛光
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Sunset;
+            game.View.FrameLivingOceanForShot();
+            await Look("06_sunset_living_ocean", new Vector3(-26f, 8.8f, -24f), new Vector3(-78f, 0.6f, -36f), 0.95f);
+
+            // 7. 暴风雨湿地反光与雨滴粒子
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Thunderstorm;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Thunderstorm;
+            await WalkTo(1.5f, -2.5f, 6f, 0.45f, false);
+            rig.Yaw = 34f;
+            rig.Pitch = 17f;
+            rig.Distance = 7.4f;
+            await WaitRealtime(2.1f);
+            await Shot("07_rain_wet_sheen", 0.25f);
 
             PartyWeatherSource.ShotLockOverride = -1;
             PartyWeatherSource.LocalWeatherOverride = -2;

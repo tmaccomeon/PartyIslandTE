@@ -124,6 +124,7 @@ namespace LobbySync.Demo.PartyIsland
             {
                 view.Fx.Confetti(lp + Vector3.up * 1.3f);
                 view.Fx.Coin(lp + Vector3.up * 1.1f);
+                PartyHud.Current?.SpawnCoinRewardEffect(lp + Vector3.up * 1.1f, coins);
             }
 
             if (PartyQuestCatalog.TryGet(questId, out QuestDef def))

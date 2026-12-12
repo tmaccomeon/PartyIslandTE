@@ -142,7 +142,11 @@ namespace LobbySync.Demo.PartyIsland
             {
                 var tp = new Vector3(cornerTrees[i].x, 0f, cornerTrees[i].y);
                 Transform tree = SpawnFit(i % 2 == 0 ? "opt_campustreeb" : "opt_tree01", tp, i * 55f, new Vector3(3.4f, 4.8f, 3.4f));
-                if (tree != null) RegisterInteractiveProp(InteractKind.PropHarvestTree, "摇树", "商场景观树", tp, tree, 2.8f, 2.6f);
+                if (tree != null)
+                {
+                    ApplyFoliageWind(tree, 0.085f, 1.6f);
+                    RegisterInteractiveProp(InteractKind.PropHarvestTree, "摇树", "商场景观树", tp, tree, 2.8f, 2.6f);
+                }
             }
 
             Vector3[] mallFlora =

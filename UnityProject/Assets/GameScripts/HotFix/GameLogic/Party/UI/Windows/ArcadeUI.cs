@@ -165,7 +165,10 @@ namespace LobbySync.Demo.PartyIsland
             PartyHud.PlaySound("start");
             PartyWorldView view = PartyHud.Current?.ViewProvider?.Invoke();
             if (view != null && view.Alive && view.TryGetLocalActorPosition(out Vector3 lp))
+            {
                 view.Fx.Confetti(lp + Vector3.up * 1.4f);
+                PartyHud.Current?.SpawnCoinRewardEffect(lp + Vector3.up * 1.2f, reward);
+            }
 
             string summary = "挑战结束！得分 " + _game.Score + " · 最高连击 " + _game.MaxCombo + " · 赢取 +" + reward + " 金币！";
             if (_feedbackText != null)

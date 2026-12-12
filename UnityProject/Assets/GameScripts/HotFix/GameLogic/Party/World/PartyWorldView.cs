@@ -47,6 +47,8 @@ namespace LobbySync.Demo.PartyIsland
             public TrailRenderer DashTrail;
             public float SwimTilt;
             public float WaterRippleTimer;
+            public PartyHeadLookAt HeadLook;
+            public float GreetCooldown;
         }
 
         readonly PartyClient client;
@@ -123,6 +125,7 @@ namespace LobbySync.Demo.PartyIsland
             Audio = new PartyAudio(root, assets);
             BuildWeather();
             BuildNightLights();
+            BuildLivingWorld();
             BuildInteractBeacon();
             Rig = new PartyCameraRig();
 
@@ -135,6 +138,8 @@ namespace LobbySync.Demo.PartyIsland
             Camera.clearFlags = CameraClearFlags.Skybox;
             Camera.backgroundColor = new Color(0.55f, 0.8f, 0.98f);
             cameraObject.AddComponent<AudioListener>();
+            PostProcess = cameraObject.AddComponent<PartyPostProcessEffect>();
+            PostProcess.Init(assets.GetMaterial("post_process"));
             Camera.transform.position = new Vector3(0f, 16f, -22f);
             Camera.transform.rotation = Quaternion.Euler(35f, 0f, 0f);
 
@@ -159,7 +164,60 @@ namespace LobbySync.Demo.PartyIsland
         }
 
         public Camera Camera { get; }
+        public PartyPostProcessEffect PostProcess { get; }
         public Transform Root => root;
+        readonly List<Material> foliageWindMaterials = new List<Material>();
+
+        void ApplyFoliageWind(Transform target, float swayAmp = 0.085f, float swaySpeed = 1.65f)
+        {
+            if (target == null) return;
+            Material windTemplate = assets.GetMaterial("foliage_wind");
+            if (windTemplate == null || windTemplate.shader == null) return;
+            Shader windShader = windTemplate.shader;
+
+            Bounds total = default;
+            bool hasBounds = false;
+            Renderer[] renderers = target.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r == null) continue;
+                if (!hasBounds) { total = r.bounds; hasBounds = true; }
+                else total.Encapsulate(r.bounds);
+            }
+            if (!hasBounds) return;
+            float baseY = total.min.y;
+            float topY = Mathf.Max(baseY + 0.3f, total.max.y);
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r == null) continue;
+                Material[] mats = r.sharedMaterials;
+                bool changed = false;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    Material src = mats[m];
+                    if (src == null || src.renderQueue >= 2400 || src.IsKeywordEnabled("_ALPHATEST_ON") || src.IsKeywordEnabled("_ALPHABLEND_ON")) continue;
+                    var windMat = new Material(windShader);
+                    if (src.HasProperty("_MainTex") && src.mainTexture != null)
+                    {
+                        windMat.mainTexture = src.mainTexture;
+                        windMat.mainTextureScale = src.mainTextureScale;
+                        windMat.mainTextureOffset = src.mainTextureOffset;
+                    }
+                    if (src.HasProperty("_Color")) windMat.color = src.color;
+                    windMat.SetFloat("_SwayAmp", swayAmp);
+                    windMat.SetFloat("_SwaySpeed", swaySpeed);
+                    windMat.SetFloat("_SwayBaseY", baseY);
+                    windMat.SetFloat("_SwayTopY", topY);
+                    foliageWindMaterials.Add(windMat);
+                    mats[m] = windMat;
+                    changed = true;
+                }
+                if (changed) r.sharedMaterials = mats;
+            }
+        }
         /// <summary>场景重载/外部销毁后根节点会死掉（Unity fake-null），这时不得再 Render。</summary>
         public bool Alive => !disposed && root != null;
         public int ActorCount => actors.Count;
@@ -240,6 +298,8 @@ namespace LobbySync.Demo.PartyIsland
             RenderDecor(deltaTime);
             UpdatePropBounces(deltaTime);
             UpdateToyTrails(deltaTime);
+            UpdateLivingWorld(deltaTime);
+            UpdateRainbowPiano(deltaTime);
             UpdateCamera(deltaTime);
             UpdateHomeMode(deltaTime);
             UpdateParkOcclusion(deltaTime);
@@ -272,7 +332,8 @@ namespace LobbySync.Demo.PartyIsland
                 case InteractKind.PropVending:
                 case InteractKind.PropTicketOffice:
                 case InteractKind.PropLighthouse:
-                    return new Color(1.00f, 0.84f, 0.24f); // 金黄：宝箱/商场/街机/心愿/许愿池
+                case InteractKind.PropPianoGuide:
+                    return new Color(1.00f, 0.84f, 0.24f); // 金黄：宝箱/商场/街机/心愿/许愿池/彩虹钢琴
                 case InteractKind.PropHarvestFlower:
                 case InteractKind.PropHarvestMushroom:
                 case InteractKind.PropHarvestShell:
@@ -620,10 +681,16 @@ namespace LobbySync.Demo.PartyIsland
             if (client != null) client.OnPetAction -= HandleNetworkPetAction;
             DisposeHome();
             DisposePets();
+            DisposeLivingWorld();
+            DisposeRainbowPiano();
+            Audio?.Dispose();
             for (int i = 0; i < wishCoinArcs.Count; i++)
                 if (wishCoinArcs[i].Coin != null) Object.Destroy(wishCoinArcs[i].Coin.gameObject);
             wishCoinArcs.Clear();
             if (interactBeaconMat != null) Object.Destroy(interactBeaconMat);
+            for (int i = 0; i < foliageWindMaterials.Count; i++)
+                if (foliageWindMaterials[i] != null) Object.Destroy(foliageWindMaterials[i]);
+            foliageWindMaterials.Clear();
             dynamicProps.Clear();
             staticRewardCooldowns.Clear();
             actorHeldItems.Clear();

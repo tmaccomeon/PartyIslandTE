@@ -28,6 +28,7 @@ namespace LobbySync.Demo.PartyIsland
             BuildNorthSkyHarbor();
             BuildSouthMallIsland();
             BuildHomeIsland();
+            BuildRainbowPiano();
         }
 
         GameObject ArchMesh(string name, Mesh mesh, Vector3 pos, string matName, float yaw = 0f, bool shadows = true)
@@ -91,6 +92,7 @@ namespace LobbySync.Demo.PartyIsland
             trunk.transform.SetParent(holder, false);
             GameObject crown = ArchMesh("crown", ParkMeshes.PalmCrown(height, lean), Vector3.zero, "grass");
             crown.transform.SetParent(holder, false);
+            ApplyFoliageWind(crown.transform, 0.11f, 1.85f);
             RegisterInteractiveProp(InteractKind.PropHarvestTree, "摇椰树", "海滨椰子树", pos, holder, 2.6f, 2.5f);
         }
 

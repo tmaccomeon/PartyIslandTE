@@ -37,6 +37,10 @@ namespace LobbySync.Demo.PartyIsland
             Make("bubble_glow", "fx_glow", 1.7f, 1.45f, 0.46f, -0.26f, new Color(0.24f, 0.88f, 1f, 0.92f), new Color(1f, 0.42f, 0.86f, 0.92f), 0.42f);
             Make("bubble", "fx_water_ring", 1.65f, 1.55f, 0.42f, -0.24f, new Color(0.55f, 0.96f, 1f, 0.92f), new Color(1f, 0.66f, 0.95f, 0.92f), 0.42f);
             Make("firework", "fx_dressup_star", 1.25f, 6.2f, 0.44f, 0.78f, new Color(1f, 0.92f, 0.28f, 0.98f), new Color(1f, 0.44f, 0.84f, 0.98f), 0.20f);
+            Make("step_grass", "fx_smoke", 0.45f, 0.9f, 0.28f, -0.18f, new Color(0.56f, 0.88f, 0.44f, 0.72f), new Color(0.76f, 0.94f, 0.56f, 0.50f), 0.14f);
+            Make("step_sand", "fx_smoke", 0.45f, 0.95f, 0.30f, -0.15f, new Color(0.98f, 0.88f, 0.64f, 0.76f), new Color(0.95f, 0.80f, 0.52f, 0.52f), 0.14f);
+            Make("music_note", "fx_dressup_star", 1.05f, 1.8f, 0.46f, -0.35f, new Color(1f, 0.85f, 0.35f, 0.98f), new Color(1f, 0.62f, 0.90f, 0.92f), 0.18f);
+            Make("warp_ring", "fx_circle_rainbow", 0.85f, 0.4f, 1.15f, -0.15f, new Color(1f, 0.96f, 0.78f, 0.95f), new Color(0.62f, 0.92f, 1f, 0.85f), 0.22f, true);
         }
 
         void Make(string name, string material, float life, float speed, float size, float gravity, Color colorA, Color colorB, float radius, bool flatRipple = false)
@@ -247,6 +251,37 @@ namespace LobbySync.Demo.PartyIsland
             Emit("dressup", position + Vector3.up * 0.9f, 20);
             Emit("coin", position + Vector3.up * 1.1f, 10);
             Emit("magic", position + Vector3.up * 0.8f, 14);
+        }
+
+        public void StepSurface(Vector3 position, int surface, bool sprint)
+        {
+            int count = sprint ? 3 : 1;
+            Vector3 at = position + Vector3.up * 0.08f;
+            if (surface == 0) Emit("step_grass", at, count);
+            else if (surface == 1) Emit("step_sand", at, count);
+            else Emit("dust", at, count);
+        }
+
+        public void MusicNote(Vector3 position, Color keyColor)
+        {
+            if (!systems.TryGetValue("music_note", out ParticleSystem ps)) return;
+            for (int i = 0; i < 5; i++)
+            {
+                var ep = new ParticleSystem.EmitParams
+                {
+                    position = position + new Vector3(Random.Range(-0.24f, 0.24f), Random.Range(0f, 0.22f), Random.Range(-0.24f, 0.24f)),
+                    velocity = new Vector3(Random.Range(-0.35f, 0.35f), Random.Range(1.25f, 2.05f), Random.Range(-0.35f, 0.35f)),
+                    startColor = Color.Lerp(keyColor, Color.white, i % 2 == 0 ? 0.18f : 0.45f)
+                };
+                ps.Emit(ep, 1);
+            }
+        }
+
+        public void BalloonWarp(Vector3 position)
+        {
+            Emit("warp_ring", position + Vector3.up * 0.18f, 3);
+            Emit("dressup", position + Vector3.up * 0.5f, 14);
+            Emit("magic", position + Vector3.up * 0.6f, 10);
         }
     }
 }

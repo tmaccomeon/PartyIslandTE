@@ -117,7 +117,7 @@ namespace LobbySync.Demo.PartyIsland
             });
             FindChildComponent<Button>("m_go_TopBar/m_btn_OrbitLeft")?.onClick.AddListener(() => PartyHud.Current?.ViewProvider?.Invoke()?.OrbitHomeCamera(-30f));
             FindChildComponent<Button>("m_go_TopBar/m_btn_OrbitRight")?.onClick.AddListener(() => PartyHud.Current?.ViewProvider?.Invoke()?.OrbitHomeCamera(30f));
-            FindChildComponent<Button>("m_go_TopBar/m_btn_Photo")?.onClick.AddListener(() => TakeHomePhoto().Forget());
+            FindChildComponent<Button>("m_go_TopBar/m_btn_Photo")?.onClick.AddListener(() => { PartyHud.PlaySound("open"); PartyHud.Current?.OpenPhotoMode(); });
 
             FindChildComponent<Button>("m_go_SelectBar/m_btn_SelRotate")?.onClick.AddListener(() => PartyHud.Current?.ViewProvider?.Invoke()?.RotateHomeActive());
             FindChildComponent<Button>("m_go_SelectBar/m_btn_SelMove")?.onClick.AddListener(() => PartyHud.Current?.ViewProvider?.Invoke()?.StartMoveSelectedHomeItem());

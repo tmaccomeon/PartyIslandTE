@@ -593,7 +593,10 @@ namespace LobbySync.Demo.PartyIsland
                 else if (d.Model == ParkAssetList.Lounger)
                     RegisterInteractiveProp(InteractKind.PropBeachTowel, "躺下", "泳池躺椅", pos, decorTr, 2.4f, 1.0f, 2, false, d.Yaw);
                 else if (d.Model == ParkAssetList.Tree || d.Model == ParkAssetList.Palm)
+                {
+                    ApplyFoliageWind(decorTr, 0.08f, 1.55f);
                     RegisterInteractiveProp(InteractKind.PropHarvestTree, "摇树", d.Model == ParkAssetList.Palm ? "泳池棕榈" : "乐园大树", pos, decorTr, 2.5f, 2.3f);
+                }
                 else if (d.Model == ParkAssetList.Trash)
                     RegisterInteractiveProp(InteractKind.PropTrash, "清理", "环保垃圾桶", pos, decorTr, 2.2f, 1.15f);
                 else if (d.Model == ParkAssetList.Parasol)

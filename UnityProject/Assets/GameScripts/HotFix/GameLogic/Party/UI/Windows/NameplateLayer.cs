@@ -84,6 +84,29 @@ namespace LobbySync.Demo.PartyIsland
             }
         }
 
+        public void ShowNpcGreeting(int playerId, string text) => AddChatBubble(playerId, text);
+
+        public void SpawnCoinRewardEffect(Vector3 worldPos, int coins, PartyWorldView view)
+        {
+            AddPopup("+" + coins + " 币", worldPos + Vector3.up * 0.95f, PartyUIBuilder.Gold, 36, 1.15f);
+            if (view == null || view.Camera == null || _popupLayer == null) return;
+            Vector3 screen = view.Camera.WorldToScreenPoint(worldPos + Vector3.up * 0.65f);
+            if (screen.z <= 0.5f) return;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_popupLayer, screen, _uiCamera, out Vector2 fromLocal)) return;
+            int count = Mathf.Clamp(coins / 3 + 1, 2, 6);
+            for (int i = 0; i < count; i++)
+            {
+                RectTransform coin = PartyUIBuilder.Box("FlyingCoin", _popupLayer, PartyUIBuilder.CC, PartyUIBuilder.CC, Vector2.zero, new Vector2(40f, 40f));
+                PartyUIBuilder.Sprite(PartyHud.Catalog, coin, "icon_coin", Color.white, false).raycastTarget = false;
+                SetLayerRecursive(coin.gameObject, _uiLayer);
+                Vector2 scatter = new Vector2((i - (count - 1) * 0.5f) * 26f, (i % 2 == 0 ? 14f : -10f));
+                coin.anchoredPosition = fromLocal + scatter;
+                _flyingCoins.Add(coin);
+                _flyingFrom.Add(fromLocal + scatter);
+                _flyingAge.Add(-0.06f * i);
+            }
+        }
+
         void AddPopup(string text, Vector3 world, Color color, int size, float life)
         {
             var popup = new Popup { Root = PartyUIBuilder.Box("Popup", _popupLayer, PartyUIBuilder.CC, PartyUIBuilder.CC, Vector2.zero, new Vector2(200f, 60f)), World = world, Life = life, Color = color };
@@ -206,7 +229,7 @@ namespace LobbySync.Demo.PartyIsland
                 if (plate.Me.activeSelf != mine) plate.Me.SetActive(mine);
                 if (plate.Bubble.activeSelf && Time.unscaledTime > plate.BubbleUntil) plate.Bubble.SetActive(false);
 
-                bool aerialHide = view.Aerial.Active && (view.Aerial.PhotoMode || view.Camera.transform.position.y > 36f);
+                bool aerialHide = view.PhotoCameraActive || (view.Aerial.Active && (view.Aerial.PhotoMode || view.Camera.transform.position.y > 36f));
                 Vector3 head = Vector3.zero;
                 bool visible = !aerialHide && view.TryGetHeadPosition(id, out head);
                 Vector3 screen = visible ? view.Camera.WorldToScreenPoint(head) : Vector3.zero;
@@ -224,7 +247,7 @@ namespace LobbySync.Demo.PartyIsland
             // 宠物小名牌
             _scratch.Clear();
             foreach (int id in _petPlates.Keys) _scratch.Add(id);
-            bool aerialAllHide = view.Aerial.Active && (view.Aerial.PhotoMode || view.Camera.transform.position.y > 36f);
+            bool aerialAllHide = view.PhotoCameraActive || (view.Aerial.Active && (view.Aerial.PhotoMode || view.Camera.transform.position.y > 36f));
             for (int i = 0; i < sim.Players.Count; i++)
             {
                 int id = sim.Players[i].Id;
@@ -267,6 +290,7 @@ namespace LobbySync.Demo.PartyIsland
             {
                 _flyingAge[i] += dt / 0.55f;
                 float t = _flyingAge[i];
+                if (t < 0f) continue;
                 if (t >= 1f)
                 {
                     UnityEngine.Object.Destroy(_flyingCoins[i].gameObject);

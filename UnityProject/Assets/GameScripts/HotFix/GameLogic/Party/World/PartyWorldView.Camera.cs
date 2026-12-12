@@ -55,7 +55,7 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     if (Mathf.Abs(p.x + 4.45f) < 0.85f && Mathf.Abs(p.z - 3.8f) < 0.85f && p.y < 2.35f)
                     {
-                        best = Mathf.Max(3.15f, d - 0.45f);
+                        best = Mathf.Max(3.5f, d - 0.45f);
                         break;
                     }
                 }
@@ -105,6 +105,7 @@ namespace LobbySync.Demo.PartyIsland
             else
             {
                 string track = "lobby";
+                float waves = 0f;
                 if (TryGetActorPosition(client.PlayerId, out Vector3 p))
                 {
                     if ((parkOccluders != null && ParkOcclusionMath.IndoorGroup(parkOccluders, p.x, p.y + 0.8f, p.z) == ParkGroup.Cafe) ||
@@ -112,8 +113,18 @@ namespace LobbySync.Demo.PartyIsland
                         track = "cafe";
                     else if (p.x > 25f)
                         track = "carousel";
+                    else if (p.x < -20f)
+                        track = "west";
+                    else if (p.z > 20f)
+                        track = "sky";
+                    else if (p.z < -18f)
+                        track = "mall";
+
+                    if (p.x < -38f) waves = 0.85f;
+                    else if (p.x < -22f || p.z > 18f) waves = 0.35f;
                 }
                 Audio.SetMusic(track);
+                Audio.SetBeachWaves(waves);
                 Audio.SetMusicPitch(1f);
             }
 
@@ -182,6 +193,12 @@ namespace LobbySync.Demo.PartyIsland
                 return;
             }
             if (!actors.TryGetValue(client.PlayerId, out Actor mine)) return;
+            if (PhotoCameraActive)
+            {
+                marker.gameObject.SetActive(false);
+                UpdatePhotoCamera(deltaTime);
+                return;
+            }
             if (WardrobeCameraActive || PetCameraActive)
             {
                 marker.gameObject.SetActive(false);

@@ -51,9 +51,9 @@ Shader "PartyIsland/LightBeam"
             fixed4 frag(v2f i) : SV_Target
             {
                 float ndotv = abs(dot(normalize(i.worldNormal), normalize(i.viewDir)));
-                float edgeFade = pow(saturate(ndotv), 2.1);
-                float axialFade = pow(saturate(1.0 - i.uv.y), 1.45) * smoothstep(0.0, 0.05, i.uv.y);
-                float alpha = saturate(_Color.a * i.color.a * edgeFade * axialFade * 1.65);
+                float edgeFade = pow(saturate(ndotv), 1.45);
+                float axialFade = pow(saturate(1.0 - i.uv.y), 1.35) * smoothstep(0.0, 0.04, i.uv.y);
+                float alpha = saturate(_Color.a * i.color.a * edgeFade * axialFade * 2.25);
                 return fixed4(_Color.rgb * i.color.rgb, alpha);
             }
             ENDCG

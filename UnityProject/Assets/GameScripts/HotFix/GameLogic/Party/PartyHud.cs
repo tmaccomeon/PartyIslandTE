@@ -41,6 +41,7 @@ namespace LobbySync.Demo.PartyIsland
         HomeUI homeUI;
         ArcadeUI arcadeUI;
         MailboxUI mailboxUI;
+        PhotoUI photoUI;
 
         bool chatSubmitGuard, escGuard, wasRunning, lostConnection, gameStarted;
 
@@ -61,6 +62,7 @@ namespace LobbySync.Demo.PartyIsland
         public Action<int, int, string> OnPetSaved;
         public Action<int> OnPetActionRequested;
         public Action OnGoHomeRequested;
+        public Action<byte> OnWarpRequested;
 
         public PartyHud(Font font, PartySession session)
         {
@@ -72,7 +74,7 @@ namespace LobbySync.Demo.PartyIsland
 
         public bool IsTyping => (hudUI != null && hudUI.IsTyping) || (loginUI != null && loginUI.IsTyping && LoginVisible) || (petUI != null && petUI.IsTyping && PetVisible);
         public bool LoginVisible => loginUI != null && loginUI.gameObject != null && IsLoginCardVisible();
-        public bool MenuOpen => SettingsVisible || PauseVisible || WardrobeVisible || PetVisible || ShopVisible || HomeVisible || ArcadeVisible || MailboxVisible;
+        public bool MenuOpen => SettingsVisible || PauseVisible || WardrobeVisible || PetVisible || ShopVisible || HomeVisible || ArcadeVisible || MailboxVisible || PhotoVisible;
         public bool SettingsVisible { get; private set; }
         public bool PauseVisible { get; private set; }
         public bool WardrobeVisible { get; private set; }
@@ -81,8 +83,10 @@ namespace LobbySync.Demo.PartyIsland
         public bool HomeVisible { get; private set; }
         public bool ArcadeVisible { get; private set; }
         public bool MailboxVisible { get; private set; }
+        public bool PhotoVisible { get; private set; }
         public ArcadeUI ArcadeWindow => arcadeUI;
         public MailboxUI MailboxWindow => mailboxUI;
+        public PhotoUI PhotoWindow => photoUI;
         public bool BigMapOpen => minimapUI != null && minimapUI.BigMapOpen;
         public void SetBigMap(bool open) => minimapUI?.SetBigMap(open);
         public void ToggleBigMap() { if (minimapUI != null) { minimapUI.ToggleBigMap(); OnSound?.Invoke(minimapUI.BigMapOpen ? "open" : "close"); } }
@@ -96,6 +100,10 @@ namespace LobbySync.Demo.PartyIsland
         public void OpenHome() => ShowHome(!HomeVisible);
         public void OpenArcade() => ShowArcade(!ArcadeVisible);
         public void OpenMailbox() => ShowMailbox(!MailboxVisible);
+        public void OpenPhotoMode() => ShowPhoto(!PhotoVisible);
+        public void RequestWarp(byte island) => OnWarpRequested?.Invoke(island);
+        public void ShowNpcGreeting(int actorId, string text) => nameplates?.ShowNpcGreeting(actorId, text);
+        public void SpawnCoinRewardEffect(Vector3 worldPos, int coins) => nameplates?.SpawnCoinRewardEffect(worldPos, coins, ViewProvider?.Invoke());
 
         public void TriggerQuickToy()
         {
@@ -230,6 +238,7 @@ namespace LobbySync.Demo.PartyIsland
         public void RequestQuit() => OnQuit?.Invoke();
         /// <summary>一局开始（世界事件 GameStart）：MiniGameUI 显示“开始！”。</summary>
         public void NotifyGameStart() { if (miniGameUI != null) miniGameUI.GoTimer = 1.1f; }
+        public void ClearGoSplashForShot() { if (miniGameUI != null) miniGameUI.GoTimer = 0f; }
 
         // ---- 开关窗口 -----------------------------------------------------
 
@@ -242,7 +251,7 @@ namespace LobbySync.Demo.PartyIsland
 
         public async void ShowPause(bool show)
         {
-            if (show && (SettingsVisible || WardrobeVisible || PetVisible || ShopVisible || HomeVisible || ArcadeVisible || MailboxVisible)) return;
+            if (show && (SettingsVisible || WardrobeVisible || PetVisible || ShopVisible || HomeVisible || ArcadeVisible || MailboxVisible || PhotoVisible)) return;
             PauseVisible = show;
             if (show) await GameModule.UI.ShowUIAsyncAwait<MenuUI>();
             else GameModule.UI.CloseUI<MenuUI>();
@@ -257,6 +266,7 @@ namespace LobbySync.Demo.PartyIsland
             if (show && HomeVisible) ShowHome(false);
             if (show && ArcadeVisible) ShowArcade(false);
             if (show && MailboxVisible) ShowMailbox(false);
+            if (show && PhotoVisible) ShowPhoto(false);
             WardrobeVisible = show;
             PartyWorldView view = ViewProvider?.Invoke();
             if (show)
@@ -300,6 +310,7 @@ namespace LobbySync.Demo.PartyIsland
             if (show && HomeVisible) ShowHome(false);
             if (show && ArcadeVisible) ShowArcade(false);
             if (show && MailboxVisible) ShowMailbox(false);
+            if (show && PhotoVisible) ShowPhoto(false);
             PetVisible = show;
             PartyWorldView view = ViewProvider?.Invoke();
             if (show)
@@ -345,6 +356,7 @@ namespace LobbySync.Demo.PartyIsland
             if (show && HomeVisible) ShowHome(false);
             if (show && ArcadeVisible) ShowArcade(false);
             if (show && MailboxVisible) ShowMailbox(false);
+            if (show && PhotoVisible) ShowPhoto(false);
             ShopVisible = show;
             PartyWorldView view = ViewProvider?.Invoke();
             if (show)
@@ -377,6 +389,7 @@ namespace LobbySync.Demo.PartyIsland
             if (show && ShopVisible) ShowShop(false);
             if (show && ArcadeVisible) ShowArcade(false);
             if (show && MailboxVisible) ShowMailbox(false);
+            if (show && PhotoVisible) ShowPhoto(false);
             HomeVisible = show;
             PartyWorldView view = ViewProvider?.Invoke();
             if (show)
@@ -427,6 +440,7 @@ namespace LobbySync.Demo.PartyIsland
             if (show && ShopVisible) ShowShop(false);
             if (show && HomeVisible) ShowHome(false);
             if (show && MailboxVisible) ShowMailbox(false);
+            if (show && PhotoVisible) ShowPhoto(false);
             ArcadeVisible = show;
             PartyWorldView view = ViewProvider?.Invoke();
             if (show)
@@ -459,6 +473,7 @@ namespace LobbySync.Demo.PartyIsland
             if (show && ShopVisible) ShowShop(false);
             if (show && HomeVisible) ShowHome(false);
             if (show && ArcadeVisible) ShowArcade(false);
+            if (show && PhotoVisible) ShowPhoto(false);
             MailboxVisible = show;
             PartyWorldView view = ViewProvider?.Invoke();
             if (show)
@@ -478,6 +493,43 @@ namespace LobbySync.Demo.PartyIsland
             else
             {
                 GameModule.UI.CloseUI<MailboxUI>();
+                hudUI?.SetWardrobeHidden(false);
+            }
+        }
+
+        public async void ShowPhoto(bool show)
+        {
+            if (show && SettingsVisible) return;
+            if (show && PauseVisible) ShowPause(false);
+            if (show && WardrobeVisible) ShowWardrobe(false);
+            if (show && PetVisible) ShowPet(false);
+            if (show && ShopVisible) ShowShop(false);
+            if (show && HomeVisible) ShowHome(false);
+            if (show && ArcadeVisible) ShowArcade(false);
+            if (show && MailboxVisible) ShowMailbox(false);
+            if (show && BigMapOpen) SetBigMap(false);
+            PhotoVisible = show;
+            PartyWorldView view = ViewProvider?.Invoke();
+            if (show)
+            {
+                if (view != null && view.Aerial.Active) view.SetAerialMode(false);
+                if (view != null) view.BeginPhotoMode();
+                hudUI?.SetEnvPanelOpen(false);
+                hudUI?.SetWardrobeHidden(true);
+                photoUI = await GameModule.UI.ShowUIAsyncAwait<PhotoUI>();
+                if (!PhotoVisible)
+                {
+                    if (view != null) view.EndPhotoMode();
+                    GameModule.UI.CloseUI<PhotoUI>();
+                    hudUI?.SetWardrobeHidden(false);
+                    return;
+                }
+                photoUI?.SyncFromWorld();
+            }
+            else
+            {
+                if (view != null) view.EndPhotoMode();
+                GameModule.UI.CloseUI<PhotoUI>();
                 hudUI?.SetWardrobeHidden(false);
             }
         }
@@ -541,6 +593,7 @@ namespace LobbySync.Demo.PartyIsland
                 }
                 else if (PetVisible) { ShowPet(false); OnSound?.Invoke("close"); }
                 else if (WardrobeVisible) { ShowWardrobe(false); OnSound?.Invoke("close"); }
+                else if (PhotoVisible) { ShowPhoto(false); OnSound?.Invoke("close"); }
                 else if (SettingsVisible) { ShowSettings(false); OnSound?.Invoke("close"); }
                 else if (BigMapOpen) { minimapUI.SetBigMap(false); OnSound?.Invoke("close"); }
                 else if (vEsc != null && vEsc.BalloonRideActive) { vEsc.StopBalloonScenicRide(); OnSound?.Invoke("close"); }
@@ -578,7 +631,7 @@ namespace LobbySync.Demo.PartyIsland
             resultUI?.RefreshResult(client, view, results, results ? sim.PhaseTimer / sim.Rules.TickRate + 1 : 0);
             nameplates?.RefreshPlates(client, view);
             nameplates?.RefreshPopups(view, dt);
-            bool photoHide = (view != null && ((view.Aerial.Active && view.Aerial.PhotoMode) || view.BalloonRideActive)) || WardrobeVisible || PetVisible || ShopVisible || HomeVisible || ArcadeVisible || MailboxVisible;
+            bool photoHide = (view != null && ((view.Aerial.Active && view.Aerial.PhotoMode) || view.BalloonRideActive || view.PhotoCameraActive)) || WardrobeVisible || PetVisible || ShopVisible || HomeVisible || ArcadeVisible || MailboxVisible || PhotoVisible;
             miniGameUI?.SetPhotoHidden(photoHide);
             nameplates?.SetPhotoHidden(photoHide);
             minimapUI?.SetPhotoHidden(photoHide);
@@ -627,7 +680,8 @@ namespace LobbySync.Demo.PartyIsland
             GameModule.UI.CloseUI<HomeUI>();
             GameModule.UI.CloseUI<ArcadeUI>();
             GameModule.UI.CloseUI<MailboxUI>();
-            loginUI = null; hudUI = null; miniGameUI = null; resultUI = null; wardrobeUI = null; petUI = null; shopUI = null; homeUI = null; arcadeUI = null; mailboxUI = null;
+            GameModule.UI.CloseUI<PhotoUI>();
+            loginUI = null; hudUI = null; miniGameUI = null; resultUI = null; wardrobeUI = null; petUI = null; shopUI = null; homeUI = null; arcadeUI = null; mailboxUI = null; photoUI = null;
             nameplates = null; minimapUI = null; touchUI = null; toastUI = null; overlayUI = null;
             if (Current == this) Current = null;
         }

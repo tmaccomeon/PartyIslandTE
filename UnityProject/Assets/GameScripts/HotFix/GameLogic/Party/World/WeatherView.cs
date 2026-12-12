@@ -82,6 +82,8 @@ namespace LobbySync.Demo.PartyIsland
         static readonly int MetallicId = Shader.PropertyToID("_Metallic");
         static readonly int WetnessGlobalId = Shader.PropertyToID("_PartyWetness");
         static readonly int RainAmountGlobalId = Shader.PropertyToID("_PartyRainAmount");
+        static readonly int ShadowTintGlobalId = Shader.PropertyToID("_PartyShadowTint");
+        static readonly int WindStrengthGlobalId = Shader.PropertyToID("_PartyWindStrength");
         static readonly int DeepId = Shader.PropertyToID("_Deep");
         static readonly int MidId = Shader.PropertyToID("_Mid");
         static readonly int ShallowId = Shader.PropertyToID("_Shallow");
@@ -284,6 +286,14 @@ namespace LobbySync.Demo.PartyIsland
             float wet = quality.WetGround ? look.Wetness : 0f;
             Shader.SetGlobalFloat(WetnessGlobalId, wet);
             Shader.SetGlobalFloat(RainAmountGlobalId, look.RainAmount);
+            Color dayShadow = new Color(0.62f, 0.68f, 0.90f, 1f);
+            Color sunsetShadow = new Color(0.66f, 0.50f, 0.72f, 1f);
+            Color nightShadow = new Color(0.28f, 0.34f, 0.56f, 1f);
+            Color rainShadow = new Color(0.46f, 0.54f, 0.68f, 1f);
+            Color shadowTint = Color.Lerp(Color.Lerp(dayShadow, sunsetShadow, timeLook.Sunset * 0.85f), nightShadow, timeLook.Night);
+            shadowTint = Color.Lerp(shadowTint, rainShadow, look.CloudDarkness * 0.55f);
+            Shader.SetGlobalColor(ShadowTintGlobalId, shadowTint);
+            Shader.SetGlobalFloat(WindStrengthGlobalId, Mathf.Lerp(0.38f, 1.55f, look.Wind));
             float nightAmbientShade = Mathf.Lerp(1f, 0.86f, timeLook.Night * 0.7f);
             for (int i = 0; i < wetMaterials.Count; i++)
             {
@@ -383,6 +393,8 @@ namespace LobbySync.Demo.PartyIsland
             }
             Shader.SetGlobalFloat(WetnessGlobalId, 0f);
             Shader.SetGlobalFloat(RainAmountGlobalId, 0f);
+            Shader.SetGlobalColor(ShadowTintGlobalId, new Color(0.64f, 0.69f, 0.90f, 1f));
+            Shader.SetGlobalFloat(WindStrengthGlobalId, 0.42f);
             if (audio != null) audio.SetWeather(0f, 0f, 0f, 0f, 0f);
             if (root != null) UnityEngine.Object.Destroy(root.gameObject);
         }

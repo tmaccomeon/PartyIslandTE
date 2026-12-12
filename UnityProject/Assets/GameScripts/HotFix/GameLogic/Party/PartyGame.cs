@@ -95,6 +95,14 @@ namespace LobbySync.Demo.PartyIsland
                 inputSource?.QueueButton(PartyInput.GoHome, 0.15f);
                 hud?.Toast("已回到梦幻家园，快进小屋看看吧！");
             };
+            string[] islandNames = { "", "主城广场", "东游乐园", "西海滨岛", "北天空岛", "南商场岛", "梦幻家园" };
+            hud.OnWarpRequested = island =>
+            {
+                if (view != null && view.Alive && view.Aerial.Active) view.SetAerialMode(false);
+                inputSource?.QueueWarp(island);
+                if (island >= 1 && island < islandNames.Length)
+                    hud?.Toast("彩虹传送 → " + islandNames[island] + "！");
+            };
             hud.OnToggleAerial = ToggleAerialMode;
             hud.OnToggleAerialOrbit = () => { if (view != null && view.Aerial.Active) { view.Aerial.AutoOrbit = !view.Aerial.AutoOrbit; view.PlayUi("click"); } };
             hud.OnToggleAerialPhoto = () => { if (view != null && view.Aerial.Active) { view.Aerial.PhotoMode = !view.Aerial.PhotoMode; view.PlayUi("click"); } };
@@ -132,6 +140,7 @@ namespace LobbySync.Demo.PartyIsland
                 else if (args[i] == "--shots-feedback" && hasValue) shotDirector.EnableFeedback(args[i + 1]);
                 else if (args[i] == "--shots-home" && hasValue) shotDirector.EnableHome(args[i + 1]);
                 else if (args[i] == "--shots-detail" && hasValue) shotDirector.EnableDetail(args[i + 1]);
+                else if (args[i] == "--shots-quality2" && hasValue) shotDirector.EnableQuality2(args[i + 1]);
                 else if (args[i] == "--time" && hasValue && int.TryParse(args[i + 1], out int timePreset))
                     PartyWeatherSource.TimeOverride = timePreset;
                 else if (args[i] == "--replay-hash" && hasValue)
@@ -265,7 +274,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             if (InputOverride != null) return InputOverride();
             if (session.HasAutoPilot) return session.ReadLocalInput(inputSource, null, false);
-            if (view != null && (view.Aerial.Active || view.BalloonRideActive)) return default(PartyInput);
+            if (view != null && (view.Aerial.Active || view.BalloonRideActive || view.PhotoCameraActive)) return default(PartyInput);
 
             // 键盘给的是“相对镜头”的方向，这里按相机的水平角换算成世界方向再发出去。
             // 相机角度只在本机用，发给服务器的输入里没有它。
@@ -316,7 +325,12 @@ namespace LobbySync.Demo.PartyIsland
                     hud.OpenHome();
                     view.PlayUi(hud.HomeVisible ? "open" : "close");
                 }
-                else if (!hud.WardrobeVisible && !hud.PetVisible && !hud.ShopVisible && !hud.HomeVisible && !hud.ArcadeVisible && !hud.MailboxVisible)
+                else if (Input.GetKeyDown(KeyCode.C) && !view.Aerial.Active && !hud.WardrobeVisible && !hud.PetVisible && !hud.ShopVisible && !hud.HomeVisible && !hud.ArcadeVisible && !hud.MailboxVisible)
+                {
+                    hud.OpenPhotoMode();
+                    view.PlayUi(hud.PhotoVisible ? "open" : "close");
+                }
+                else if (!hud.WardrobeVisible && !hud.PetVisible && !hud.ShopVisible && !hud.HomeVisible && !hud.ArcadeVisible && !hud.MailboxVisible && !hud.PhotoVisible)
                 {
                     if (Input.GetKeyDown(KeyCode.F)) TriggerLocalInteract();
                     else if (Input.GetKeyDown(KeyCode.Q) && !view.Aerial.Active && !view.BalloonRideActive) hud.TriggerQuickToy();

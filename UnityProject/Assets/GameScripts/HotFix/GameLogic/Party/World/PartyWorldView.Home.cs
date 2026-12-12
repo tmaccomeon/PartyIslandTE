@@ -360,6 +360,7 @@ namespace LobbySync.Demo.PartyIsland
                 if (t != null)
                 {
                     treeModels.Add(t);
+                    ApplyFoliageWind(t, 0.085f, 1.6f);
                     RegisterInteractiveProp(InteractKind.PropHarvestTree, "摇树", "庭院大树", tp, t, 2.7f, 2.4f);
                 }
             }
@@ -411,7 +412,10 @@ namespace LobbySync.Demo.PartyIsland
             {
                 Transform fl = SpawnFit(i % 2 == 0 ? "opt_autumn_flower_01" : "opt_autumn_flower_05", flowers[i], i * 48f, new Vector3(1.1f, 0.65f, 1.1f));
                 if (fl != null)
+                {
+                    ApplyFoliageWind(fl, 0.045f, 2.2f);
                     RegisterInteractiveProp(InteractKind.PropHarvestFlower, "采摘", "花园小花", flowers[i], fl, 2.2f, 0.85f);
+                }
             }
         }
 

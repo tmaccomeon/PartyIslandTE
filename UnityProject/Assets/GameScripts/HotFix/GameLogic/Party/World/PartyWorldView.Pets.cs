@@ -243,14 +243,18 @@ namespace LobbySync.Demo.PartyIsland
                 EnsureTreatProp(pet);
                 fx.Emit("dressup", at + Vector3.up * 0.25f, 14);
                 fx.Hearts(at, 8);
+                PartyHud.Current?.AddPetPopup(at + Vector3.up * 0.55f, "真好吃 ♪", new Color(1.00f, 0.55f, 0.72f));
             }
             else if (pet.ActionKind == PartyPet.ActionSpin)
             {
                 fx.DressUpMagic(at);
+                PartyHud.Current?.AddPetPopup(at + Vector3.up * 0.55f, "转圈圈 ★", new Color(0.98f, 0.78f, 0.22f));
             }
             else
             {
                 fx.Hearts(at, 12);
+                string[] heartLines = { "♥ 开心!", "蹭蹭你~", "好喜欢你!" };
+                PartyHud.Current?.AddPetPopup(at + Vector3.up * 0.55f, heartLines[Mathf.Abs(ownerId + Mathf.RoundToInt(Time.time)) % heartLines.Length], new Color(1.00f, 0.44f, 0.68f));
             }
         }
 
@@ -471,11 +475,20 @@ namespace LobbySync.Demo.PartyIsland
             Vector3 ownerPos = owner.Root.position;
             Vector3 ownerFwd = owner.Root.forward;
             Vector3 ownerRight = owner.Root.right;
-            bool studioPose = owner.Id == client.PlayerId && (WardrobeCameraActive || PetCameraActive);
+            bool photoHidePet = owner.Id == client.PlayerId && PhotoCameraActive && !PhotoPetJoin;
+            if (pet.Root.gameObject.activeSelf == photoHidePet) pet.Root.gameObject.SetActive(!photoHidePet);
+            if (photoHidePet)
+            {
+                if (pet.Shadow != null && pet.Shadow.gameObject.activeSelf) pet.Shadow.gameObject.SetActive(false);
+                return;
+            }
+            bool studioPose = owner.Id == client.PlayerId && (WardrobeCameraActive || PetCameraActive || (PhotoCameraActive && PhotoPetJoin));
             bool sitPose = !studioPose && owner.Id == client.PlayerId && HomeSitActive;
 
             Vector3 targetPos = studioPose
-                ? ownerPos + ownerRight * 0.86f + ownerFwd * 0.28f
+                ? (PhotoCameraActive && Camera != null
+                    ? ownerPos + Camera.transform.right * 0.82f + ownerFwd * 0.20f
+                    : ownerPos + ownerRight * 0.86f + ownerFwd * 0.28f)
                 : (sitPose
                     ? new Vector3(ownerPos.x, homeSitFloorY, ownerPos.z) + ownerRight * 1.05f + ownerFwd * 0.48f
                     : ownerPos - ownerFwd * 1.18f + ownerRight * 0.68f);
@@ -621,7 +634,12 @@ namespace LobbySync.Demo.PartyIsland
 
             // 朝向平滑过渡
             float desiredYaw = pet.Yaw;
-            if (studioPose) desiredYaw = owner.Root.eulerAngles.y;
+            if (PhotoCameraActive && studioPose && Camera != null)
+            {
+                Vector3 toCam = Camera.transform.position - pet.Position;
+                desiredYaw = new Vector2(toCam.x, toCam.z).sqrMagnitude > 0.01f ? Mathf.Atan2(toCam.x, toCam.z) * Mathf.Rad2Deg : owner.Root.eulerAngles.y;
+            }
+            else if (studioPose) desiredYaw = owner.Root.eulerAngles.y;
             else if (moveSpeed > 0.35f) desiredYaw = Mathf.Atan2(toTarget.x, toTarget.y) * Mathf.Rad2Deg;
             else
             {

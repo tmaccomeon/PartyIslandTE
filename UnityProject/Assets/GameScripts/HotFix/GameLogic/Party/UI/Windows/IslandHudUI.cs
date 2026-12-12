@@ -18,7 +18,7 @@ namespace LobbySync.Demo.PartyIsland
         Text _statusText, _rosterText, _chatText, _grabLabel, _hintText, _aerialBtnText, _aerialAltText, _aerialOrbitText, _aerialPhotoText, _envBadgeText, _interactLabel, _quickToyLabel, _shopLabel;
         Image _stallDot, _dashFill, _grabIcon, _weatherIcon;
         InputField _chatField;
-        RectTransform _rosterPanel, _chatPanel, _statusPanel, _gearRect, _aerialRect, _wardrobeRect, _petRect, _shopRect, _homeRect;
+        RectTransform _rosterPanel, _chatPanel, _statusPanel, _gearRect, _aerialRect, _wardrobeRect, _petRect, _shopRect, _homeRect, _photoRect;
         GameObject _emoteBar, _aerialBar, _photoRestoreBtn, _envPanel, _interactBtn, _quickToyBtn;
         readonly Image[] _timeBtnImgs = new Image[4];
         readonly Image[] _weatherBtnImgs = new Image[6];
@@ -58,6 +58,7 @@ namespace LobbySync.Demo.PartyIsland
             _petRect = (RectTransform)FindChild("m_btn_Pet");
             _shopRect = (RectTransform)FindChild("m_btn_Shop");
             _homeRect = (RectTransform)FindChild("m_btn_Home");
+            _photoRect = (RectTransform)FindChild("m_btn_Photo");
             _shopLabel = _shopRect != null ? FindChildComponent<Text>("m_btn_Shop/m_text_Label") : null;
             _aerialBtnText = _aerialRect != null ? FindChildComponent<Text>("m_btn_Aerial/m_text_Label") : null;
             _aerialBar = FindChild("m_go_AerialBar")?.gameObject;
@@ -95,6 +96,7 @@ namespace LobbySync.Demo.PartyIsland
             if (_petRect != null) _layoutPanels.Add(_petRect);
             if (_shopRect != null) _layoutPanels.Add(_shopRect);
             if (_homeRect != null) _layoutPanels.Add(_homeRect);
+            if (_photoRect != null) _layoutPanels.Add(_photoRect);
             _layoutPanels.Add(_rosterPanel);
             _layoutPanels.Add(_chatPanel);
             _layoutPanels.Add((RectTransform)_emoteBar.transform);
@@ -158,6 +160,14 @@ namespace LobbySync.Demo.PartyIsland
                     _homeRect.anchoredPosition = new Vector2(538f, -292f);
                     _homeRect.sizeDelta = new Vector2(114f, 52f);
                 }
+                if (_photoRect != null)
+                {
+                    _photoRect.anchorMin = PartyUIBuilder.TL;
+                    _photoRect.anchorMax = PartyUIBuilder.TL;
+                    _photoRect.pivot = PartyUIBuilder.TL;
+                    _photoRect.anchoredPosition = new Vector2(662f, -292f);
+                    _photoRect.sizeDelta = new Vector2(108f, 52f);
+                }
                 if (gameObject.GetComponent<SafeAreaFitter>() == null)
                     gameObject.AddComponent<SafeAreaFitter>();
             }
@@ -183,6 +193,7 @@ namespace LobbySync.Demo.PartyIsland
             FindChildComponent<Button>("m_btn_Pet")?.onClick.AddListener(() => { PartyHud.PlaySound("open"); PartyHud.Current?.OpenPet(); });
             FindChildComponent<Button>("m_btn_Shop")?.onClick.AddListener(() => { PartyHud.PlaySound("open"); PartyHud.Current?.OpenShop(); });
             FindChildComponent<Button>("m_btn_Home")?.onClick.AddListener(() => { PartyHud.PlaySound("open"); PartyHud.Current?.OpenHome(); });
+            FindChildComponent<Button>("m_btn_Photo")?.onClick.AddListener(() => { PartyHud.PlaySound("open"); PartyHud.Current?.OpenPhotoMode(); });
             FindChildComponent<Button>("m_go_StatusPanel/m_btn_WeatherToggle")?.onClick.AddListener(() =>
             {
                 PartyHud.PlaySound("click");
@@ -333,6 +344,7 @@ namespace LobbySync.Demo.PartyIsland
                 if (_petRect != null) _petRect.gameObject.SetActive(!photo);
                 if (_shopRect != null) _shopRect.gameObject.SetActive(!photo);
                 if (_homeRect != null) _homeRect.gameObject.SetActive(!photo);
+                if (_photoRect != null) _photoRect.gameObject.SetActive(!photo);
                 if (photo && _envPanel != null) _envPanel.SetActive(false);
                 // 航拍期间收起玩家榜和聊天面板：避免左下聊天栏与航拍底栏“海拔 XXm”重叠且不遮挡西岛全景
                 if (_rosterPanel != null) _rosterPanel.gameObject.SetActive(!aerial);

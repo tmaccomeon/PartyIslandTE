@@ -48,13 +48,18 @@ namespace LobbySync.Demo.PartyIsland
         readonly AudioSource rainLight, rainHeavy, birds, wind, thunder;
         // 游乐园设施循环音
         readonly AudioSource parkFountain, parkWaterslide, parkCoasterRoll, parkCoasterChain, parkSwingCreak, parkSwim;
+        readonly AudioSource beachWaves;
         float rainLightTarget, rainHeavyTarget, birdsTarget, windTarget, rainDuck;
-        float fountainTarget, waterslideTarget, coasterRollTarget, coasterChainTarget, swingCreakTarget, swimTarget;
+        float fountainTarget, waterslideTarget, coasterRollTarget, coasterChainTarget, swingCreakTarget, swimTarget, beachWavesTarget;
         readonly AudioSource[] voices = new AudioSource[10];
+        readonly AudioSource[] pianoVoices = new AudioSource[4];
         readonly Dictionary<string, float> lastPlayed = new Dictionary<string, float>();
-        int activeMusic = -1, nextVoice, playedThisFrame, frame = -1;
+        AudioClip pianoClip, shutterClip;
+        int activeMusic = -1, nextVoice, nextPianoVoice, playedThisFrame, frame = -1;
         string currentTrack = "";
         float musicPitch = 1f, beltTarget;
+
+        static readonly float[] MajorScaleSemitones = { 0f, 2f, 4f, 5f, 7f, 9f, 11f, 12f };
 
         public PartyAudio(Transform parent, PartyCatalog assets)
         {
@@ -70,6 +75,8 @@ namespace LobbySync.Demo.PartyIsland
             belt.volume = 0f;
             if (belt.clip != null) belt.Play();
             for (int i = 0; i < voices.Length; i++) voices[i] = Source(false);
+            for (int i = 0; i < pianoVoices.Length; i++) pianoVoices[i] = Source(false);
+            beachWaves = WeatherLoop("sfx_beach_waves");
             rainLight = WeatherLoop("weather_rain_light");
             rainHeavy = WeatherLoop("weather_rain_heavy");
             birds = WeatherLoop("weather_birds");
@@ -159,6 +166,81 @@ namespace LobbySync.Demo.PartyIsland
         }
 
         /// <summary>切换背景音乐（"lobby"、"game"、"results"，空字符串表示淡出）。</summary>
+        public void SetBeachWaves(float target) => beachWavesTarget = Mathf.Clamp01(target);
+
+        public void PlayPianoNote(int keyIndex, float volume = 0.88f)
+        {
+            float sfx = GameModule.Audio.SoundVolume * Master;
+            if (sfx <= 0.001f) return;
+            if (pianoClip == null) pianoClip = BuildPianoNoteClip();
+            int idx = Mathf.Clamp(keyIndex, 0, MajorScaleSemitones.Length - 1);
+            AudioSource src = pianoVoices[nextPianoVoice];
+            nextPianoVoice = (nextPianoVoice + 1) % pianoVoices.Length;
+            src.Stop();
+            src.clip = pianoClip;
+            src.pitch = Mathf.Pow(2f, MajorScaleSemitones[idx] / 12f);
+            src.volume = Mathf.Clamp01(volume) * sfx * GroupGain[(int)PartySfxGroup.Game];
+            src.Play();
+            PlayedCount++;
+        }
+
+        public void PlayShutter(float volume = 0.85f)
+        {
+            float sfx = GameModule.Audio.SoundVolume * Master;
+            if (sfx <= 0.001f) return;
+            if (shutterClip == null) shutterClip = BuildShutterClip();
+            AudioSource src = voices[nextVoice];
+            nextVoice = (nextVoice + 1) % voices.Length;
+            src.pitch = 1f;
+            src.volume = 1f;
+            src.PlayOneShot(shutterClip, Mathf.Clamp01(volume) * sfx * GroupGain[(int)PartySfxGroup.Ui]);
+            PlayedCount++;
+        }
+
+        static AudioClip BuildPianoNoteClip()
+        {
+            const int sampleRate = 44100;
+            int len = (int)(sampleRate * 0.65f);
+            float[] data = new float[len];
+            const float f0 = 523.251f; // C5
+            for (int i = 0; i < len; i++)
+            {
+                float t = (float)i / sampleRate;
+                float attack = Mathf.Clamp01(t / 0.006f);
+                float env = attack * Mathf.Exp(-t * 6.2f);
+                float wave = Mathf.Sin(2f * Mathf.PI * f0 * t) * 0.72f
+                           + Mathf.Sin(2f * Mathf.PI * (f0 * 2f) * t) * 0.20f * Mathf.Exp(-t * 9f)
+                           + Mathf.Sin(2f * Mathf.PI * (f0 * 3f) * t) * 0.08f * Mathf.Exp(-t * 14f);
+                data[i] = wave * env * 0.52f;
+            }
+            AudioClip clip = AudioClip.Create("party_piano_c5", len, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        static AudioClip BuildShutterClip()
+        {
+            const int sampleRate = 44100;
+            int len = (int)(sampleRate * 0.14f);
+            float[] data = new float[len];
+            for (int i = 0; i < len; i++)
+            {
+                float t = (float)i / sampleRate;
+                float clickA = t < 0.025f ? Mathf.Exp(-t * 160f) * Mathf.Sin(t * 2400f) : 0f;
+                float clickB = t > 0.045f ? Mathf.Exp(-(t - 0.045f) * 140f) * Mathf.Sin((t - 0.045f) * 3200f) : 0f;
+                data[i] = (clickA + clickB * 0.85f) * 0.45f;
+            }
+            AudioClip clip = AudioClip.Create("party_shutter", len, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        public void Dispose()
+        {
+            if (pianoClip != null) { Object.Destroy(pianoClip); pianoClip = null; }
+            if (shutterClip != null) { Object.Destroy(shutterClip); shutterClip = null; }
+        }
+
         public void SetMusic(string track)
         {
             if (track == currentTrack) return;
@@ -206,6 +288,7 @@ namespace LobbySync.Demo.PartyIsland
             FadeLoop(parkCoasterChain, coasterChainTarget * sfx * 0.45f, deltaTime);
             FadeLoop(parkSwingCreak, swingCreakTarget * sfx * 0.3f, deltaTime);
             FadeLoop(parkSwim, swimTarget * sfx * 0.45f, deltaTime);
+            FadeLoop(beachWaves, beachWavesTarget * sfx * 0.38f, deltaTime);
             belt.volume = Mathf.MoveTowards(belt.volume, sfx * beltTarget * 0.35f, deltaTime * 1.5f);
         }
 

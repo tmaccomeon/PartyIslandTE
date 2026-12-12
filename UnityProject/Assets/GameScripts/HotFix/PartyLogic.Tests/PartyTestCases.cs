@@ -767,7 +767,8 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 new KeyValuePair<string, Action>("梦幻家园·6号岛过花园木桥进小屋、一键回家同步、防穿墙、落水重生与DIY家具摆放序列化", HomeIslandAndDiyLayout),
                 new KeyValuePair<string, Action>("细节打磨·六岛静态摆件实体碰撞防穿模且不堵出生点与游乐园路网", SixIslandStaticCollisions),
                 new KeyValuePair<string, Action>("细节打磨·萌宠打地鼠玩法积分连击与金币奖励", ArcadeWhackAMoleLogic),
-                new KeyValuePair<string, Action>("细节打磨·童话邮筒每日心愿单进度领奖与序列化", DailyQuestsStateAndSerialization)
+                new KeyValuePair<string, Action>("细节打磨·童话邮筒每日心愿单进度领奖与序列化", DailyQuestsStateAndSerialization),
+                new KeyValuePair<string, Action>("品质跃迁·全岛大地图 1~6 号岛屿确定性快速传送与编码校验", SixIslandWarpFastTravel)
             };
         }
 
@@ -2078,6 +2079,65 @@ namespace LobbySync.Demo.PartyIsland.Tests
             var restored = new PartyQuestState();
             Check(restored.Deserialize(raw, "20261212") && restored.GetProgress(1) == 3 && restored.IsClaimed(1), "当天序列化反序列化应完整还原进度与已领奖标记");
             Check(!restored.Deserialize(raw, "20261213") && restored.GetProgress(1) == 0 && !restored.IsClaimed(1), "跨天反序列化应自动重置为新一天的空心愿单");
+        }
+
+        static void SixIslandWarpFastTravel()
+        {
+            // 1. PartyInputCodec 对 Warp + 1..6 号岛编码往返校验，非 Warp 状态 Emote>4 仍被严格钳位归零
+            var codec = new PartyInputCodec();
+            var rawWarp = new PartyInput { Buttons = PartyInput.Warp, Emote = 6 };
+            var writer = new ByteWriter(8);
+            codec.Write(writer, in rawWarp);
+            PartyInput readWarp = codec.Read(new ByteReader(writer.ToArray()));
+            Check(readWarp.Has(PartyInput.Warp) && readWarp.Emote == 6, "带 Warp 标记时 Emote=6 应完整编码解码");
+
+            var rawIllegalEmote = new PartyInput { Buttons = 0, Emote = 6 };
+            writer = new ByteWriter(8);
+            codec.Write(writer, in rawIllegalEmote);
+            PartyInput readIllegal = codec.Read(new ByteReader(writer.ToArray()));
+            Check(!readIllegal.Has(PartyInput.Warp) && readIllegal.Emote == 0, "未带 Warp 标记时 Emote=6 仍应被防御性归零");
+
+            // 2. 双世界镜像校验：依次按下 2(游乐园)、3(西岛)、4(北岛)、5(南商场)、6(家园)、1(主城) 应精确落到对应岛且状态哈希一致
+            var mirror = new LockstepWorld<PartyInput>(new PartySim(), new PartyInputCodec());
+            var rig = new Rig { Mirror = mirror };
+            FixBody a = rig.Join(1);
+            rig.Run(6);
+
+            void DoWarp(byte island)
+            {
+                int prevCount = rig.Count(PartyEventKind.HomeTeleport);
+                rig.Set(1, 0, 0, PartyInput.Warp, island);
+                rig.Run(1);
+                rig.Set(1, 0, 0);
+                rig.Run(2);
+                Check(rig.Count(PartyEventKind.HomeTeleport) == prevCount + 1, "传送到第 " + island + " 号岛应发出 HomeTeleport 事件");
+                Check(rig.Sim.GetPlayer(1).State == PartyPlayerState.Normal && rig.Sim.GetPlayer(1).Emote == 0, "传送后不应残留在 Emote 状态");
+            }
+
+            DoWarp(2);
+            Check(a.Position.X > C(2500) && a.Position.Z > C(-2000), "Warp=2 应落地东游乐园，实际 " + a.Position);
+            DoWarp(3);
+            Check(a.Position.X < C(-2400), "Warp=3 应落地西侧海滨嘉年华岛，实际 " + a.Position);
+            DoWarp(4);
+            Check(a.Position.Z > C(2600), "Warp=4 应落地北侧天空浮岛，实际 " + a.Position);
+            DoWarp(5);
+            Check(a.Position.Z < C(-2200) && a.Position.X < C(2200), "Warp=5 应落地南侧商场岛，实际 " + a.Position);
+            DoWarp(6);
+            Check(PartyArchipelagoLevel.IsInHomeIsland(a.Position), "Warp=6 应落地 6 号梦幻家园岛，实际 " + a.Position);
+            DoWarp(1);
+            Check(Math.Abs(a.Position.X.ToDouble()) <= 6.0 && Math.Abs(a.Position.Z.ToDouble()) <= 6.0, "Warp=1 应回到主城广场，实际 " + a.Position);
+            Check(rig.World.ComputeHash() == mirror.ComputeHash(), "6 岛连续传送后客户端与镜像世界状态哈希应完全一致");
+
+            // 3. 公平性保护：正在进行抢金币小游戏时传送指令应被屏蔽
+            rig.Sim.GetPlayer(1).InGame = true;
+            ((PartySim)mirror.Simulation).GetPlayer(1).InGame = true;
+            int beforeBlocked = rig.Count(PartyEventKind.HomeTeleport);
+            rig.Set(1, 0, 0, PartyInput.Warp, 6);
+            rig.Run(2);
+            Check(rig.Count(PartyEventKind.HomeTeleport) == beforeBlocked && !PartyArchipelagoLevel.IsInHomeIsland(a.Position),
+                "抢金币比赛期间不应允许全岛快速传送");
+            rig.Sim.GetPlayer(1).InGame = false;
+            ((PartySim)mirror.Simulation).GetPlayer(1).InGame = false;
         }
     }
 }

@@ -11,6 +11,8 @@ namespace LobbySync.Demo.PartyIsland
     {
         byte queuedEmote;
         float emoteUntil;
+        byte queuedWarpIsland;
+        float warpUntil;
         byte queuedButtons;
         float buttonUntil;
 
@@ -19,6 +21,14 @@ namespace LobbySync.Demo.PartyIsland
         {
             queuedEmote = emote;
             emoteUntil = Time.unscaledTime + 0.3f;
+        }
+
+        /// <summary>请求确定性传送到 1~6 号岛屿，附带目标岛编号在 Emote 字节中广播。</summary>
+        public void QueueWarp(byte island)
+        {
+            if (island < 1 || island > 6) return;
+            queuedWarpIsland = island;
+            warpUntil = Time.unscaledTime + 0.25f;
         }
 
         /// <summary>短时注入一个按键（例如底部“使用”按钮触发抓举或起身）。</summary>
@@ -35,8 +45,17 @@ namespace LobbySync.Demo.PartyIsland
             if (!typing) ReadDevice(ref input);
             if (queuedButtons != 0 && Time.unscaledTime < buttonUntil) input.Buttons |= queuedButtons;
             else queuedButtons = 0;
-            if (queuedEmote != 0 && Time.unscaledTime < emoteUntil) input.Emote = queuedEmote;
-            else queuedEmote = 0;
+            if (queuedWarpIsland != 0 && Time.unscaledTime < warpUntil)
+            {
+                input.Buttons |= PartyInput.Warp;
+                input.Emote = queuedWarpIsland;
+            }
+            else
+            {
+                queuedWarpIsland = 0;
+                if (queuedEmote != 0 && Time.unscaledTime < emoteUntil) input.Emote = queuedEmote;
+                else queuedEmote = 0;
+            }
             return input;
         }
 

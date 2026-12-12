@@ -43,7 +43,8 @@ namespace LobbySync.Demo.PartyIsland
         YardPetCompanion,
         PropHomeSign,
         PropHomeFurniture,
-        HomeMailbox
+        HomeMailbox,
+        PropPianoGuide
     }
 
     public struct ScenePropSpot
@@ -404,6 +405,7 @@ namespace LobbySync.Demo.PartyIsland
                         if (dynIdx >= 0) view.MarkChestOpened(dynIdx);
                         view.Fx.Confetti(opt.WorldPos + Vector3.up * 0.4f);
                         PartySettings.AddWalletCoins(10);
+                        hud?.SpawnCoinRewardEffect(opt.WorldPos, 10);
                         hud?.Toast("打开海岛宝箱！发现闪亮金币 +10！");
                     }
                     else
@@ -425,6 +427,7 @@ namespace LobbySync.Demo.PartyIsland
                     if (view.TryConsumeStaticReward(staticKey, 12f))
                     {
                         PartySettings.AddWalletCoins(3);
+                        hud?.SpawnCoinRewardEffect(opt.WorldPos, 3);
                         hud?.Toast("领取嘉年华纪念通行证！附赠零花钱 +3 金币");
                     }
                     else
@@ -455,6 +458,7 @@ namespace LobbySync.Demo.PartyIsland
                     if (view.TryConsumePropReward(dynIdx, 12f))
                     {
                         PartySettings.AddWalletCoins(8);
+                        hud?.SpawnCoinRewardEffect(opt.WorldPos, 8);
                         hud?.Toast("向许愿喷泉抛下一枚金币，愿望一定会实现！(+8 金币)");
                     }
                     else
@@ -548,6 +552,7 @@ namespace LobbySync.Demo.PartyIsland
                     if (view.TryConsumePropReward(dynIdx, 12f))
                     {
                         PartySettings.AddWalletCoins(4);
+                        hud?.SpawnCoinRewardEffect(opt.WorldPos, 4);
                         view.PlayUi("coin");
                         view.Fx.Coin(opt.WorldPos + Vector3.up * 0.45f);
                         view.Fx.Confetti(opt.WorldPos + Vector3.up * 0.45f);
@@ -571,6 +576,7 @@ namespace LobbySync.Demo.PartyIsland
                     if (view.TryConsumePropReward(dynIdx, 15f))
                     {
                         PartySettings.AddWalletCoins(3);
+                        hud?.SpawnCoinRewardEffect(opt.WorldPos, 3);
                         hud?.Toast("参观 " + opt.TargetName + "，收到小礼物 +3 金币！");
                     }
                     else
@@ -613,6 +619,7 @@ namespace LobbySync.Demo.PartyIsland
                     if (view.TryConsumePropReward(dynIdx, 15f))
                     {
                         PartySettings.AddWalletCoins(3);
+                        hud?.SpawnCoinRewardEffect(opt.WorldPos, 3);
                         view.PlayUi("coin");
                         view.Fx.Coin(opt.WorldPos + Vector3.up * 0.35f);
                         hud?.Toast("把小岛打扫干干净净！获得环保奖励 +3 金币");
@@ -627,6 +634,7 @@ namespace LobbySync.Demo.PartyIsland
                     if (view.TryConsumePropReward(dynIdx, 15f))
                     {
                         PartySettings.AddWalletCoins(5);
+                        hud?.SpawnCoinRewardEffect(opt.WorldPos, 5);
                         view.PlayUi("coin");
                         view.Fx.Coin(opt.WorldPos + Vector3.up * 0.35f);
                         hud?.Toast("打开木桶发现惊喜金币 +5！");
@@ -649,6 +657,9 @@ namespace LobbySync.Demo.PartyIsland
                 case InteractKind.PropHomeFurniture:
                     view.InteractHomeFurniture(opt.Param, input, hud);
                     break;
+                case InteractKind.PropPianoGuide:
+                    view.TogglePianoGuide(hud);
+                    break;
             }
         }
 
@@ -664,6 +675,7 @@ namespace LobbySync.Demo.PartyIsland
                 case InteractKind.PropHomeSign:
                 case InteractKind.PropMallShop:
                 case InteractKind.PropMallSell:
+                case InteractKind.PropPianoGuide:
                     return -0.65f;
                 case InteractKind.PropChest:
                 case InteractKind.PropBalloonRide:

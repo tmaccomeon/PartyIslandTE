@@ -238,6 +238,7 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     swayers.Add(item);          // 花草会被走过的角色碰得晃起来（纯画面效果）
                     swayState.Add(Vector2.zero);
+                    ApplyFoliageWind(item, 0.045f, 2.1f);
                 }
                 if (item != null)
                 {
@@ -278,25 +279,34 @@ namespace LobbySync.Demo.PartyIsland
             // 主岛安全草地角落（[-14, 14] x [-10, 10]）放置小摊与帐篷，全部通过 IsFree 避开道路/机关/竞技场。
             Transform tent2 = SpawnIfFree("opt_carnival_tent_2", new[] { new Vector2(-6.6f, 8.8f), new Vector2(-5.4f, 9.2f) }, 145f, new Vector3(2.4f, 2.5f, 2.4f), 1.3f);
             if (tent2 != null) RegisterInteractiveProp(InteractKind.PropTent, "参观", "北岸彩虹帐篷", new Vector3(tent2.localPosition.x, 0f, tent2.localPosition.z), tent2, 2.9f, 2.4f);
-            Transform tent3 = SpawnIfFree("opt_carnival_tent_3", new[] { new Vector2(12.0f, 10.0f), new Vector2(10.8f, 10.0f) }, -140f, new Vector3(2.4f, 2.5f, 2.4f), 1.3f);
+            Transform tent3 = SpawnIfFree("opt_carnival_tent_3", new[] { new Vector2(10.0f, 10.0f), new Vector2(8.8f, 10.0f) }, -140f, new Vector3(2.4f, 2.5f, 2.4f), 1.3f);
             if (tent3 != null) RegisterInteractiveProp(InteractKind.PropTent, "参观", "东岸派对帐篷", new Vector3(tent3.localPosition.x, 0f, tent3.localPosition.z), tent3, 2.9f, 2.4f);
             Transform stall1 = SpawnIfFree("opt_stall1", new[] { new Vector2(5.6f, 9.0f), new Vector2(7.0f, 8.6f) }, 180f, new Vector3(2.4f, 2.2f, 1.6f), 1.3f);
             if (stall1 != null) RegisterInteractiveProp(InteractKind.PropMallShop, "逛摊", "主城零食摊", new Vector3(stall1.localPosition.x, 0f, stall1.localPosition.z), stall1, 2.9f, 2.3f, 1);
             Transform picnicTr = SpawnIfFree("opt_prop_picnictable", new[] { new Vector2(-6.2f, -8.8f), new Vector2(-5.2f, -7.8f) }, 15f, new Vector3(1.9f, 1.1f, 1.4f), 1.1f);
             if (picnicTr != null) RegisterInteractiveProp(InteractKind.PropBenchSit, "坐下", "野餐桌", new Vector3(picnicTr.localPosition.x, 0f, picnicTr.localPosition.z), picnicTr, 2.5f, 1.35f, 10, false, 15f);
 
-            // 广场外缘保留两盏小路灯、长椅与立式“换装镜”道具。
+            // 广场外缘保留两盏小路灯（随灯柱同生同灭绝不悬空）、长椅与立式“换装镜”道具。
+            Material plazaBulbBase = assets.GetMaterial("night_glow") ?? assets.GetMaterial("white");
             if (IsFree(-4.5f, -4.5f, 0.55f))
             {
                 Transform lampL = SpawnFit("opt_sm_lamppost", new Vector3(-4.5f, 0f, -4.5f), 145f, new Vector3(0.65f, 2.5f, 0.65f));
-                if (lampL != null) RegisterInteractiveProp(InteractKind.PropLamp, "开关灯", "广场南路灯", new Vector3(-4.5f, 0f, -4.5f), lampL, 2.3f, 2.72f);
+                if (lampL != null)
+                {
+                    RegisterInteractiveProp(InteractKind.PropLamp, "开关灯", "广场南路灯", new Vector3(-4.5f, 0f, -4.5f), lampL, 2.3f, 2.72f);
+                    AddGlowBulbAndHalo(root, "plaza-lampL-bulb", new Vector3(-4.5f, 2.38f, -4.5f), 1.35f, 0.44f, plazaBulbBase, 1.85f);
+                }
                 decorFootprints.Add(new Vector3(-4.5f, -4.5f, 0.8f));
             }
-            if (IsFree(4.5f, 3.8f, 0.55f))
+            if (IsFree(6.2f, 7.6f, 0.55f))
             {
-                Transform lampR = SpawnFit("opt_sm_lamppost", new Vector3(4.5f, 0f, 3.8f), -35f, new Vector3(0.65f, 2.5f, 0.65f));
-                if (lampR != null) RegisterInteractiveProp(InteractKind.PropLamp, "开关灯", "广场东路灯", new Vector3(4.5f, 0f, 3.8f), lampR, 2.3f, 2.72f);
-                decorFootprints.Add(new Vector3(4.5f, 3.8f, 0.8f));
+                Transform lampR = SpawnFit("opt_sm_lamppost", new Vector3(6.2f, 0f, 7.6f), -35f, new Vector3(0.65f, 2.5f, 0.65f));
+                if (lampR != null)
+                {
+                    RegisterInteractiveProp(InteractKind.PropLamp, "开关灯", "广场东路灯", new Vector3(6.2f, 0f, 7.6f), lampR, 2.3f, 2.72f);
+                    AddGlowBulbAndHalo(root, "plaza-lampR-bulb", new Vector3(6.2f, 2.38f, 7.6f), 1.35f, 0.44f, plazaBulbBase, 1.85f);
+                }
+                decorFootprints.Add(new Vector3(6.2f, 7.6f, 0.8f));
             }
             if (IsFree(-5.8f, 3.6f, 0.75f))
             {
@@ -321,6 +331,9 @@ namespace LobbySync.Demo.PartyIsland
             // 东侧航道之外的海面小帆船，明确浮于水面且远离渡船航线与栈桥。
             Transform mainBoat = SpawnFit("opt_boat002", new Vector3(30.5f, -3.22f, 15.2f), -35f, new Vector3(4.2f, 2.0f, 2.0f));
             if (mainBoat != null) RegisterInteractiveProp(InteractKind.PropBoat, "鸣笛", "海面小帆船", new Vector3(30.5f, -0.35f, 15.2f), mainBoat, 4.6f, 0.85f);
+
+            // 为主城东侧通道旁的「彩虹钢琴步道」预留完整安全空地（覆盖 x:11..14, z:1..8.5）
+            decorFootprints.Add(new Vector3(12.2f, 4.8f, 4.2f));
         }
 
         void BuildEnvironment()
@@ -396,7 +409,9 @@ namespace LobbySync.Demo.PartyIsland
                     case PartyBlockKind.Tree:
                         {
                             Vector3 tPos = new Vector3((min.x + max.x) * 0.5f, 0f, (min.z + max.z) * 0.5f);
-                            treeModels.Add(Spawn(i % 2 == 0 ? "tree-pine" : "tree", tPos, i * 47f, 1.7f));
+                            Transform treeTr = Spawn(i % 2 == 0 ? "tree-pine" : "tree", tPos, i * 47f, 1.7f);
+                            treeModels.Add(treeTr);
+                            ApplyFoliageWind(treeTr, 0.085f, 1.6f);
                             RegisterInteractiveProp(InteractKind.PropHarvestTree, "摇树", "小岛大树", tPos, null, 2.6f, 2.5f);
                         }
                         break;

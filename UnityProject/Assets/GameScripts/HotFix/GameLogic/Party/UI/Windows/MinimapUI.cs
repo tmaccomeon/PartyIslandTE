@@ -57,6 +57,20 @@ namespace LobbySync.Demo.PartyIsland
             if (bigBg != null) bigBg.onClick.AddListener(() => { PartyHud.PlaySound("close"); SetBigMap(false); });
             Button bigClose = FindChildComponent<Button>("m_go_BigPanel/m_rect_Card/m_btn_BigClose");
             if (bigClose != null) bigClose.onClick.AddListener(() => { PartyHud.PlaySound("close"); SetBigMap(false); });
+            for (int i = 1; i <= 6; i++)
+            {
+                byte islandIdx = (byte)i;
+                Button warpBtn = FindChildComponent<Button>("m_go_BigPanel/m_rect_Card/m_btn_Warp" + i);
+                if (warpBtn != null)
+                {
+                    warpBtn.onClick.AddListener(() =>
+                    {
+                        PartyHud.PlaySound("spring");
+                        SetBigMap(false);
+                        PartyHud.Current?.RequestWarp(islandIdx);
+                    });
+                }
+            }
         }
 
         public void ToggleBigMap() => SetBigMap(!BigMapOpen);

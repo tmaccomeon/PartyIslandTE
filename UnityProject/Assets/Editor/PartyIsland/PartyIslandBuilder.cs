@@ -185,6 +185,9 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
         static readonly string[,] RealSounds =
         {
             { "music_lobby", "Audio/Music/Music-festival" }, { "music_game", "Audio/Music/BGM-gritster_race" }, { "music_results", "Audio/Music/Muisc-voxel_playground" },
+            { "music_west", "Audio/Music/Music-festival" }, { "music_mall", "Audio/Music/Music-HL_walkaround-21" },
+            { "music_sky", "Audio/Music/Arcadia-World" }, { "music_park_fun", "Audio/Music/Muisc-voxel_playground" },
+            { "sfx_beach_waves", "Audio/Environment/SFX-Water_Lapping" },
             { "ambience", "Audio/Environment/SFX-Meadow" },
             { "weather_rain_light", "Audio/Environment/amb2_rain" }, { "weather_rain_heavy", "Audio/Environment/XXrain2" },
             { "weather_birds", "Audio/Environment/01_birds" }, { "weather_wind", "Audio/Environment/sfx05_wind" },
@@ -275,11 +278,54 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             new[] { "icon_grab", "icon_grab", "0" }, new[] { "app_icon", "app_icon", "0" }
         };
 
+        static Shader WorldStylizedShader() => Shader.Find("PartyIsland/WorldStylized") ?? Shader.Find("Standard");
+
         static Material Solid(string name, Color color, float smoothness = 0.1f)
         {
             var material = new Material(Shader.Find("Standard")) { color = color };
             material.SetFloat("_Glossiness", smoothness);
             return Save(name, material);
+        }
+
+        static Material StylizedSolid(string name, Color color, float smoothness = 0.08f, float macroStrength = 0.06f, float rimStrength = 0.16f)
+        {
+            var material = new Material(WorldStylizedShader()) { color = color };
+            if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", smoothness);
+            if (material.HasProperty("_MacroStrength")) material.SetFloat("_MacroStrength", macroStrength);
+            if (material.HasProperty("_RimStrength")) material.SetFloat("_RimStrength", rimStrength);
+            return Save(name, material);
+        }
+
+        static Material StylizedTextured(string name, string texture, float smoothness = 0.06f, Color? tint = null, float macroStrength = 0.11f, float rimStrength = 0.15f)
+        {
+            var material = new Material(WorldStylizedShader()) { color = tint ?? Color.white };
+            material.mainTexture = ArtTexture(texture);
+            if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", smoothness);
+            if (material.HasProperty("_MacroStrength")) material.SetFloat("_MacroStrength", macroStrength);
+            if (material.HasProperty("_RimStrength")) material.SetFloat("_RimStrength", rimStrength);
+            return Save(name, material);
+        }
+
+        static Material StylizedParkTiled(string name, string texture, Color tint, float smoothness = 0.06f, float macroStrength = 0.08f)
+        {
+            var material = new Material(WorldStylizedShader()) { color = tint };
+            material.mainTexture = ParkTexture(texture, true, true, false, 512);
+            if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", smoothness);
+            if (material.HasProperty("_MacroStrength")) material.SetFloat("_MacroStrength", macroStrength);
+            return Save(name, material);
+        }
+
+        static Material CustomShaderMaterial(string name, string shaderName)
+        {
+            Shader shader = Shader.Find(shaderName);
+            if (shader == null) { Debug.LogError("[派对小岛] 找不到着色器 " + shaderName); return null; }
+            if (ShaderUtil.ShaderHasError(shader))
+            {
+                foreach (ShaderMessage message in ShaderUtil.GetShaderMessages(shader))
+                    Debug.LogError("[派对小岛] 着色器 " + shaderName + " 编译信息：" + message.severity + " 第 " + message.line + " 行 " + message.message);
+                return null;
+            }
+            return Save(name, new Material(shader));
         }
 
         static Texture2D ArtTexture(string name, bool repeat = true)
@@ -726,7 +772,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             for (int i = 0; i < RealSounds.GetLength(0); i++)
             {
                 string name = RealSounds[i, 0];
-                bool longLoop = name.StartsWith("music") || name.StartsWith("weather_") || name == "ambience";
+                bool longLoop = name.StartsWith("music") || name.StartsWith("weather_") || name == "ambience" || name == "sfx_beach_waves";
                 AudioClip clip = LoadGmsAudio(RealSounds[i, 1], longLoop ? AudioClipLoadType.Streaming : AudioClipLoadType.DecompressOnLoad,
                     longLoop ? AudioCompressionFormat.Vorbis : AudioCompressionFormat.ADPCM, longLoop ? 0.62f : 0.45f);
                 if (clip == null) { missing++; continue; }
@@ -911,27 +957,27 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             var materials = new Dictionary<string, Material>
             {
                 { "sky", Save("sky", sky) },
-                { "grass", Textured("grass", "grass", 0.04f, new Color(0.84f, 0.90f, 0.82f)) },
-                { "dirt", Textured("dirt", "cliff") },
-                { "sand", Textured("sand", "sand", 0.04f, new Color(0.90f, 0.86f, 0.78f)) },
-                { "path", Textured("path", "path", 0.06f, new Color(0.86f, 0.87f, 0.88f)) },
+                { "grass", StylizedTextured("grass", "grass", 0.04f, new Color(0.90f, 0.96f, 0.84f), 0.14f, 0.15f) },
+                { "dirt", StylizedTextured("dirt", "cliff", 0.05f, Color.white, 0.12f, 0.12f) },
+                { "sand", StylizedTextured("sand", "sand", 0.05f, new Color(0.97f, 0.92f, 0.82f), 0.11f, 0.14f) },
+                { "path", StylizedTextured("path", "path", 0.06f, new Color(0.94f, 0.93f, 0.91f), 0.08f, 0.14f) },
                 { "conveyor", Textured("conveyor", "conveyor", 0.3f) },
                 { "pad_stripes", Textured("pad_stripes", "pad_stripes", 0.3f) },
                 { "hazard", Textured("hazard", "hazard", 0.2f) },
                 { "arena_line", Textured("arena_line", "arena_line") },
                 { "white", Solid("white", Color.white) },
-                { "wood", Solid("wood", new Color(0.82f, 0.6f, 0.38f)) },
-                { "coral", Solid("coral", new Color(1f, 0.42f, 0.5f), 0.3f) },
-                { "gold", Solid("gold", new Color(1f, 0.79f, 0.24f), 0.7f) },
-                { "mint", Solid("mint", new Color(0.31f, 0.82f, 0.77f), 0.3f) },
-                { "far_island", Solid("far_island", new Color(0.55f, 0.78f, 0.72f)) },
+                { "wood", StylizedSolid("wood", new Color(0.84f, 0.62f, 0.40f), 0.08f, 0.06f, 0.14f) },
+                { "coral", StylizedSolid("coral", new Color(1f, 0.46f, 0.54f), 0.25f, 0.04f, 0.22f) },
+                { "gold", StylizedSolid("gold", new Color(1f, 0.81f, 0.28f), 0.65f, 0.03f, 0.24f) },
+                { "mint", StylizedSolid("mint", new Color(0.35f, 0.85f, 0.79f), 0.25f, 0.04f, 0.22f) },
+                { "far_island", StylizedSolid("far_island", new Color(0.55f, 0.78f, 0.72f), 0.06f, 0.08f, 0.18f) },
                 { "blob_shadow", Blend("blob_shadow", "blob_shadow", new Color(0.5f, 0.5f, 0.5f, 0.42f)) },
                 { "glow", Blend("glow", "glow", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
                 { "ring", Blend("ring", "ring", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
-                { "stone", Textured("stone", "stone", 0.05f, new Color(0.84f, 0.86f, 0.88f)) },
-                { "stone_top", Textured("stone_top", "stone_top", 0.05f, new Color(0.86f, 0.88f, 0.86f)) },
-                { "dark", Solid("dark", new Color(0.25f, 0.28f, 0.34f)) },
-                { "pad", Solid("pad", new Color(0.98f, 0.45f, 0.55f)) },
+                { "stone", StylizedTextured("stone", "stone", 0.05f, new Color(0.88f, 0.90f, 0.93f), 0.10f, 0.14f) },
+                { "stone_top", StylizedTextured("stone_top", "stone_top", 0.05f, new Color(0.90f, 0.92f, 0.90f), 0.09f, 0.14f) },
+                { "dark", StylizedSolid("dark", new Color(0.28f, 0.31f, 0.38f), 0.08f, 0.04f, 0.14f) },
+                { "pad", StylizedSolid("pad", new Color(0.98f, 0.48f, 0.58f), 0.2f, 0.04f, 0.22f) },
                 { "water", Save("water", water) },
                 { "ball_a", Textured("ball_a", "ball_a", 0.55f) },
                 { "ball_c", Textured("ball_c", "ball_c", 0.55f) },
@@ -950,6 +996,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 { "fx_dressup_star", ParticleAdditive("fx_dressup_star", particles + "star_08.png", new Color(1f, 0.92f, 0.55f, 0.9f)) },
                 { "night_glow", Save("night_glow", new Material(Shader.Find("PartyIsland/NightGlow"))) },
                 { "light_beam", Save("light_beam", new Material(Shader.Find("PartyIsland/LightBeam"))) },
+                { "post_process", CustomShaderMaterial("post_process", "Hidden/PartyIsland/PostProcess") },
+                { "foliage_wind", CustomShaderMaterial("foliage_wind", "PartyIsland/FoliageWind") },
                 { "home_ghost_ok", ParkTransparent("home_ghost_ok", new Color(0.24f, 0.92f, 0.56f), 0.52f, 0.05f, null, false) },
                 { "home_ghost_bad", ParkTransparent("home_ghost_bad", new Color(0.98f, 0.34f, 0.34f), 0.55f, 0.05f, null, false) },
                 { "home_grid_mat", ParkTransparent("home_grid_mat", new Color(1f, 1f, 1f), 0.38f, 0.02f, null, false) }
@@ -967,6 +1015,9 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             AddExternalMaterial("fx_trail", "Hovl/Resources/Materials/Trail55bcg.mat");
             AddExternalMaterial("fx_glow", "Hovl/Resources/Materials/Glow1cg.mat");
             AddExternalMaterial("fx_coin_sparkle", "CoinPickup/Mat_Sparkle.mat");
+
+            foreach (string customName in new[] { "post_process", "foliage_wind" })
+                if (!materials.TryGetValue(customName, out Material cm) || cm == null) { Debug.LogError("[派对小岛] 着色器材质缺失 " + customName); missing++; materials.Remove(customName); }
 
             // 天气（着色器在 AssetRaw/Shaders，随材质进 AssetBundle）。
             materials["weather_sky"] = WeatherMaterial("weather_sky", "PartyIsland/WeatherSky", "_CloudTex", cloudNoiseTex);
@@ -1053,13 +1104,13 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             wfFoamMat.SetFloat("_EdgeSoftness", 0.22f);
             wfFoamMat.SetFloat("_FoamBias", 0.34f);
             materials["park_waterfall_foam"] = Save("park_waterfall_foam", wfFoamMat);
-            materials[ParkAssetList.FloorWood] = ParkTiled(ParkAssetList.FloorWood, "park_floor_wood", Color.white);
-            materials[ParkAssetList.PoolTile] = ParkTiled(ParkAssetList.PoolTile, "park_pool_tile", Color.white, 0.15f);
-            materials["park_bridge_planks"] = ParkTiled("park_bridge_planks", "park_bridge_planks", Color.white);
-            materials["park_soft_mat"] = ParkTiled("park_soft_mat", "park_soft_mat", Color.white);
-            materials["park_rock"] = ParkTiled("park_rock", "park_rock", Color.white);
-            materials[ParkAssetList.FloorTile] = Solid(ParkAssetList.FloorTile, HexRgb("F2F6FA"), 0.15f);
-            materials[ParkAssetList.PoolEdge] = Solid(ParkAssetList.PoolEdge, HexRgb("F4FBFF"), 0.15f);
+            materials[ParkAssetList.FloorWood] = StylizedParkTiled(ParkAssetList.FloorWood, "park_floor_wood", Color.white, 0.06f, 0.05f);
+            materials[ParkAssetList.PoolTile] = StylizedParkTiled(ParkAssetList.PoolTile, "park_pool_tile", Color.white, 0.15f, 0.04f);
+            materials["park_bridge_planks"] = StylizedParkTiled("park_bridge_planks", "park_bridge_planks", Color.white, 0.06f, 0.06f);
+            materials["park_soft_mat"] = StylizedParkTiled("park_soft_mat", "park_soft_mat", Color.white, 0.05f, 0.05f);
+            materials["park_rock"] = StylizedParkTiled("park_rock", "park_rock", Color.white, 0.05f, 0.11f);
+            materials[ParkAssetList.FloorTile] = StylizedSolid(ParkAssetList.FloorTile, HexRgb("F2F6FA"), 0.15f, 0.04f, 0.14f);
+            materials[ParkAssetList.PoolEdge] = StylizedSolid(ParkAssetList.PoolEdge, HexRgb("F4FBFF"), 0.15f, 0.04f, 0.14f);
             materials[ParkAssetList.Metal] = Solid(ParkAssetList.Metal, HexRgb("AEB9CC"), 0.5f);
             materials[ParkAssetList.Rope] = Solid(ParkAssetList.Rope, HexRgb("C9A56B"), 0.08f);
             materials[ParkAssetList.Rubber] = Solid(ParkAssetList.Rubber, HexRgb("39465C"), 0.1f);
@@ -1077,8 +1128,9 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 }
                 else
                 {
-                    var mat = new Material(Shader.Find("Standard")) { color = HexRgb(pm.Color), mainTexture = tex };
-                    mat.SetFloat("_Glossiness", 0.08f);
+                    var mat = new Material(WorldStylizedShader()) { color = HexRgb(pm.Color), mainTexture = tex };
+                    if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.08f);
+                    if (mat.HasProperty("_MacroStrength")) mat.SetFloat("_MacroStrength", isRoof ? 0.07f : 0.05f);
                     materials[pm.Name] = Save(pm.Name, mat);
                 }
             }

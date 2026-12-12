@@ -329,6 +329,8 @@ namespace LobbySync.Demo.PartyIsland
             MakeButton(assets, shopBtn, "button_yellow", "商场 G\n120币", 15, font);
             RectTransform homeBtn = Box("m_btn_Home", hud, TL, TL, new Vector2(254f, -208f), new Vector2(110f, 58f));
             MakeButton(assets, homeBtn, "button_green", "家园 H", 17, font);
+            RectTransform photoBtn = Box("m_btn_Photo", hud, TL, TL, new Vector2(254f, -274f), new Vector2(110f, 52f));
+            MakeButton(assets, photoBtn, "button_yellow", "拍照 C", 17, font);
 
             RectTransform roster = Box("m_go_RosterPanel", hud, TR, TR, new Vector2(-24f, -102f), new Vector2(270f, 308f));
             Sprite(assets, roster, "panel", Color.white);
@@ -1113,7 +1115,7 @@ namespace LobbySync.Demo.PartyIsland
             dimImg.color = new Color(0.04f, 0.1f, 0.2f, 0.55f);
             bigDim.gameObject.AddComponent<Button>().targetGraphic = dimImg;
 
-            RectTransform card = Box("m_rect_Card", bigPanel, CC, CC, new Vector2(0f, 2f), new Vector2(760f, 646f));
+            RectTransform card = Box("m_rect_Card", bigPanel, CC, CC, new Vector2(0f, 2f), new Vector2(760f, 700f));
             Sprite(assets, card, "panel_light", Color.white);
             Attach<PartyPop>(card.gameObject);
             Text title = LabelAt(font, "m_text_Title", card, TC, TC, new Vector2(-24f, -12f), new Vector2(670f, 42f), "派对小岛 · 六岛全览图（按 M 或点空白处关闭）", 23, TextAnchor.MiddleLeft, Ink);
@@ -1125,7 +1127,7 @@ namespace LobbySync.Demo.PartyIsland
 
             const float bigMapW = 670f;
             float bigMapH = ParkMinimapMath.MapHeight(bigMapW);
-            RectTransform bigMap = Box("m_go_BigMap", card, BC, BC, new Vector2(0f, 16f), new Vector2(bigMapW, bigMapH));
+            RectTransform bigMap = Box("m_go_BigMap", card, BC, BC, new Vector2(0f, 70f), new Vector2(bigMapW, bigMapH));
             RectTransform bigBase = Box("m_img_BigBase", bigMap, CC, CC, Vector2.zero, new Vector2(bigMapW, bigMapH));
             Sprite(assets, bigBase, ParkAssetList.MinimapBase, Color.white, false).raycastTarget = false;
             Stretch("m_go_BigDots", bigMap);
@@ -1165,6 +1167,14 @@ namespace LobbySync.Demo.PartyIsland
                 AddMapOutline(mlbl);
             }
             Icon(assets, "m_img_BigArrow", bigMap, ParkAssetList.MinimapArrow, CC, Vector2.zero, 28f, Color.white);
+            string[] warpNames = { "主城广场", "东游乐园", "西海滨岛", "北天空岛", "南商场岛", "梦幻家园" };
+            string[] warpSprites = { "button_yellow", "button", "button_green", "button", "button_yellow", "button_green" };
+            for (int i = 0; i < warpNames.Length; i++)
+            {
+                float wx = (i - 2.5f) * 116f;
+                RectTransform wb = Box("m_btn_Warp" + (i + 1), card, BC, BC, new Vector2(wx, 14f), new Vector2(108f, 44f));
+                MakeButton(assets, wb, warpSprites[i], warpNames[i], 15, font);
+            }
             bigPanel.gameObject.SetActive(false);
         }
 
@@ -1220,6 +1230,73 @@ namespace LobbySync.Demo.PartyIsland
             text.fontStyle = FontStyle.Bold;
             text.rectTransform.offsetMin = Vector2.zero;
             text.rectTransform.offsetMax = Vector2.zero;
+        }
+
+        /// <summary>萌趣拍立得「海岛自拍」界面（PhotoUI）。</summary>
+        public static void BuildPhotoUI(Transform root, PartyCatalog assets, Font font)
+        {
+            // 1. 主题相框叠加层（所有边框与贴纸禁用 raycastTarget，让中央 3D 区域可自由拖拽旋转）
+            RectTransform overlay = Stretch("m_go_FrameOverlay", root);
+            RectTransform topR = (RectTransform)new GameObject("m_img_Top", typeof(RectTransform)).transform;
+            topR.SetParent(overlay, false);
+            topR.anchorMin = new Vector2(0f, 1f); topR.anchorMax = new Vector2(1f, 1f); topR.pivot = TC;
+            topR.anchoredPosition = Vector2.zero; topR.sizeDelta = new Vector2(0f, 28f);
+            topR.gameObject.AddComponent<Image>().color = new Color(0.99f, 0.97f, 0.93f, 0.98f);
+            topR.GetComponent<Image>().raycastTarget = false;
+
+            RectTransform botR = (RectTransform)new GameObject("m_img_Bottom", typeof(RectTransform)).transform;
+            botR.SetParent(overlay, false);
+            botR.anchorMin = new Vector2(0f, 0f); botR.anchorMax = new Vector2(1f, 0f); botR.pivot = BC;
+            botR.anchoredPosition = Vector2.zero; botR.sizeDelta = new Vector2(0f, 160f);
+            botR.gameObject.AddComponent<Image>().color = new Color(0.99f, 0.97f, 0.93f, 0.98f);
+            botR.GetComponent<Image>().raycastTarget = false;
+
+            RectTransform leftR = (RectTransform)new GameObject("m_img_Left", typeof(RectTransform)).transform;
+            leftR.SetParent(overlay, false);
+            leftR.anchorMin = new Vector2(0f, 0f); leftR.anchorMax = new Vector2(0f, 1f); leftR.pivot = new Vector2(0f, 0.5f);
+            leftR.anchoredPosition = Vector2.zero; leftR.sizeDelta = new Vector2(28f, 0f);
+            leftR.gameObject.AddComponent<Image>().color = new Color(0.99f, 0.97f, 0.93f, 0.98f);
+            leftR.GetComponent<Image>().raycastTarget = false;
+
+            RectTransform rightR = (RectTransform)new GameObject("m_img_Right", typeof(RectTransform)).transform;
+            rightR.SetParent(overlay, false);
+            rightR.anchorMin = new Vector2(1f, 0f); rightR.anchorMax = new Vector2(1f, 1f); rightR.pivot = new Vector2(1f, 0.5f);
+            rightR.anchoredPosition = Vector2.zero; rightR.sizeDelta = new Vector2(28f, 0f);
+            rightR.gameObject.AddComponent<Image>().color = new Color(0.99f, 0.97f, 0.93f, 0.98f);
+            rightR.GetComponent<Image>().raycastTarget = false;
+
+            Icon(assets, "m_img_StickerTL", overlay, "emote_1", TL, new Vector2(56f, -46f), 46f, Color.white);
+            Icon(assets, "m_img_StickerTR", overlay, "emote_4", TR, new Vector2(-56f, -46f), 46f, Color.white);
+            Icon(assets, "m_img_StickerL", overlay, "icon_coin", BL, new Vector2(64f, 64f), 50f, Color.white);
+            Icon(assets, "m_img_StickerR", overlay, "weather_sunny", BR, new Vector2(-64f, 64f), 54f, Color.white);
+            Text cap = LabelAt(font, "m_text_PolaroidCaption", overlay, BC, BC, new Vector2(0f, 126f), new Vector2(1100f, 30f), "Party Island ♥", 19, TextAnchor.MiddleCenter, Ink);
+            cap.fontStyle = FontStyle.Bold;
+
+            // 2. 快门白色闪光层
+            RectTransform flashRect = Stretch("m_img_Flash", root);
+            Image flashImg = flashRect.gameObject.AddComponent<Image>();
+            flashImg.color = new Color(1f, 1f, 1f, 0f);
+            flashImg.raycastTarget = false;
+            flashRect.gameObject.SetActive(false);
+
+            // 3. 底部轻量摄影控制坞
+            RectTransform dock = Box("m_go_Dock", root, BC, BC, new Vector2(0f, 10f), new Vector2(1012f, 112f));
+            Sprite(assets, dock, "panel_light", new Color(1f, 1f, 1f, 0.95f));
+            for (int i = 0; i < PhotoUI.PoseNames.Length; i++)
+            {
+                float px = (i - 2.5f) * 160f;
+                MakeButton(assets, Box("m_btn_Pose" + i, dock, TC, TC, new Vector2(px, -8f), new Vector2(150f, 38f)),
+                    i == 1 ? "button_yellow" : "button_grey", PhotoUI.PoseNames[i], 16, font);
+            }
+            for (int i = 0; i < PhotoUI.FrameNames.Length; i++)
+            {
+                float fx = -422f + i * 116f;
+                MakeButton(assets, Box("m_btn_Frame" + i, dock, BC, BC, new Vector2(fx, 10f), new Vector2(108f, 40f)),
+                    i == 1 ? "button_green" : "button_grey", PhotoUI.FrameNames[i], 15, font);
+            }
+            MakeButton(assets, Box("m_btn_PetToggle", dock, BC, BC, new Vector2(82f, 10f), new Vector2(152f, 40f)), "button_yellow", "萌宠同框:开", 15, font);
+            MakeButton(assets, Box("m_btn_Shutter", dock, BC, BC, new Vector2(262f, 10f), new Vector2(160f, 42f)), "button_green", "咔嚓拍照", 18, font);
+            MakeButton(assets, Box("m_btn_Close", dock, BC, BC, new Vector2(414f, 10f), new Vector2(110f, 42f)), "button_red", "退出", 17, font);
         }
     }
 }

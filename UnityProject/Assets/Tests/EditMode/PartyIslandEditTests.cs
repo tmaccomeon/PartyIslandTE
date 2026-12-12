@@ -63,6 +63,23 @@ namespace LobbySync.DemoEditTests
             var hud = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/AssetRaw/UI/IslandHudUI.prefab");
             Assert.IsNotNull(hud, "IslandHudUI.prefab 应该存在");
             Assert.IsNotNull(hud.transform.Find("m_btn_QuickToy"), "IslandHudUI.prefab 缺少 m_btn_QuickToy 快捷玩具按钮");
+            Assert.IsNotNull(hud.transform.Find("m_btn_Photo"), "IslandHudUI.prefab 缺少 m_btn_Photo 拍照按钮");
+
+            var photo = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/AssetRaw/UI/PhotoUI.prefab");
+            Assert.IsNotNull(photo, "PhotoUI.prefab 应该已经生成");
+            Assert.IsNotNull(photo.GetComponent<UnityEngine.UI.GraphicRaycaster>(), "PhotoUI 需要 GraphicRaycaster");
+            foreach (string child in new[]
+            {
+                "m_go_FrameOverlay", "m_img_Flash", "m_go_Dock/m_btn_Pose0", "m_go_Dock/m_btn_Pose5",
+                "m_go_Dock/m_btn_Frame0", "m_go_Dock/m_btn_Frame3", "m_go_Dock/m_btn_PetToggle",
+                "m_go_Dock/m_btn_Shutter", "m_go_Dock/m_btn_Close"
+            })
+                Assert.IsNotNull(photo.transform.Find(child), "PhotoUI.prefab 缺少节点：" + child);
+
+            var minimap = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/AssetRaw/UI/MinimapUI.prefab");
+            Assert.IsNotNull(minimap, "MinimapUI.prefab 应该已经生成");
+            for (int i = 1; i <= 6; i++)
+                Assert.IsNotNull(minimap.transform.Find("m_go_BigPanel/m_rect_Card/m_btn_Warp" + i), "MinimapUI.prefab 缺少全岛传送按钮 m_btn_Warp" + i);
         }
     }
 }

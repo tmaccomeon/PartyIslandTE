@@ -8,8 +8,8 @@ namespace LobbySync.Demo.PartyIsland
     /// <summary>玩家每帧的输入：摇杆方向、几个按键、想做的表情。一共 4 个字节。</summary>
     public struct PartyInput
     {
-        public const byte Jump = 1, Dash = 2, Grab = 4, Sprint = 8, GoHome = 16;
-        public const byte AllButtons = Jump | Dash | Grab | Sprint | GoHome;
+        public const byte Jump = 1, Dash = 2, Grab = 4, Sprint = 8, GoHome = 16, Warp = 32;
+        public const byte AllButtons = Jump | Dash | Grab | Sprint | GoHome | Warp;
         public const byte MaxEmote = 4;
 
         public sbyte X;
@@ -36,12 +36,14 @@ namespace LobbySync.Demo.PartyIsland
         {
             sbyte x = reader.ReadSByte(), z = reader.ReadSByte();
             byte buttons = reader.ReadByte(), emote = reader.ReadByte();
+            byte cleanButtons = (byte)(buttons & PartyInput.AllButtons);
+            byte maxEmote = (cleanButtons & PartyInput.Warp) != 0 ? (byte)6 : PartyInput.MaxEmote;
             return new PartyInput
             {
                 X = x == sbyte.MinValue ? (sbyte)-127 : x,
                 Z = z == sbyte.MinValue ? (sbyte)-127 : z,
-                Buttons = (byte)(buttons & PartyInput.AllButtons),
-                Emote = emote > PartyInput.MaxEmote ? (byte)0 : emote
+                Buttons = cleanButtons,
+                Emote = emote > maxEmote ? (byte)0 : emote
             };
         }
     }
@@ -398,7 +400,34 @@ namespace LobbySync.Demo.PartyIsland
                 player.Water = default(Water);
                 player.FacingX = Fix64.One;
                 player.FacingZ = Fix64.Zero;
-                Emit(PartyEventKind.HomeTeleport, player.Id, 0, body.Position);
+                Emit(PartyEventKind.HomeTeleport, player.Id, 6, body.Position);
+                return;
+            }
+
+            // 全岛大地图 1~6 号岛确定性彩虹传送（同样受小游戏 / 骑乘 / 被抓举公平保护）
+            if ((pressed & PartyInput.Warp) != 0 && input.Emote >= 1 && input.Emote <= 6 && !player.InGame && !player.Ride.Riding && body.HeldBy == 0 &&
+                (player.State == PartyPlayerState.Normal || player.State == PartyPlayerState.Swimming || player.State == PartyPlayerState.Emote))
+            {
+                int slot = player.Id & 0x7FFFFFFF;
+                FixVec3 dest;
+                switch (input.Emote)
+                {
+                    case 1: dest = SpawnPoint(player.Id); break;
+                    case 2: dest = PartyParkLevel.RespawnPoint; break;
+                    case 3: dest = PartyArchipelagoLevel.WestSpawns[slot % PartyArchipelagoLevel.WestSpawns.Length]; break;
+                    case 4: dest = PartyArchipelagoLevel.NorthSpawns[slot % PartyArchipelagoLevel.NorthSpawns.Length]; break;
+                    case 5: dest = PartyArchipelagoLevel.SouthSpawns[slot % PartyArchipelagoLevel.SouthSpawns.Length]; break;
+                    default: dest = PartyArchipelagoLevel.HomeSpawnPoint(player.Id); break;
+                }
+                body.Position = dest;
+                body.Velocity = FixVec3.Zero;
+                body.MoveVelocity = FixVec3.Zero;
+                player.State = PartyPlayerState.Normal;
+                player.Emote = 0;
+                player.Water = default(Water);
+                player.FacingX = Fix64.One;
+                player.FacingZ = Fix64.Zero;
+                Emit(PartyEventKind.HomeTeleport, player.Id, input.Emote, body.Position);
                 return;
             }
 
