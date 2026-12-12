@@ -134,7 +134,7 @@ namespace LobbySync.Demo.PartyIsland
             {
                 var lp = new Vector3(mallLamps[i].x, mallLamps[i].y, mallLamps[i].z);
                 Transform lamp = SpawnFit("opt_sm_lamppost", lp, mallLamps[i].w, new Vector3(0.65f, 2.5f, 0.65f));
-                if (lamp != null) RegisterInteractiveProp(InteractKind.PropLamp, "点亮", "商场路灯", lp, lamp, 2.3f, 2.3f);
+                if (lamp != null) RegisterInteractiveProp(InteractKind.PropLamp, "开关灯", "商场路灯", lp, lamp, 2.3f, 2.72f);
             }
 
             Vector2[] cornerTrees = { new Vector2(-19f, -24f), new Vector2(19f, -24f), new Vector2(-19f, -48f), new Vector2(19f, -48f) };

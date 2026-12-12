@@ -330,7 +330,7 @@ namespace LobbySync.Demo.PartyIsland
             RectTransform homeBtn = Box("m_btn_Home", hud, TL, TL, new Vector2(254f, -208f), new Vector2(110f, 58f));
             MakeButton(assets, homeBtn, "button_green", "家园 H", 17, font);
 
-            RectTransform roster = Box("m_go_RosterPanel", hud, TR, TR, new Vector2(-24f, -102f), new Vector2(270f, 276f));
+            RectTransform roster = Box("m_go_RosterPanel", hud, TR, TR, new Vector2(-24f, -102f), new Vector2(270f, 308f));
             Sprite(assets, roster, "panel", Color.white);
             Text rosterText = Label(font, "m_text_Roster", roster, "", 20, TextAnchor.UpperLeft, Color.white);
             rosterText.lineSpacing = 1.25f;
@@ -418,6 +418,20 @@ namespace LobbySync.Demo.PartyIsland
                 interactTxt.rectTransform.offsetMax = new Vector2(-12f, -6f);
             }
             interactBtn.gameObject.SetActive(false);
+
+            // 快捷玩具/零食使用按钮（持有泡泡机/烟花棒/甜品时出现在交互按钮下方，Q 键或点击触发真 3D 特效）
+            RectTransform quickToyBtn = Box("m_btn_QuickToy", hud, BC, BC, new Vector2(0f, 54f), new Vector2(264f, 52f));
+            MakeButton(assets, quickToyBtn, "button_yellow", "Q 用·彩虹泡泡机", 18, font);
+            Text quickTxt = quickToyBtn.Find("m_text_Label")?.GetComponent<Text>();
+            if (quickTxt != null)
+            {
+                quickTxt.resizeTextForBestFit = true;
+                quickTxt.resizeTextMinSize = 13;
+                quickTxt.resizeTextMaxSize = 18;
+                quickTxt.rectTransform.offsetMin = new Vector2(12f, 8f);
+                quickTxt.rectTransform.offsetMax = new Vector2(-12f, -6f);
+            }
+            quickToyBtn.gameObject.SetActive(false);
         }
 
         /// <summary>小游戏窗口：横幅、计时条、比分、中间倒计时大字。</summary>
@@ -749,6 +763,128 @@ namespace LobbySync.Demo.PartyIsland
             MakeButton(assets, Box("m_btn_PrevPage", card, BL, BL, new Vector2(28f, 16f), new Vector2(138f, 44f)), "button_grey", "◀ 上一页", 17, font);
             LabelAt(font, "m_text_Page", card, BC, BC, new Vector2(0f, 18f), new Vector2(280f, 38f), "第 1 / 1 页", 18, TextAnchor.MiddleCenter, InkSoft);
             MakeButton(assets, Box("m_btn_NextPage", card, BR, BR, new Vector2(-28f, 16f), new Vector2(138f, 44f)), "button_grey", "下一页 ▶", 17, font);
+        }
+
+        /// <summary>嘉年华街机「萌宠打地鼠」小游戏界面。</summary>
+        public static void BuildArcadeUI(Transform parent, PartyCatalog assets, Font font)
+        {
+            RectTransform dim = Stretch("m_img_Dim", parent);
+            Image dimImg = dim.gameObject.AddComponent<Image>();
+            dimImg.color = new Color(0.04f, 0.10f, 0.20f, 0.58f);
+            dim.gameObject.AddComponent<Button>().targetGraphic = dimImg;
+
+            RectTransform card = Box("m_rect_Card", parent, CC, CC, new Vector2(0f, 6f), new Vector2(960f, 650f));
+            Sprite(assets, card, "panel_light", Color.white);
+            Attach<PartyPop>(card.gameObject);
+
+            Text title = LabelAt(font, "m_text_Title", card, TL, TL, new Vector2(28f, -16f), new Vector2(520f, 48f), "萌宠打地鼠 · 嘉年华街机", 32, TextAnchor.MiddleLeft, Ink);
+            title.fontStyle = FontStyle.Bold;
+
+            RectTransform closeRect = Box("m_btn_Close", card, TR, TR, new Vector2(-20f, -18f), new Vector2(48f, 48f));
+            MakeButton(assets, closeRect, "button_red", "", 18, font);
+            Icon(assets, "m_img_Icon", closeRect, "icon_close", CC, new Vector2(0f, 2f), 24f, Color.white);
+
+            Text score = LabelAt(font, "m_text_Score", card, TL, TL, new Vector2(32f, -72f), new Vector2(180f, 38f), "得分：0", 22, TextAnchor.MiddleLeft, Ink);
+            score.fontStyle = FontStyle.Bold;
+            Text combo = LabelAt(font, "m_text_Combo", card, TL, TL, new Vector2(228f, -72f), new Vector2(180f, 38f), "连击：0", 22, TextAnchor.MiddleLeft, new Color(0.86f, 0.42f, 0.12f));
+            combo.fontStyle = FontStyle.Bold;
+            Text timer = LabelAt(font, "m_text_Timer", card, TL, TL, new Vector2(424f, -72f), new Vector2(210f, 38f), "剩余：20.0 秒", 22, TextAnchor.MiddleLeft, new Color(0.11f, 0.46f, 0.86f));
+            timer.fontStyle = FontStyle.Bold;
+            Text best = LabelAt(font, "m_text_Best", card, TR, TR, new Vector2(-32f, -72f), new Vector2(220f, 38f), "最高纪录：0", 20, TextAnchor.MiddleRight, InkSoft);
+            best.fontStyle = FontStyle.Bold;
+
+            Text feedback = LabelAt(font, "m_text_Feedback", card, TC, TC, new Vector2(0f, -118f), new Vector2(880f, 34f), "点冒出来的小萌宠加分，别点到打瞌睡的小蜜蜂~", 18, TextAnchor.MiddleCenter, InkSoft);
+            feedback.fontStyle = FontStyle.Bold;
+            feedback.resizeTextForBestFit = true;
+            feedback.resizeTextMinSize = 13;
+            feedback.resizeTextMaxSize = 18;
+
+            for (int i = 0; i < 9; i++)
+            {
+                int col = i % 3, row = i / 3;
+                RectTransform hole = Box("m_btn_Hole" + i, card, TL, TL, new Vector2(48f + col * 298f, -160f - row * 134f), new Vector2(268f, 122f));
+                Image holeBg = Sprite(assets, hole, "panel_light", new Color(0.91f, 0.96f, 0.88f, 1f));
+                var btn = hole.gameObject.AddComponent<Button>();
+                btn.targetGraphic = holeBg;
+                Attach<PartyButtonFx>(hole.gameObject);
+
+                RectTransform burrow = Box("m_img_Burrow", hole, BC, BC, new Vector2(0f, 35f), new Vector2(166f, 16f));
+                Sprite(assets, burrow, "round", new Color(0.45f, 0.31f, 0.20f, 0.82f), false).raycastTarget = false;
+
+                RectTransform mole = Box("m_img_Mole", hole, TC, TC, new Vector2(0f, -10f), new Vector2(138f, 56f));
+                Sprite(assets, mole, "panel_light", new Color(0.32f, 0.78f, 0.98f, 1f), false).raycastTarget = false;
+                Text moleIcon = Label(font, "m_text_MoleIcon", mole, "小狗", 22, TextAnchor.MiddleCenter, Color.white, true);
+                moleIcon.fontStyle = FontStyle.Bold;
+
+                Text moleName = LabelAt(font, "m_text_MoleName", hole, BC, BC, new Vector2(0f, 6f), new Vector2(244f, 24f), "草丛洞穴", 15, TextAnchor.MiddleCenter, InkSoft);
+                moleName.fontStyle = FontStyle.Bold;
+
+                Text popDelta = LabelAt(font, "m_text_PopDelta", hole, TR, TR, new Vector2(-8f, -6f), new Vector2(58f, 26f), "+10", 16, TextAnchor.MiddleRight, new Color(0.10f, 0.58f, 0.24f));
+                popDelta.fontStyle = FontStyle.Bold;
+                popDelta.gameObject.SetActive(false);
+            }
+
+            LabelAt(font, "m_text_Rule", card, BL, BL, new Vector2(32f, 20f), new Vector2(610f, 40f), "每局 20 秒 · 金宠双倍 + 连击奖励 · 自动发放 5~30 金币！", 17, TextAnchor.MiddleLeft, InkSoft);
+            MakeButton(assets, Box("m_btn_Start", card, BR, BR, new Vector2(-32f, 16f), new Vector2(210f, 50f)), "button_green", "再来一局", 20, font);
+        }
+
+        /// <summary>6 号岛童话邮筒「每日海岛小冒险」心愿单界面。</summary>
+        public static void BuildMailboxUI(Transform parent, PartyCatalog assets, Font font)
+        {
+            RectTransform dim = Stretch("m_img_Dim", parent);
+            Image dimImg = dim.gameObject.AddComponent<Image>();
+            dimImg.color = new Color(0.04f, 0.10f, 0.20f, 0.56f);
+            dim.gameObject.AddComponent<Button>().targetGraphic = dimImg;
+
+            RectTransform card = Box("m_rect_Card", parent, CC, CC, new Vector2(0f, 6f), new Vector2(960f, 640f));
+            Sprite(assets, card, "panel_light", Color.white);
+            Attach<PartyPop>(card.gameObject);
+
+            Text title = LabelAt(font, "m_text_Title", card, TL, TL, new Vector2(28f, -16f), new Vector2(560f, 48f), "童话邮筒 · 每日海岛小冒险", 32, TextAnchor.MiddleLeft, Ink);
+            title.fontStyle = FontStyle.Bold;
+
+            RectTransform coinPill = Box("m_go_CoinPill", card, TR, TR, new Vector2(-84f, -16f), new Vector2(226f, 48f));
+            Sprite(assets, coinPill, "button_yellow", Color.white).raycastTarget = false;
+            Text coinText = Label(font, "m_text_Coins", coinPill, "金币：120", 21, TextAnchor.MiddleCenter, Color.white, true);
+            coinText.fontStyle = FontStyle.Bold;
+
+            RectTransform closeRect = Box("m_btn_Close", card, TR, TR, new Vector2(-20f, -18f), new Vector2(48f, 48f));
+            MakeButton(assets, closeRect, "button_red", "", 18, font);
+            Icon(assets, "m_img_Icon", closeRect, "icon_close", CC, new Vector2(0f, 2f), 24f, Color.white);
+
+            Text summary = LabelAt(font, "m_text_Summary", card, TL, TL, new Vector2(28f, -72f), new Vector2(900f, 36f), "已完成 0 / 6 项海岛小冒险", 19, TextAnchor.MiddleLeft, InkSoft);
+            summary.fontStyle = FontStyle.Bold;
+
+            for (int i = 0; i < 6; i++)
+            {
+                int col = i % 2, row = i / 2;
+                RectTransform slot = Box("m_go_Quest" + i, card, TL, TL, new Vector2(28f + col * 462f, -118f - row * 148f), new Vector2(442f, 134f));
+                Sprite(assets, slot, "panel_light", new Color(0.95f, 0.97f, 1f, 1f));
+
+                RectTransform dot = Box("m_img_DoneDot", slot, TL, TL, new Vector2(14f, -16f), new Vector2(20f, 20f));
+                Sprite(assets, dot, "round", new Color(0.76f, 0.82f, 0.90f), false).raycastTarget = false;
+
+                Text qTitle = LabelAt(font, "m_text_Title", slot, TL, TL, new Vector2(42f, -10f), new Vector2(256f, 30f), "小小采集家", 20, TextAnchor.MiddleLeft, Ink);
+                qTitle.fontStyle = FontStyle.Bold;
+
+                Text qProg = LabelAt(font, "m_text_Prog", slot, TR, TR, new Vector2(-14f, -10f), new Vector2(116f, 28f), "0 / 3", 17, TextAnchor.MiddleRight, InkSoft);
+                qProg.fontStyle = FontStyle.Bold;
+
+                Text qDesc = LabelAt(font, "m_text_Desc", slot, TL, TL, new Vector2(18f, -44f), new Vector2(406f, 38f), "在草地或沙滩采集小花/贝壳", 15, TextAnchor.UpperLeft, InkSoft);
+                qDesc.resizeTextForBestFit = true;
+                qDesc.resizeTextMinSize = 12;
+                qDesc.resizeTextMaxSize = 15;
+
+                Text qReward = LabelAt(font, "m_text_Reward", slot, BL, BL, new Vector2(18f, 16f), new Vector2(180f, 32f), "奖励 +25 金币", 16, TextAnchor.MiddleLeft, new Color(0.86f, 0.44f, 0.12f));
+                qReward.fontStyle = FontStyle.Bold;
+
+                MakeButton(assets, Box("m_btn_Claim", slot, BR, BR, new Vector2(-14f, 12f), new Vector2(148f, 42f)), "button_grey", "进行中", 16, font);
+            }
+
+            LabelAt(font, "m_text_FootTip", card, BL, BL, new Vector2(28f, 20f), new Vector2(610f, 36f), "小贴士：去各座海岛游玩互动，心愿单会自动打卡哦~", 16, TextAnchor.MiddleLeft, InkSoft);
+            RectTransform resetBtn = Box("m_btn_ResetRound", card, BR, BR, new Vector2(-28f, 16f), new Vector2(232f, 46f));
+            MakeButton(assets, resetBtn, "button_yellow", "开启新一轮冒险", 18, font);
+            resetBtn.gameObject.SetActive(false);
         }
 
         /// <summary>6 号岛「梦幻家园 · 专属小屋与庭院 DIY」界面：上下轻量化浮条，中央通透直接点地摆放。</summary>

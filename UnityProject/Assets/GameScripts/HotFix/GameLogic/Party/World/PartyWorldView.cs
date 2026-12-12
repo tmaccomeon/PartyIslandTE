@@ -69,6 +69,15 @@ namespace LobbySync.Demo.PartyIsland
         readonly List<Transform> springHalos = new List<Transform>();
         readonly List<ScenePropSpot> dynamicProps = new List<ScenePropSpot>();
         readonly Dictionary<string, float> staticRewardCooldowns = new Dictionary<string, float>();
+        struct WishCoinArc
+        {
+            public Transform Coin;
+            public Vector3 Start;
+            public Vector3 End;
+            public float Timer;
+            public float Duration;
+        }
+        readonly List<WishCoinArc> wishCoinArcs = new List<WishCoinArc>();
         Material conveyorMaterial;
         float conveyorSpeed;
         float skyRotation;
@@ -76,6 +85,9 @@ namespace LobbySync.Demo.PartyIsland
         readonly List<int> scratch = new List<int>();
         readonly System.Random decorRandom = new System.Random(7);
         Transform marker, interactBeacon;
+        Material interactBeaconMat;
+        int highlightedPropIndex = -1;
+        float bubbleMachineTimer, bubbleEmitTick;
         public InteractOption CurrentInteract { get; private set; }
         public PartyFx Fx => fx;
         public bool WardrobeCameraActive { get; set; }
@@ -227,6 +239,7 @@ namespace LobbySync.Demo.PartyIsland
             renderAlpha = alpha;
             RenderDecor(deltaTime);
             UpdatePropBounces(deltaTime);
+            UpdateToyTrails(deltaTime);
             UpdateCamera(deltaTime);
             UpdateHomeMode(deltaTime);
             UpdateParkOcclusion(deltaTime);
@@ -237,9 +250,46 @@ namespace LobbySync.Demo.PartyIsland
 
         void BuildInteractBeacon()
         {
-            interactBeacon = MeshObject("interact-beacon", ParkMeshes.RoundedBox(new Vector3(0.32f, 0.32f, 0.32f), 0.06f), Vector3.down * 50f, "gold", false).transform;
+            GameObject go = MeshObject("interact-beacon", ParkMeshes.RoundedBox(new Vector3(0.32f, 0.32f, 0.32f), 0.06f), Vector3.down * 50f, "gold", false);
+            interactBeacon = go.transform;
+            var r = go.GetComponent<Renderer>();
+            interactBeaconMat = new Material(assets.GetMaterial("night_glow") ?? assets.GetMaterial("gold") ?? assets.GetMaterial("white"));
+            r.sharedMaterial = interactBeaconMat;
             interactBeacon.localRotation = Quaternion.Euler(45f, 0f, 45f);
             interactBeacon.gameObject.SetActive(false);
+        }
+
+        static Color BeaconColorFor(InteractKind kind)
+        {
+            switch (kind)
+            {
+                case InteractKind.PropArcade:
+                case InteractKind.PropChest:
+                case InteractKind.HomeMailbox:
+                case InteractKind.PropMallShop:
+                case InteractKind.PropMallSell:
+                case InteractKind.PropFountainWish:
+                case InteractKind.PropVending:
+                case InteractKind.PropTicketOffice:
+                case InteractKind.PropLighthouse:
+                    return new Color(1.00f, 0.84f, 0.24f); // 金黄：宝箱/商场/街机/心愿/许愿池
+                case InteractKind.PropHarvestFlower:
+                case InteractKind.PropHarvestMushroom:
+                case InteractKind.PropHarvestShell:
+                case InteractKind.PropHarvestGem:
+                case InteractKind.PropHarvestTree:
+                case InteractKind.PropHomeSign:
+                case InteractKind.PropHomeFurniture:
+                    return new Color(0.38f, 0.92f, 0.56f); // 薄荷绿：采集与家园装修
+                case InteractKind.PropWardrobeMirror:
+                case InteractKind.PropPetHouse:
+                case InteractKind.PetCompanion:
+                case InteractKind.YardPetCompanion:
+                case InteractKind.PropBalloon:
+                    return new Color(1.00f, 0.48f, 0.74f); // 蜜桃粉：换装与萌宠
+                default:
+                    return new Color(0.36f, 0.78f, 1.00f); // 晴空蓝：休息坐姿/热气球/帆船/路灯
+            }
         }
 
         void UpdateInteractables(float deltaTime)
@@ -247,16 +297,47 @@ namespace LobbySync.Demo.PartyIsland
             if (OverviewPosition.HasValue || Aerial.Active || WardrobeCameraActive || PetCameraActive || HomeCameraActive || MuteWorld)
             {
                 CurrentInteract = default;
+                ClearTargetPropHighlight();
                 if (interactBeacon != null && interactBeacon.gameObject.activeSelf) interactBeacon.gameObject.SetActive(false);
                 return;
             }
             CurrentInteract = PartyInteractables.Evaluate(client, this);
+            int targetIdx = CurrentInteract.Valid && CurrentInteract.PropToken > 0 ? CurrentInteract.PropToken - 1 : -1;
+            if (highlightedPropIndex != targetIdx)
+            {
+                ClearTargetPropHighlight();
+                highlightedPropIndex = targetIdx;
+            }
+            if (highlightedPropIndex >= 0 && highlightedPropIndex < dynamicProps.Count)
+            {
+                ScenePropSpot hs = dynamicProps[highlightedPropIndex];
+                if (hs.Visual != null && hs.Visual.gameObject.activeSelf && hs.BounceTimer <= 0f && (!hs.HideOnCooldown || Time.time >= hs.NextRewardTime))
+                {
+                    float breath = 1f + Mathf.Sin(Time.time * 5.2f) * 0.032f;
+                    hs.Visual.localScale = hs.BaseScale * breath;
+                }
+            }
             if (interactBeacon != null)
             {
-                bool show = CurrentInteract.Valid && CurrentInteract.Kind != InteractKind.PetCompanion && !HomeSitActive;
+                bool show = CurrentInteract.Valid && CurrentInteract.Kind != InteractKind.PetCompanion && !HomeSitActive && !BalloonRideActive;
                 if (interactBeacon.gameObject.activeSelf != show) interactBeacon.gameObject.SetActive(show);
                 if (show)
                 {
+                    if (interactBeaconMat != null)
+                    {
+                        Color bc = BeaconColorFor(CurrentInteract.Kind);
+                        if (interactBeaconMat.HasProperty("_Glow"))
+                        {
+                            interactBeaconMat.SetColor("_Color", bc);
+                            interactBeaconMat.SetColor("_GlowColor", bc);
+                            interactBeaconMat.SetFloat("_Glow", 0.88f);
+                            interactBeaconMat.SetFloat("_Boost", 1.35f);
+                        }
+                        else
+                        {
+                            interactBeaconMat.color = bc;
+                        }
+                    }
                     float bob = Mathf.Sin(Time.time * 4.2f) * 0.06f;
                     interactBeacon.position = CurrentInteract.WorldPos + Vector3.up * (0.26f + bob);
                     interactBeacon.Rotate(0f, 110f * deltaTime, 0f, Space.World);
@@ -264,7 +345,24 @@ namespace LobbySync.Demo.PartyIsland
             }
         }
 
-        public void RegisterInteractiveProp(InteractKind kind, string verb, string name, Vector3 pos, Transform visual = null, float radius = 2.6f, float beaconHeight = 1.45f, int param = 0, bool minor = false)
+        void ClearTargetPropHighlight()
+        {
+            if (highlightedPropIndex >= 0 && highlightedPropIndex < dynamicProps.Count)
+            {
+                ScenePropSpot old = dynamicProps[highlightedPropIndex];
+                if (old.Visual != null && old.Visual.gameObject.activeSelf && old.BounceTimer <= 0f && (!old.HideOnCooldown || Time.time >= old.NextRewardTime))
+                    old.Visual.localScale = old.BaseScale;
+            }
+            highlightedPropIndex = -1;
+        }
+
+        static bool IsHarvestableKind(InteractKind kind)
+        {
+            return kind == InteractKind.PropHarvestFlower || kind == InteractKind.PropHarvestMushroom ||
+                   kind == InteractKind.PropHarvestShell || kind == InteractKind.PropHarvestGem;
+        }
+
+        public void RegisterInteractiveProp(InteractKind kind, string verb, string name, Vector3 pos, Transform visual = null, float radius = 2.6f, float beaconHeight = 1.45f, int param = 0, bool minor = false, float seatYaw = float.NaN)
         {
             dynamicProps.Add(new ScenePropSpot
             {
@@ -278,8 +376,11 @@ namespace LobbySync.Demo.PartyIsland
                 Minor = minor,
                 Visual = visual,
                 BaseScale = visual != null ? visual.localScale : Vector3.one,
+                BaseRot = visual != null ? visual.localRotation : Quaternion.identity,
                 BounceTimer = 0f,
-                NextRewardTime = 0f
+                NextRewardTime = 0f,
+                HideOnCooldown = IsHarvestableKind(kind),
+                SeatYaw = float.IsNaN(seatYaw) ? (visual != null ? visual.eulerAngles.y : 0f) : seatYaw
             });
         }
 
@@ -287,11 +388,31 @@ namespace LobbySync.Demo.PartyIsland
 
         public ScenePropSpot GetInteractiveProp(int index) => dynamicProps[index];
 
+        public bool IsPropCoolingDown(int index) => index >= 0 && index < dynamicProps.Count && Time.time < dynamicProps[index].NextRewardTime;
+
+        public float GetPropCooldownRemaining(int index) => (index >= 0 && index < dynamicProps.Count) ? Mathf.Max(0f, dynamicProps[index].NextRewardTime - Time.time) : 0f;
+
         public void TriggerPropVisual(int index)
         {
             if (index < 0 || index >= dynamicProps.Count) return;
             ScenePropSpot spot = dynamicProps[index];
             spot.BounceTimer = 0.42f;
+            dynamicProps[index] = spot;
+        }
+
+        public void TriggerBoatRock(int index)
+        {
+            if (index < 0 || index >= dynamicProps.Count) return;
+            ScenePropSpot spot = dynamicProps[index];
+            spot.RockTimer = 1.6f;
+            dynamicProps[index] = spot;
+        }
+
+        public void MarkChestOpened(int index)
+        {
+            if (index < 0 || index >= dynamicProps.Count) return;
+            ScenePropSpot spot = dynamicProps[index];
+            spot.ChestOpened = true;
             dynamicProps[index] = spot;
         }
 
@@ -313,30 +434,183 @@ namespace LobbySync.Demo.PartyIsland
             return true;
         }
 
+        public void PlayWishingCoinArc(Vector3 fountainPos)
+        {
+            Vector3 fromPos = TryGetLocalActorPosition(out Vector3 p) ? p + Vector3.up * 1.05f : fountainPos + new Vector3(0f, 1.1f, -1.8f);
+            GameObject coin = MeshObject("wish-coin-arc", ParkMeshes.RoundedBox(new Vector3(0.24f, 0.24f, 0.08f), 0.04f), fromPos, "gold", false);
+            wishCoinArcs.Add(new WishCoinArc
+            {
+                Coin = coin.transform,
+                Start = fromPos,
+                End = fountainPos + Vector3.up * 0.42f,
+                Timer = 0f,
+                Duration = 0.52f
+            });
+        }
+
+        public void PlayShopItemWorldEffect(ShopItemDef def, PartyHud hud)
+        {
+            if (!TryGetLocalActorPosition(out Vector3 pos)) return;
+            if (def.Category == ShopCategory.PetTreats)
+            {
+                hud?.TriggerPetAction(PartyPet.ActionFeed);
+                PartySettings.RecordQuestProgress(3, 1);
+                return;
+            }
+            if (def.Id == 6)
+            {
+                bubbleMachineTimer = 3.2f;
+                bubbleEmitTick = 0f;
+                fx.Bubbles(pos + Vector3.up * 1.05f, 18);
+                PlayUi("spring");
+            }
+            else if (def.Id == 7)
+            {
+                fx.SkyFirework(pos);
+                PlayUi("start");
+            }
+            else if (def.Category == ShopCategory.Gifts)
+            {
+                fx.StarWish(pos);
+                fx.Hearts(pos + Vector3.up * 1.1f, 10);
+                PlayUi("start");
+            }
+            else if (def.Category == ShopCategory.Toys)
+            {
+                fx.DressUpMagic(pos + Vector3.up * 0.9f);
+                fx.Spring(pos);
+                PlayUi("spring");
+            }
+            else
+            {
+                fx.Hearts(pos + Vector3.up * 1.1f, 10);
+                PlayUi("coin");
+            }
+            hud?.SubmitEmote(1);
+        }
+
+        void UpdateToyTrails(float deltaTime)
+        {
+            if (bubbleMachineTimer > 0f)
+            {
+                bubbleMachineTimer = Mathf.Max(0f, bubbleMachineTimer - deltaTime);
+                bubbleEmitTick -= deltaTime;
+                if (bubbleEmitTick <= 0f && TryGetLocalActorPosition(out Vector3 lp))
+                {
+                    bubbleEmitTick = 0.22f;
+                    fx?.Bubbles(lp + Vector3.up * 1.05f, 6);
+                }
+            }
+
+            for (int i = wishCoinArcs.Count - 1; i >= 0; i--)
+            {
+                WishCoinArc arc = wishCoinArcs[i];
+                arc.Timer += deltaTime;
+                float u = Mathf.Clamp01(arc.Timer / Mathf.Max(0.1f, arc.Duration));
+                if (arc.Coin != null)
+                {
+                    Vector3 p = Vector3.Lerp(arc.Start, arc.End, u);
+                    p.y += Mathf.Sin(u * Mathf.PI) * 1.35f;
+                    arc.Coin.position = p;
+                    arc.Coin.Rotate(360f * deltaTime, 720f * deltaTime, 0f);
+                }
+                if (u >= 1f)
+                {
+                    if (arc.Coin != null) Object.Destroy(arc.Coin.gameObject);
+                    fx?.FountainJet(arc.End, 14);
+                    fx?.WaterSplash(arc.End, 12);
+                    fx?.Coin(arc.End + Vector3.up * 0.25f);
+                    PlayUi("coin");
+                    wishCoinArcs.RemoveAt(i);
+                }
+                else
+                {
+                    wishCoinArcs[i] = arc;
+                }
+            }
+        }
+
         void UpdatePropBounces(float deltaTime)
         {
             for (int i = 0; i < dynamicProps.Count; i++)
             {
                 ScenePropSpot spot = dynamicProps[i];
-                if (spot.BounceTimer <= 0f) continue;
-                spot.BounceTimer -= deltaTime;
-                if (spot.Visual != null)
+                bool dirty = false;
+                bool shrinking = false;
+
+                if (spot.HideOnCooldown && spot.Visual != null)
                 {
-                    if (spot.BounceTimer <= 0f)
+                    bool cooling = Time.time < spot.NextRewardTime;
+                    if (cooling && !spot.WasHidden)
                     {
-                        spot.Visual.localScale = spot.BaseScale;
+                        if (spot.BounceTimer > 0.20f)
+                        {
+                            float s = Mathf.Clamp01((0.42f - spot.BounceTimer) / 0.22f);
+                            spot.Visual.localScale = Vector3.Lerp(spot.BaseScale, Vector3.one * 0.02f, s);
+                            shrinking = true;
+                        }
+                        else
+                        {
+                            spot.Visual.gameObject.SetActive(false);
+                            spot.Visual.localScale = spot.BaseScale;
+                            spot.WasHidden = true;
+                        }
+                        dirty = true;
                     }
-                    else
+                    else if (!cooling && spot.WasHidden)
                     {
-                        float t = 1f - spot.BounceTimer / 0.42f;
-                        float wave = Mathf.Sin(t * Mathf.PI * 2f) * (1f - t);
-                        float xz = 1f + wave * 0.20f;
-                        float y = 1f - wave * 0.16f;
-                        spot.Visual.localScale = new Vector3(spot.BaseScale.x * xz, spot.BaseScale.y * y, spot.BaseScale.z * xz);
+                        spot.WasHidden = false;
+                        spot.Visual.gameObject.SetActive(true);
+                        spot.BounceTimer = 0.45f;
+                        fx?.Emit("dressup", spot.Pos + Vector3.up * 0.35f, 4);
+                        dirty = true;
                     }
                 }
-                if (spot.BounceTimer < 0f) spot.BounceTimer = 0f;
-                dynamicProps[i] = spot;
+
+                if (spot.ChestOpened && Time.time >= spot.NextRewardTime)
+                {
+                    spot.ChestOpened = false;
+                    if (spot.Visual != null) spot.Visual.localRotation = spot.BaseRot;
+                    spot.BounceTimer = 0.38f;
+                    dirty = true;
+                }
+
+                if (spot.RockTimer > 0f)
+                {
+                    spot.RockTimer = Mathf.Max(0f, spot.RockTimer - deltaTime);
+                    if (spot.Visual != null)
+                    {
+                        float sway = Mathf.Sin((1.6f - spot.RockTimer) * 9.5f) * (spot.RockTimer / 1.6f) * 8.5f;
+                        spot.Visual.localRotation = spot.BaseRot * Quaternion.Euler(sway * 0.45f, 0f, sway);
+                        if (spot.RockTimer <= 0f) spot.Visual.localRotation = spot.BaseRot;
+                    }
+                    dirty = true;
+                }
+
+                if (spot.BounceTimer > 0f)
+                {
+                    spot.BounceTimer = Mathf.Max(0f, spot.BounceTimer - deltaTime);
+                    if (spot.Visual != null && spot.Visual.gameObject.activeSelf && !shrinking)
+                    {
+                        if (spot.BounceTimer <= 0f)
+                        {
+                            spot.Visual.localScale = spot.BaseScale;
+                            if (spot.ChestOpened)
+                                spot.Visual.localRotation = spot.BaseRot * Quaternion.Euler(-12f, 0f, 0f);
+                        }
+                        else
+                        {
+                            float t = 1f - spot.BounceTimer / 0.42f;
+                            float wave = Mathf.Sin(t * Mathf.PI * 2f) * (1f - t);
+                            float xz = 1f + wave * 0.20f;
+                            float y = 1f - wave * 0.16f;
+                            spot.Visual.localScale = new Vector3(spot.BaseScale.x * xz, spot.BaseScale.y * y, spot.BaseScale.z * xz);
+                        }
+                    }
+                    dirty = true;
+                }
+
+                if (dirty) dynamicProps[i] = spot;
             }
         }
 
@@ -346,6 +620,10 @@ namespace LobbySync.Demo.PartyIsland
             if (client != null) client.OnPetAction -= HandleNetworkPetAction;
             DisposeHome();
             DisposePets();
+            for (int i = 0; i < wishCoinArcs.Count; i++)
+                if (wishCoinArcs[i].Coin != null) Object.Destroy(wishCoinArcs[i].Coin.gameObject);
+            wishCoinArcs.Clear();
+            if (interactBeaconMat != null) Object.Destroy(interactBeaconMat);
             dynamicProps.Clear();
             staticRewardCooldowns.Clear();
             actorHeldItems.Clear();

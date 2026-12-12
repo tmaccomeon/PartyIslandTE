@@ -146,7 +146,7 @@ namespace LobbySync.Demo.PartyIsland
         }
 
         /// <summary>某个位置正下方最近的地面高度（只看静态地形和平台），没有地面返回一个很低的值。只用于画阴影。</summary>
-        float GroundHeightBelow(Vector3 position)
+        float GroundHeightBelow(Vector3 position, bool includeProps = true)
         {
             float best = -100f;
             for (int i = 0; i < PartyLevel.Blocks.Length; i++)
@@ -168,7 +168,8 @@ namespace LobbySync.Demo.PartyIsland
             }
             for (int i = 0; i < PartyArchipelagoLevel.Blocks.Length; i++)
             {
-                if (PartyArchipelagoLevel.Blocks[i].Kind == ArchipelagoBlockKind.Rail) continue;
+                ArchipelagoBlockKind ak = PartyArchipelagoLevel.Blocks[i].Kind;
+                if (ak == ArchipelagoBlockKind.Rail || (!includeProps && ak == ArchipelagoBlockKind.PropSolid)) continue;
                 FixBox b = PartyArchipelagoLevel.Blocks[i].Box;
                 float top = b.Max.Y.ToFloat();
                 if (position.x < b.Min.X.ToFloat() || position.x > b.Max.X.ToFloat() || position.z < b.Min.Z.ToFloat() || position.z > b.Max.Z.ToFloat()) continue;
@@ -639,7 +640,7 @@ namespace LobbySync.Demo.PartyIsland
                     PartyPlayer sp = sim.GetPlayer(actor.Id);
                     FixBody sb = sim.Physics.GetBody(actor.Id);
                     float sitVel = sb != null ? new Vector2(sb.MoveVelocity.X.ToFloat(), sb.MoveVelocity.Z.ToFloat()).magnitude : 0f;
-                    if (HomeCameraActive || Aerial.Active || WardrobeCameraActive || PetCameraActive || sp == null || sp.State != PartyPlayerState.Normal ||
+                    if (HomeCameraActive || Aerial.Active || BalloonRideActive || WardrobeCameraActive || PetCameraActive || sp == null || sp.State != PartyPlayerState.Normal ||
                         (sb != null && sb.HeldBy != 0) || LocalMoveHint.sqrMagnitude > 0.08f || sitVel > 0.25f || (position - homeSitBodyOrigin).sqrMagnitude > 0.14f)
                     {
                         ClearHomeSit();

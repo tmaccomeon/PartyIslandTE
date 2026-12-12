@@ -15,11 +15,11 @@ namespace LobbySync.Demo.PartyIsland
     [Window(UILayer.UI, "IslandHudUI")]
     public class IslandHudUI : UIWindow
     {
-        Text _statusText, _rosterText, _chatText, _grabLabel, _hintText, _aerialBtnText, _aerialAltText, _aerialOrbitText, _aerialPhotoText, _envBadgeText, _interactLabel, _shopLabel;
+        Text _statusText, _rosterText, _chatText, _grabLabel, _hintText, _aerialBtnText, _aerialAltText, _aerialOrbitText, _aerialPhotoText, _envBadgeText, _interactLabel, _quickToyLabel, _shopLabel;
         Image _stallDot, _dashFill, _grabIcon, _weatherIcon;
         InputField _chatField;
         RectTransform _rosterPanel, _chatPanel, _statusPanel, _gearRect, _aerialRect, _wardrobeRect, _petRect, _shopRect, _homeRect;
-        GameObject _emoteBar, _aerialBar, _photoRestoreBtn, _envPanel, _interactBtn;
+        GameObject _emoteBar, _aerialBar, _photoRestoreBtn, _envPanel, _interactBtn, _quickToyBtn;
         readonly Image[] _timeBtnImgs = new Image[4];
         readonly Image[] _weatherBtnImgs = new Image[6];
         bool _touchMode, _wasAerial, _wasPhoto;
@@ -73,6 +73,14 @@ namespace LobbySync.Demo.PartyIsland
                 _interactLabel.resizeTextForBestFit = true;
                 _interactLabel.resizeTextMinSize = 14;
                 _interactLabel.resizeTextMaxSize = 22;
+            }
+            _quickToyBtn = FindChild("m_btn_QuickToy")?.gameObject;
+            _quickToyLabel = _quickToyBtn != null ? FindChildComponent<Text>("m_btn_QuickToy/m_text_Label") : null;
+            if (_quickToyLabel != null)
+            {
+                _quickToyLabel.resizeTextForBestFit = true;
+                _quickToyLabel.resizeTextMinSize = 13;
+                _quickToyLabel.resizeTextMaxSize = 18;
             }
             string[] tNames = { "m_btn_TimeAuto", "m_btn_TimeDay", "m_btn_TimeSunset", "m_btn_TimeNight" };
             for (int i = 0; i < tNames.Length; i++) _timeBtnImgs[i] = FindChildComponent<Image>("m_go_EnvPanel/" + tNames[i]);
@@ -181,6 +189,7 @@ namespace LobbySync.Demo.PartyIsland
                 SetEnvPanelOpen(_envPanel != null && !_envPanel.activeSelf);
             });
             FindChildComponent<Button>("m_btn_Interact")?.onClick.AddListener(() => PartyHud.Current?.TriggerInteract());
+            FindChildComponent<Button>("m_btn_QuickToy")?.onClick.AddListener(() => PartyHud.Current?.TriggerQuickToy());
 
             int[] timePresets = { (int)TimeOfDayPreset.Auto, (int)TimeOfDayPreset.Day, (int)TimeOfDayPreset.Sunset, (int)TimeOfDayPreset.Night };
             for (int i = 0; i < _timeBtnImgs.Length; i++)
@@ -410,6 +419,14 @@ namespace LobbySync.Demo.PartyIsland
             if (_interactBtn != null && _interactBtn.activeSelf != showInteract) _interactBtn.SetActive(showInteract);
             if (showInteract && _interactLabel != null)
                 _interactLabel.text = "F " + opt.Verb + " " + opt.TargetName;
+
+            int quickId = PartySettings.GetPreferredQuickUseItemId();
+            bool showQuickToy = quickId > 0 && view != null && !view.Aerial.Active && !view.BalloonRideActive && !view.WardrobeCameraActive && !view.PetCameraActive && !view.HomeCameraActive
+                && (PartyHud.Current == null || (!PartyHud.Current.MenuOpen && !PartyHud.Current.BigMapOpen))
+                && PartyShop.TryGetItem(quickId, out ShopItemDef quickDef);
+            if (_quickToyBtn != null && _quickToyBtn.activeSelf != showQuickToy) _quickToyBtn.SetActive(showQuickToy);
+            if (showQuickToy && _quickToyLabel != null && PartyShop.TryGetItem(quickId, out quickDef))
+                _quickToyLabel.text = "Q 用·" + quickDef.Name + " ×" + PartySettings.Wallet.GetCount(quickId);
             if (_shopLabel != null)
             {
                 string wantShop = "商场 G\n" + PartySettings.Wallet.Coins + "币";

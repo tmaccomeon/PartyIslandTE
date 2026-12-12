@@ -270,7 +270,8 @@ namespace LobbySync.Demo.PartyIsland
                     return;
                 }
                 PartyHud.PlaySound("coin");
-                PartyHud.Current?.Toast("买下「" + def.Name + "」(-" + def.BuyPrice + " 币)！剩余 " + PartySettings.Wallet.Coins + " 币");
+                PartySettings.RecordQuestProgress(5, 1);
+                PartyHud.Current?.Toast("买下「" + def.Name + "」(-" + def.BuyPrice + " 币)！按 Q 或在背包点使用~");
                 SpawnLocalItemFx(def);
                 RefreshView();
             }
@@ -278,22 +279,20 @@ namespace LobbySync.Demo.PartyIsland
             {
                 if (!PartySettings.TrySellShopItem(def.Id, 1)) return;
                 PartyHud.PlaySound("coin");
+                PartySettings.RecordQuestProgress(5, 1);
                 PartyHud.Current?.Toast("卖出「" + def.Name + "」赚了 +" + def.SellPrice + " 金币！");
                 RefreshView();
             }
             else
             {
                 if (!PartySettings.TryUseShopItem(def.Id)) return;
-                if (def.Category == ShopCategory.PetTreats)
+                if (def.Category != ShopCategory.Treasures)
                 {
-                    PartyHud.Current?.TriggerPetAction(PartyPet.ActionFeed);
+                    PartySettings.QuickUseItemId = def.Id;
+                    PartySettings.Save();
                 }
-                else
-                {
-                    PartyHud.PlaySound("start");
-                    PartyHud.Current?.SubmitEmote(1);
-                    SpawnLocalItemFx(def);
-                }
+                PartyWorldView view = PartyHud.Current?.ViewProvider?.Invoke();
+                if (view != null && view.Alive) view.PlayShopItemWorldEffect(def, PartyHud.Current);
                 PartyHud.Current?.Toast(def.UseToast);
                 RefreshView();
             }
@@ -331,10 +330,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             PartyWorldView view = PartyHud.Current?.ViewProvider?.Invoke();
             if (view == null || !view.Alive) return;
-            if (!view.TryGetLocalActorPosition(out Vector3 pos)) return;
-            if (def.Id == 7) view.Fx.Confetti(pos + Vector3.up * 1.4f);
-            else if (def.Category == ShopCategory.Toys || def.Category == ShopCategory.Gifts) view.Fx.DressUpMagic(pos + Vector3.up * 0.9f);
-            else view.Fx.Hearts(pos + Vector3.up * 1.1f, 8);
+            view.PlayShopItemWorldEffect(def, PartyHud.Current);
         }
 
         static string TagForCategory(ShopCategory c)

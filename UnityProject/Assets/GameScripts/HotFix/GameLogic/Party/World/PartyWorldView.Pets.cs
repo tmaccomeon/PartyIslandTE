@@ -75,7 +75,11 @@ namespace LobbySync.Demo.PartyIsland
         void BuildPetZone()
         {
             Transform house = SpawnFit("prop_pethouse", PetHousePos, -145f, new Vector3(2.35f, 2.05f, 2.25f));
-            if (house != null) house.name = "pet-house";
+            if (house != null)
+            {
+                house.name = "pet-house";
+                RegisterInteractiveProp(InteractKind.PropPetHouse, "领养", "萌宠小屋", PetHousePos, house, 3.2f, 1.96f);
+            }
             petHouseTransform = house;
 
             Mesh patioMesh = ParkMeshes.RoundedBox(new Vector3(3.8f, 0.04f, 3.6f), 0.14f);
@@ -226,6 +230,8 @@ namespace LobbySync.Demo.PartyIsland
 
         public void TriggerPetActionVisual(int ownerId, int actionKind)
         {
+            if (ownerId == client.PlayerId && (actionKind == PartyPet.ActionPet || actionKind == PartyPet.ActionFeed))
+                PartySettings.RecordQuestProgress(3, 1);
             if (!activePets.TryGetValue(ownerId, out PetActor pet) || pet.Root == null) return;
             pet.ActionKind = PartyPet.ClampAction(actionKind);
             pet.ActionTimer = pet.ActionKind == PartyPet.ActionSpin ? 1.15f : 1.0f;
@@ -471,7 +477,7 @@ namespace LobbySync.Demo.PartyIsland
             Vector3 targetPos = studioPose
                 ? ownerPos + ownerRight * 0.86f + ownerFwd * 0.28f
                 : (sitPose
-                    ? new Vector3(ownerPos.x, homeSitFloorY, ownerPos.z) + ownerRight * 1.45f + ownerFwd * 0.55f
+                    ? new Vector3(ownerPos.x, homeSitFloorY, ownerPos.z) + ownerRight * 1.05f + ownerFwd * 0.48f
                     : ownerPos - ownerFwd * 1.18f + ownerRight * 0.68f);
             if (!studioPose && pet.NookTimer > 0f)
             {
@@ -516,7 +522,7 @@ namespace LobbySync.Demo.PartyIsland
             bool riding = ownerPlayer.State == PartyPlayerState.Riding;
             bool inWestLagoon = !riding && pet.Position.x >= -63.6f && pet.Position.x <= -43.4f && pet.Position.z >= -12.6f && pet.Position.z <= 12.6f && ownerPos.y < 1.1f;
             bool inEastPool = !riding && pet.Position.x >= 56.6f && pet.Position.x <= 73.4f && pet.Position.z >= -19.4f && pet.Position.z <= -4.6f && ownerPos.y < 1.2f;
-            float groundY = GroundHeightBelow(new Vector3(pet.Position.x, Mathf.Max(ownerPos.y + 1.4f, pet.Position.y + 1.4f), pet.Position.z));
+            float groundY = GroundHeightBelow(new Vector3(pet.Position.x, Mathf.Max(ownerPos.y + 1.4f, pet.Position.y + 1.4f), pet.Position.z), false);
             bool inOcean = !riding && groundY < -1.8f && ownerPos.y < 0.8f;
             bool ownerWater = !riding && (ownerPlayer.State == PartyPlayerState.Swimming || ownerPlayer.Water.State == WaterState.Shallow);
             bool floating = !studioPose && (ownerWater || inWestLagoon || inEastPool || inOcean);
@@ -689,6 +695,7 @@ namespace LobbySync.Demo.PartyIsland
                             yp.Pos.x = PetHousePos.x + hdx / hd * houseKeepOut;
                             yp.Pos.z = PetHousePos.z + hdz / hd * houseKeepOut;
                         }
+                        ResolvePetBoxPushout(ref yp.Pos.x, ref yp.Pos.z, yp.Pos.y);
                         float targetYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
                         yp.Yaw = Mathf.LerpAngle(yp.Yaw, targetYaw, 1f - Mathf.Exp(-8f * deltaTime));
                         yp.HopPhase += deltaTime * 11f;
@@ -751,6 +758,37 @@ namespace LobbySync.Demo.PartyIsland
                     else if (m == dr) px = x1 + radius;
                     else if (m == db) pz = z0 - radius;
                     else pz = z1 + radius;
+                }
+            }
+            if (homeFurnitureColliders.Count > 0 && px > 26f && pz < -22f)
+            {
+                const float furnRad = 0.36f;
+                for (int i = 0; i < homeFurnitureColliders.Count; i++)
+                {
+                    Bounds fb = homeFurnitureColliders[i];
+                    if (fb.max.y <= py + 0.10f || fb.min.y >= py + 1.15f) continue;
+                    float x0 = fb.min.x, x1 = fb.max.x, z0 = fb.min.z, z1 = fb.max.z;
+                    if (px <= x0 - furnRad || px >= x1 + furnRad || pz <= z0 - furnRad || pz >= z1 + furnRad) continue;
+                    float cx = Mathf.Clamp(px, x0, x1);
+                    float cz = Mathf.Clamp(pz, z0, z1);
+                    float dx = px - cx, dz = pz - cz;
+                    float d2 = dx * dx + dz * dz;
+                    if (d2 >= furnRad * furnRad) continue;
+                    if (d2 > 1e-6f)
+                    {
+                        float d = Mathf.Sqrt(d2);
+                        px += (dx / d) * (furnRad - d);
+                        pz += (dz / d) * (furnRad - d);
+                    }
+                    else
+                    {
+                        float dl = px - x0, dr = x1 - px, db = pz - z0, df = z1 - pz;
+                        float m = Mathf.Min(Mathf.Min(dl, dr), Mathf.Min(db, df));
+                        if (m == dl) px = x0 - furnRad;
+                        else if (m == dr) px = x1 + furnRad;
+                        else if (m == db) pz = z0 - furnRad;
+                        else pz = z1 + furnRad;
+                    }
                 }
             }
         }

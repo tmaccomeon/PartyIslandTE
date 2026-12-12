@@ -587,7 +587,11 @@ namespace LobbySync.Demo.PartyIsland
                 Vector3 pos = new Vector3(d.X, 0f, d.Z);
                 Transform decorTr = SpawnParkModel(d.Model, pos, d.Yaw, null, scale);
                 if (d.Model == ParkAssetList.Lantern)
-                    RegisterInteractiveProp(InteractKind.PropLamp, "点亮", "乐园路灯", pos, decorTr, 2.3f, 2.2f);
+                    RegisterInteractiveProp(InteractKind.PropLamp, "开关灯", "乐园路灯", pos, decorTr, 2.3f, 2.72f);
+                else if (d.Model == ParkAssetList.Bench)
+                    RegisterInteractiveProp(InteractKind.PropBenchSit, "坐下", "游乐园长椅", pos, decorTr, 2.4f, 1.1f, 0, false, d.Yaw);
+                else if (d.Model == ParkAssetList.Lounger)
+                    RegisterInteractiveProp(InteractKind.PropBeachTowel, "躺下", "泳池躺椅", pos, decorTr, 2.4f, 1.0f, 2, false, d.Yaw);
                 else if (d.Model == ParkAssetList.Tree || d.Model == ParkAssetList.Palm)
                     RegisterInteractiveProp(InteractKind.PropHarvestTree, "摇树", d.Model == ParkAssetList.Palm ? "泳池棕榈" : "乐园大树", pos, decorTr, 2.5f, 2.3f);
                 else if (d.Model == ParkAssetList.Trash)

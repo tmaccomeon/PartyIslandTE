@@ -44,5 +44,25 @@ namespace LobbySync.DemoEditTests
             })
                 Assert.IsNotNull(prefab.transform.Find(child), "HomeUI.prefab 缺少节点：" + child);
         }
+
+        [Test]
+        public void 街机打地鼠与邮筒心愿单_Prefab结构齐全()
+        {
+            var arcade = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/AssetRaw/UI/ArcadeUI.prefab");
+            Assert.IsNotNull(arcade, "ArcadeUI.prefab 应该已经生成");
+            Assert.IsNotNull(arcade.GetComponent<UnityEngine.UI.GraphicRaycaster>(), "ArcadeUI 需要 GraphicRaycaster");
+            foreach (string child in new[] { "m_rect_Card/m_text_Score", "m_rect_Card/m_text_Timer", "m_rect_Card/m_btn_Start", "m_rect_Card/m_btn_Hole0", "m_rect_Card/m_btn_Hole8" })
+                Assert.IsNotNull(arcade.transform.Find(child), "ArcadeUI.prefab 缺少节点：" + child);
+
+            var mailbox = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/AssetRaw/UI/MailboxUI.prefab");
+            Assert.IsNotNull(mailbox, "MailboxUI.prefab 应该已经生成");
+            Assert.IsNotNull(mailbox.GetComponent<UnityEngine.UI.GraphicRaycaster>(), "MailboxUI 需要 GraphicRaycaster");
+            foreach (string child in new[] { "m_rect_Card/m_text_Summary", "m_rect_Card/m_go_Quest0/m_btn_Claim", "m_rect_Card/m_go_Quest5/m_btn_Claim", "m_rect_Card/m_btn_ResetRound" })
+                Assert.IsNotNull(mailbox.transform.Find(child), "MailboxUI.prefab 缺少节点：" + child);
+
+            var hud = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/AssetRaw/UI/IslandHudUI.prefab");
+            Assert.IsNotNull(hud, "IslandHudUI.prefab 应该存在");
+            Assert.IsNotNull(hud.transform.Find("m_btn_QuickToy"), "IslandHudUI.prefab 缺少 m_btn_QuickToy 快捷玩具按钮");
+        }
     }
 }

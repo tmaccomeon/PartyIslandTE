@@ -176,6 +176,11 @@ namespace LobbySync.Demo.PartyIsland
                 UpdateHomeCamera(deltaTime);
                 return;
             }
+            if (BalloonRideActive)
+            {
+                UpdateBalloonScenicRide(deltaTime);
+                return;
+            }
             if (!actors.TryGetValue(client.PlayerId, out Actor mine)) return;
             if (WardrobeCameraActive || PetCameraActive)
             {
@@ -227,5 +232,55 @@ namespace LobbySync.Demo.PartyIsland
                 float y = Mathf.Lerp(treeModels[i].localScale.y, blocking ? 0.45f : 1.7f, 1f - Mathf.Exp(-9f * deltaTime));
                 treeModels[i].localScale = new Vector3(1.7f, y, 1.7f);
             }
-        }    }
+        }
+
+        public bool BalloonRideActive { get; private set; }
+        float balloonRideTimer, balloonRideDuration = 8f, balloonRideAngle;
+        Vector3 balloonRideAnchor;
+
+        public void StartBalloonScenicRide(Vector3 anchorPos)
+        {
+            if (Aerial.Active) SetAerialMode(false);
+            BalloonRideActive = true;
+            balloonRideTimer = 0f;
+            balloonRideAnchor = anchorPos;
+            balloonRideAngle = 0f;
+            fx?.DressUpMagic(anchorPos + Vector3.up * 1.2f);
+        }
+
+        public void StopBalloonScenicRide()
+        {
+            if (!BalloonRideActive) return;
+            BalloonRideActive = false;
+            Camera.farClipPlane = 650f;
+            if (Weather != null) Weather.FogDistanceScale = 1f;
+            PartySettings.ApplyQuality();
+            if (TryGetLocalActorPosition(out Vector3 mePos))
+                Rig.BlendFrom(Camera.transform.position, Camera.transform.rotation, 0.75f);
+        }
+
+        void UpdateBalloonScenicRide(float deltaTime)
+        {
+            marker.gameObject.SetActive(false);
+            balloonRideTimer += deltaTime;
+            if (balloonRideTimer >= balloonRideDuration)
+            {
+                StopBalloonScenicRide();
+                return;
+            }
+            float progress = balloonRideTimer / balloonRideDuration;
+            float arch = Mathf.Sin(progress * Mathf.PI);
+            balloonRideAngle += deltaTime * 0.48f;
+            Vector3 orbitCenter = Vector3.Lerp(balloonRideAnchor + Vector3.up * 2.2f, new Vector3(2f, 5.5f, 42f), 0.35f);
+            float rad = Mathf.Lerp(8.5f, 16.5f, arch);
+            float camY = balloonRideAnchor.y + Mathf.Lerp(4.2f, 16.0f, arch);
+            Vector3 desiredPos = new Vector3(orbitCenter.x + Mathf.Cos(balloonRideAngle) * rad, camY, orbitCenter.z + Mathf.Sin(balloonRideAngle) * rad);
+            Vector3 lookTarget = new Vector3(balloonRideAnchor.x * 0.45f + 1.5f, 2.2f, balloonRideAnchor.z * 0.65f + 8f);
+            Camera.farClipPlane = 850f;
+            QualitySettings.shadowDistance = 160f;
+            if (Weather != null) Weather.FogDistanceScale = 2.6f;
+            Camera.transform.position = Vector3.Lerp(Camera.transform.position, desiredPos, 1f - Mathf.Exp(-3.5f * deltaTime));
+            Camera.transform.rotation = Quaternion.Slerp(Camera.transform.rotation, Quaternion.LookRotation(lookTarget - Camera.transform.position), 1f - Mathf.Exp(-4.0f * deltaTime));
+        }
+    }
 }

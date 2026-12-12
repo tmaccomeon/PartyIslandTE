@@ -33,6 +33,7 @@ namespace LobbySync.Demo.PartyIsland
         PropToy,
         PropTent,
         PropBalloon,
+        PropBalloonRide,
         PropLamp,
         PropFlagSign,
         PropBoat,
@@ -41,7 +42,8 @@ namespace LobbySync.Demo.PartyIsland
         PropBarrel,
         YardPetCompanion,
         PropHomeSign,
-        PropHomeFurniture
+        PropHomeFurniture,
+        HomeMailbox
     }
 
     public struct ScenePropSpot
@@ -56,8 +58,14 @@ namespace LobbySync.Demo.PartyIsland
         public bool Minor;
         public Transform Visual;
         public Vector3 BaseScale;
+        public Quaternion BaseRot;
         public float BounceTimer;
         public float NextRewardTime;
+        public bool HideOnCooldown;
+        public bool WasHidden;
+        public bool ChestOpened;
+        public float RockTimer;
+        public float SeatYaw;
     }
 
     public struct InteractOption
@@ -96,7 +104,7 @@ namespace LobbySync.Demo.PartyIsland
             var list = new List<PropSpot>
             {
                 // 主城换装镜、萌宠小屋与休闲物件
-                new PropSpot { Kind = InteractKind.PropWardrobeMirror, Verb = "使用", Name = "换装镜", Pos = new Vector3(-4.45f, 0f, 3.8f), Radius = 2.8f, BeaconHeight = 2.28f },
+                new PropSpot { Kind = InteractKind.PropWardrobeMirror, Verb = "使用", Name = "换装镜", Pos = new Vector3(-4.45f, 0f, 3.8f), Radius = 1.85f, BeaconHeight = 2.28f },
                 new PropSpot { Kind = InteractKind.PropPetHouse, Verb = "领养", Name = "萌宠小屋", Pos = PartyWorldView.PetHousePos, Radius = 3.2f, BeaconHeight = 1.96f },
                 new PropSpot { Kind = InteractKind.PropBenchSit, Verb = "坐下", Name = "广场长椅", Pos = new Vector3(-5.8f, 0f, 3.6f), Radius = 2.4f },
                 new PropSpot { Kind = InteractKind.PropBenchSit, Verb = "坐下", Name = "野餐桌", Pos = new Vector3(-6.2f, 0f, -8.8f), Radius = 2.5f },
@@ -145,6 +153,12 @@ namespace LobbySync.Demo.PartyIsland
             if (me == null || myBody == null) return default;
 
             Vector3 myPos = myBody.Position.ToVector3();
+
+            // 0. 正在乘坐北岛观景热气球或坐在世界长椅/躺椅/床铺上 -> 优先提供“退出/起身”
+            if (view.BalloonRideActive)
+                return new InteractOption { Kind = InteractKind.LockstepStandUp, Verb = "退出", TargetName = "热气球观景", Param = 1, WorldPos = myPos + Vector3.up * 0.9f };
+            if (view.WorldSeatActive)
+                return new InteractOption { Kind = InteractKind.LockstepStandUp, Verb = "起身", TargetName = "休息座位", Param = 2, WorldPos = myPos + Vector3.up * 0.9f };
 
             // 1. 正在乘坐游乐设施 / 坐在椅子上 -> 起身 / 下车
             if (me.State == PartyPlayerState.Riding)
@@ -209,16 +223,40 @@ namespace LobbySync.Demo.PartyIsland
                     return new InteractOption { Kind = InteractKind.LockstepGrab, Verb = "拿商品", TargetName = "超市货架", WorldPos = new Vector3(38.5f, 1.2f, 16.5f) };
             }
 
-            // 广场核心功能站（萌宠小屋 / 换装镜）优先于滚近的弹力球与木箱
-            for (int i = 0; i < WorldProps.Length; i++)
+            // 4. 全部可交互场景物件（优先选择动态注册并绑定 3D 模型的物件；支持冷却隐藏与类别优先级）
+            float bestDynPropScore = float.MaxValue;
+            InteractOption bestSceneProp = default;
+            int dynCount = view.InteractivePropCount;
+            for (int i = 0; i < dynCount; i++)
             {
-                PropSpot s = WorldProps[i];
-                if (s.Kind != InteractKind.PropPetHouse && s.Kind != InteractKind.PropWardrobeMirror) continue;
-                if (Mathf.Abs(myPos.y - s.Pos.y) > 1.8f) continue;
+                ScenePropSpot s = view.GetInteractiveProp(i);
+                if (s.HideOnCooldown && view.IsPropCoolingDown(i)) continue;
+                if (Mathf.Abs(myPos.y - s.Pos.y) > 2.1f) continue;
                 float dx = myPos.x - s.Pos.x, dz = myPos.z - s.Pos.z;
-                if (dx * dx + dz * dz <= s.Radius * s.Radius)
-                    return new InteractOption { Kind = s.Kind, Verb = s.Verb, TargetName = s.Name, WorldPos = s.Pos + Vector3.up * (s.BeaconHeight > 0f ? s.BeaconHeight : 1.15f) };
+                float dSqr = dx * dx + dz * dz;
+                if (dSqr > s.Radius * s.Radius) continue;
+                float score = dSqr + PriorityPenalty(s.Kind, s.Minor);
+                if (score < bestDynPropScore)
+                {
+                    bestDynPropScore = score;
+                    string verb = s.Verb;
+                    if (s.Kind == InteractKind.HomeMailbox && PartySettings.Quests.ClaimableCount > 0)
+                        verb = "领奖(" + PartySettings.Quests.ClaimableCount + ")";
+                    else if (s.Kind == InteractKind.PropChest && view.IsPropCoolingDown(i))
+                        verb = "看看";
+                    bestSceneProp = new InteractOption
+                    {
+                        Kind = s.Kind,
+                        Verb = verb,
+                        TargetName = s.Name,
+                        WorldPos = s.Pos + Vector3.up * (s.BeaconHeight > 0f ? s.BeaconHeight : 1.25f),
+                        Param = s.Param,
+                        PropToken = i + 1
+                    };
+                }
             }
+            if (bestSceneProp.Valid && (bestSceneProp.Kind == InteractKind.PropPetHouse || bestSceneProp.Kind == InteractKind.PropWardrobeMirror))
+                return bestSceneProp;
 
             // 附近可抓举的木箱 / 沙滩球
             float bestDynDistSqr = 2.35f * 2.35f;
@@ -244,8 +282,9 @@ namespace LobbySync.Demo.PartyIsland
                 }
             }
             if (bestDyn.Valid) return bestDyn;
+            if (bestSceneProp.Valid) return bestSceneProp;
 
-            // 4. 岛屿交互装饰物件（街机、长椅、宝箱、灯塔、售票亭、躺巾、换装镜）
+            // 4a. 兜底静态表（若场景某些未绑定动态 Visual 的测试场景调用）
             float bestScore = float.MaxValue;
             InteractOption bestProp = default;
             for (int i = 0; i < WorldProps.Length; i++)
@@ -267,37 +306,6 @@ namespace LobbySync.Demo.PartyIsland
                 }
             }
             if (bestProp.Valid) return bestProp;
-
-            // 4b. 动态注册的各岛屿全部可交互场景物件（商店、喷泉、售货机、花草蘑菇贝壳宝石、大树、玩具、帐篷、气球等）
-            float bestDynPropScore = float.MaxValue;
-            InteractOption bestSceneProp = default;
-            int dynCount = view.InteractivePropCount;
-            for (int i = 0; i < dynCount; i++)
-            {
-                ScenePropSpot s = view.GetInteractiveProp(i);
-                if (Mathf.Abs(myPos.y - s.Pos.y) > 2.1f) continue;
-                float dx = myPos.x - s.Pos.x, dz = myPos.z - s.Pos.z;
-                float dSqr = dx * dx + dz * dz;
-                if (dSqr > s.Radius * s.Radius) continue;
-                float score = dSqr + (s.Minor ? 1.2f : 0f);
-                if (score < bestDynPropScore)
-                {
-                    bestDynPropScore = score;
-                    string verb = s.Kind == InteractKind.PropLamp && view.Weather != null && view.Weather.TimeLook.LampGlow > 0.35f
-                        ? "欣赏"
-                        : s.Verb;
-                    bestSceneProp = new InteractOption
-                    {
-                        Kind = s.Kind,
-                        Verb = verb,
-                        TargetName = s.Name,
-                        WorldPos = s.Pos + Vector3.up * (s.BeaconHeight > 0f ? s.BeaconHeight : 1.25f),
-                        Param = s.Param,
-                        PropToken = i + 1
-                    };
-                }
-            }
-            if (bestSceneProp.Valid) return bestSceneProp;
 
             // 4c. 6 号梦幻家园室内外 DIY 家具（靠得比装饰花草更近时优先展示家具互动）
             if (view.TryFindNearestHomeFurniture(myPos, out PartyWorldView.HomeFurnitureOption homeOpt))
@@ -357,41 +365,51 @@ namespace LobbySync.Demo.PartyIsland
                     input?.QueueButton(PartyInput.Grab);
                     break;
                 case InteractKind.LockstepStandUp:
-                    input?.QueueButton(PartyInput.Jump);
-                    break;
-                case InteractKind.PropArcade:
-                    view.PlayUi("coin");
-                    view.Fx.Coin(opt.WorldPos + Vector3.up * 0.45f);
-                    input?.QueueEmote(1);
-                    if (view.TryConsumeStaticReward(staticKey, 12f))
+                    if (view.BalloonRideActive)
                     {
-                        PartySettings.AddWalletCoins(5);
-                        hud?.Toast("游玩街机刷出新纪录！获得金币 +5");
+                        view.StopBalloonScenicRide();
+                        view.PlayUi("click");
+                        hud?.Toast("结束了热气球观景之旅~");
+                    }
+                    else if (view.WorldSeatActive)
+                    {
+                        view.ClearWorldSeat();
+                        view.PlayUi("click");
+                        hud?.Toast("站起身伸了个懒腰~");
                     }
                     else
                     {
-                        hud?.Toast("游玩街机成功！刷出新纪录~");
+                        input?.QueueButton(PartyInput.Jump);
                     }
+                    break;
+                case InteractKind.PropArcade:
+                    view.PlayUi("open");
+                    hud?.OpenArcade();
+                    break;
+                case InteractKind.HomeMailbox:
+                    view.PlayUi("open");
+                    hud?.OpenMailbox();
                     break;
                 case InteractKind.PropBenchSit:
                 case InteractKind.PropBeachTowel:
-                    view.PlayUi("click");
-                    input?.QueueEmote(3);
-                    hud?.Toast("坐下来吹吹海风休息一下~");
+                case InteractKind.PropBed:
+                    ExecuteWorldSeat(opt, dynIdx, view, hud);
                     break;
                 case InteractKind.PropChest:
                     view.PlayUi("start");
-                    view.Fx.Confetti(opt.WorldPos + Vector3.up * 0.4f);
                     view.Fx.Coin(opt.WorldPos + Vector3.up * 0.4f);
-                    bool chestPaid = dynIdx >= 0 ? view.TryConsumePropReward(dynIdx, 15f) : view.TryConsumeStaticReward(staticKey, 15f);
+                    bool chestPaid = dynIdx >= 0 ? view.TryConsumePropReward(dynIdx, 20f) : view.TryConsumeStaticReward(staticKey, 20f);
                     if (chestPaid)
                     {
+                        if (dynIdx >= 0) view.MarkChestOpened(dynIdx);
+                        view.Fx.Confetti(opt.WorldPos + Vector3.up * 0.4f);
                         PartySettings.AddWalletCoins(10);
-                        hud?.Toast("打开海岛宝箱！发现宝藏金币 +10！");
+                        hud?.Toast("打开海岛宝箱！发现闪亮金币 +10！");
                     }
                     else
                     {
-                        hud?.Toast("打开高台宝箱！触发海岛庆祝礼花！");
+                        int waitSec = dynIdx >= 0 ? Mathf.CeilToInt(view.GetPropCooldownRemaining(dynIdx)) : 10;
+                        hud?.Toast("宝箱已经被拿空啦，" + Mathf.Max(1, waitSec) + " 秒后重新装满宝藏~");
                     }
                     break;
                 case InteractKind.PropLighthouse:
@@ -432,19 +450,16 @@ namespace LobbySync.Demo.PartyIsland
                     hud?.OpenShopTab(1, 0);
                     break;
                 case InteractKind.PropFountainWish:
-                    view.Fx.WaterSplash(opt.WorldPos + Vector3.up * 0.35f, 10);
-                    view.Fx.Confetti(opt.WorldPos + Vector3.up * 0.5f);
+                    view.PlayWishingCoinArc(opt.WorldPos - Vector3.up * 0.25f);
+                    PartySettings.RecordQuestProgress(6, 1);
                     if (view.TryConsumePropReward(dynIdx, 12f))
                     {
                         PartySettings.AddWalletCoins(8);
-                        view.PlayUi("coin");
-                        view.Fx.Coin(opt.WorldPos + Vector3.up * 0.45f);
-                        hud?.Toast("向许愿喷泉许愿成功！获得幸运金币 +8");
+                        hud?.Toast("向许愿喷泉抛下一枚金币，愿望一定会实现！(+8 金币)");
                     }
                     else
                     {
-                        view.PlayUi("click");
-                        hud?.Toast("许愿喷泉亮晶晶的，愿望一定实现~");
+                        hud?.Toast("金币落入清澈喷泉激起水花，愿你天天开心~");
                     }
                     break;
                 case InteractKind.PropVending:
@@ -470,9 +485,10 @@ namespace LobbySync.Demo.PartyIsland
                     }
                     break;
                 case InteractKind.PropHarvestFlower:
-                    if (view.TryConsumePropReward(dynIdx, 12f))
+                    if (view.TryConsumePropReward(dynIdx, 14f))
                     {
                         PartySettings.AddBagItem(17, 1);
+                        PartySettings.RecordQuestProgress(1, 1);
                         view.PlayUi("coin");
                         view.Fx.Hearts(opt.WorldPos + Vector3.up * 0.25f, 6);
                         hud?.Toast("采到 阳光小花 ×1！去南岛商场可以卖金币！");
@@ -484,9 +500,10 @@ namespace LobbySync.Demo.PartyIsland
                     }
                     break;
                 case InteractKind.PropHarvestMushroom:
-                    if (view.TryConsumePropReward(dynIdx, 12f))
+                    if (view.TryConsumePropReward(dynIdx, 14f))
                     {
                         PartySettings.AddBagItem(18, 1);
+                        PartySettings.RecordQuestProgress(1, 1);
                         view.PlayUi("coin");
                         view.Fx.Confetti(opt.WorldPos + Vector3.up * 0.25f);
                         hud?.Toast("采到 森林小蘑菇 ×1！去南岛商场可以卖金币！");
@@ -498,9 +515,10 @@ namespace LobbySync.Demo.PartyIsland
                     }
                     break;
                 case InteractKind.PropHarvestShell:
-                    if (view.TryConsumePropReward(dynIdx, 12f))
+                    if (view.TryConsumePropReward(dynIdx, 14f))
                     {
                         PartySettings.AddBagItem(19, 1);
+                        PartySettings.RecordQuestProgress(1, 1);
                         view.PlayUi("coin");
                         view.Fx.WaterSplash(opt.WorldPos + Vector3.up * 0.2f, 8);
                         hud?.Toast("捡到 海边彩虹贝壳 ×1！去南岛商场可以卖金币！");
@@ -512,9 +530,10 @@ namespace LobbySync.Demo.PartyIsland
                     }
                     break;
                 case InteractKind.PropHarvestGem:
-                    if (view.TryConsumePropReward(dynIdx, 12f))
+                    if (view.TryConsumePropReward(dynIdx, 14f))
                     {
                         PartySettings.AddBagItem(20, 1);
+                        PartySettings.RecordQuestProgress(1, 1);
                         view.PlayUi("coin");
                         view.Fx.Coin(opt.WorldPos + Vector3.up * 0.35f);
                         hud?.Toast("发现 闪亮海岛宝石 ×1！去南岛商场可以卖高价！");
@@ -564,25 +583,31 @@ namespace LobbySync.Demo.PartyIsland
                     view.Fx.Confetti(opt.WorldPos + Vector3.up * 0.3f);
                     hud?.Toast("拍了拍 " + opt.TargetName + "，气球欢快跳起来啦！");
                     break;
-                case InteractKind.PropLamp:
-                    view.PlayUi("click");
-                    view.Fx.Respawn(opt.WorldPos + Vector3.up * 0.4f);
-                    hud?.Toast("点亮了 " + opt.TargetName + "，小岛更亮堂啦！");
+                case InteractKind.PropBalloonRide:
+                    view.PlayUi("start");
+                    PartySettings.RecordQuestProgress(6, 1);
+                    Vector3 anchor = dynIdx >= 0 ? view.GetInteractiveProp(dynIdx).Pos : opt.WorldPos;
+                    view.StartBalloonScenicRide(anchor);
+                    hud?.Toast("乘坐天空热气球升空俯瞰六岛美景！(按 F 或稍候自动落地)");
                     break;
+                case InteractKind.PropLamp:
+                {
+                    view.PlayUi("click");
+                    Vector3 lampBase = dynIdx >= 0 ? view.GetInteractiveProp(dynIdx).Pos : opt.WorldPos;
+                    bool lit = view.ToggleLampNear(lampBase);
+                    if (lit) view.Fx.Respawn(lampBase + Vector3.up * 2.2f);
+                    hud?.Toast(lit ? ("打开了 " + opt.TargetName + "，暖光照亮小路啦！") : ("熄灭了 " + opt.TargetName + " 的灯光"));
+                    break;
+                }
                 case InteractKind.PropFlagSign:
                     view.PlayUi("click");
                     hud?.Toast("路标提示：" + opt.TargetName);
                     break;
                 case InteractKind.PropBoat:
                     view.PlayUi("start");
-                    view.Fx.WaterSplash(opt.WorldPos + Vector3.up * 0.3f, 8);
-                    hud?.Toast("呜——小帆船鸣笛啦！向大海出发！");
-                    break;
-                case InteractKind.PropBed:
-                    view.PlayUi("click");
-                    view.Fx.Hearts(opt.WorldPos + Vector3.up * 0.4f, 5);
-                    input?.QueueEmote(3);
-                    hud?.Toast("在软绵绵的小床上躺一会儿~");
+                    if (dynIdx >= 0) view.TriggerBoatRock(dynIdx);
+                    view.Fx.WaterSplash(opt.WorldPos + Vector3.down * 0.1f, 14);
+                    hud?.Toast("呜——" + opt.TargetName + "拉响汽笛摇晃起航啦！");
                     break;
                 case InteractKind.PropTrash:
                     if (view.TryConsumePropReward(dynIdx, 15f))
@@ -625,6 +650,78 @@ namespace LobbySync.Demo.PartyIsland
                     view.InteractHomeFurniture(opt.Param, input, hud);
                     break;
             }
+        }
+
+        static float PriorityPenalty(InteractKind kind, bool minor)
+        {
+            if (minor) return 1.25f;
+            switch (kind)
+            {
+                case InteractKind.PropArcade:
+                case InteractKind.HomeMailbox:
+                case InteractKind.PropWardrobeMirror:
+                case InteractKind.PropPetHouse:
+                case InteractKind.PropHomeSign:
+                case InteractKind.PropMallShop:
+                case InteractKind.PropMallSell:
+                    return -0.65f;
+                case InteractKind.PropChest:
+                case InteractKind.PropBalloonRide:
+                case InteractKind.PropFountainWish:
+                case InteractKind.PropVending:
+                case InteractKind.PropLighthouse:
+                case InteractKind.PropTicketOffice:
+                    return -0.25f;
+                case InteractKind.PropBenchSit:
+                case InteractKind.PropBeachTowel:
+                case InteractKind.PropBed:
+                    return 0.15f;
+                default:
+                    return 0f;
+            }
+        }
+
+        static void ExecuteWorldSeat(InteractOption opt, int dynIdx, PartyWorldView view, PartyHud hud)
+        {
+            Vector3 basePos = dynIdx >= 0 ? view.GetInteractiveProp(dynIdx).Pos : new Vector3(opt.WorldPos.x, Mathf.Max(0f, opt.WorldPos.y - 0.8f), opt.WorldPos.z);
+            float yaw = dynIdx >= 0 ? view.GetInteractiveProp(dynIdx).SeatYaw : 0f;
+            int param = dynIdx >= 0 ? view.GetInteractiveProp(dynIdx).Param : opt.Param;
+            bool lieDown = opt.Kind == InteractKind.PropBeachTowel || opt.Kind == InteractKind.PropBed || param == 1 || param == 2;
+
+            Vector3 seatPos = basePos;
+            float seatYaw = yaw;
+            if (opt.Kind == InteractKind.PropBed)
+            {
+                seatPos = basePos + new Vector3(0f, 0.50f, 0f);
+                seatYaw = 0f;
+            }
+            else if (param == 1)
+            {
+                seatPos = basePos + new Vector3(0f, 0.08f, 0f);
+            }
+            else if (param == 2)
+            {
+                seatPos = basePos + new Vector3(0f, 0.34f, 0f);
+            }
+            else if (param == 10 || opt.TargetName.Contains("野餐"))
+            {
+                Vector3 localZ = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+                float side = 1f;
+                if (view.TryGetLocalActorPosition(out Vector3 lp))
+                    side = Vector3.Dot(lp - basePos, localZ) >= 0f ? 1f : -1f;
+                seatPos = basePos + localZ * (0.56f * side) + new Vector3(0f, 0.44f, 0f);
+                seatYaw = side > 0f ? yaw + 180f : yaw;
+            }
+            else
+            {
+                seatPos = basePos + new Vector3(0f, 0.46f, 0f);
+            }
+
+            int seatKey = -1000 - Mathf.Max(0, dynIdx);
+            view.EnterWorldSeat(seatKey, seatPos, seatYaw, basePos.y, lieDown);
+            PartySettings.RecordQuestProgress(6, 1);
+            string toast = opt.Kind == InteractKind.PropBed ? "躺上软绵绵的小床休息一会~" : (lieDown ? "躺在阳光下吹吹海风真惬意~" : "舒舒服服地坐下来休息一下~");
+            hud?.Toast(toast + " (移动或按 F 起身)");
         }
     }
 }

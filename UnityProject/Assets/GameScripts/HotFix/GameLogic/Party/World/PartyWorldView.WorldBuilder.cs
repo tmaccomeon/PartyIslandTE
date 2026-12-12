@@ -159,7 +159,8 @@ namespace LobbySync.Demo.PartyIsland
             for (float z = -10.5f; z <= -5.5f; z += 1f) Spawn("fence-straight", new Vector3(-14.6f, 3f, z), 90f);
             Transform platFlag = Spawn("flag", new Vector3(-14.3f, 3f, -5.4f), 0f, 2.4f);
             if (platFlag != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "高台瞭望旗", new Vector3(-14.3f, 3f, -5.4f), platFlag, 2.5f, 2.0f);
-            Spawn("chest", new Vector3(-14.0f, 3f, -10.0f), 45f, 1.8f);
+            Transform highChest = Spawn("chest", new Vector3(-14.0f, 3f, -10.0f), 45f, 1.8f);
+            if (highChest != null) RegisterInteractiveProp(InteractKind.PropChest, "打开", "高台宝箱", new Vector3(-14.0f, 3f, -10.0f), highChest, 2.6f, 1.45f);
 
             // 渡船码头的立柱
             Cube("pier-post", new Vector3(15.7f, 0.6f, 1.6f), new Vector3(0.3f, 1.2f, 0.3f), "wood");
@@ -281,22 +282,28 @@ namespace LobbySync.Demo.PartyIsland
             if (tent3 != null) RegisterInteractiveProp(InteractKind.PropTent, "参观", "东岸派对帐篷", new Vector3(tent3.localPosition.x, 0f, tent3.localPosition.z), tent3, 2.9f, 2.4f);
             Transform stall1 = SpawnIfFree("opt_stall1", new[] { new Vector2(5.6f, 9.0f), new Vector2(7.0f, 8.6f) }, 180f, new Vector3(2.4f, 2.2f, 1.6f), 1.3f);
             if (stall1 != null) RegisterInteractiveProp(InteractKind.PropMallShop, "逛摊", "主城零食摊", new Vector3(stall1.localPosition.x, 0f, stall1.localPosition.z), stall1, 2.9f, 2.3f, 1);
-            SpawnIfFree("opt_prop_picnictable", new[] { new Vector2(-6.2f, -8.8f), new Vector2(-5.2f, -7.8f) }, 15f, new Vector3(1.9f, 1.1f, 1.4f), 1.1f);
+            Transform picnicTr = SpawnIfFree("opt_prop_picnictable", new[] { new Vector2(-6.2f, -8.8f), new Vector2(-5.2f, -7.8f) }, 15f, new Vector3(1.9f, 1.1f, 1.4f), 1.1f);
+            if (picnicTr != null) RegisterInteractiveProp(InteractKind.PropBenchSit, "坐下", "野餐桌", new Vector3(picnicTr.localPosition.x, 0f, picnicTr.localPosition.z), picnicTr, 2.5f, 1.35f, 10, false, 15f);
 
             // 广场外缘保留两盏小路灯、长椅与立式“换装镜”道具。
             if (IsFree(-4.5f, -4.5f, 0.55f))
             {
                 Transform lampL = SpawnFit("opt_sm_lamppost", new Vector3(-4.5f, 0f, -4.5f), 145f, new Vector3(0.65f, 2.5f, 0.65f));
-                if (lampL != null) RegisterInteractiveProp(InteractKind.PropLamp, "点亮", "广场南路灯", new Vector3(-4.5f, 0f, -4.5f), lampL, 2.3f, 2.3f);
+                if (lampL != null) RegisterInteractiveProp(InteractKind.PropLamp, "开关灯", "广场南路灯", new Vector3(-4.5f, 0f, -4.5f), lampL, 2.3f, 2.72f);
                 decorFootprints.Add(new Vector3(-4.5f, -4.5f, 0.8f));
             }
             if (IsFree(4.5f, 3.8f, 0.55f))
             {
                 Transform lampR = SpawnFit("opt_sm_lamppost", new Vector3(4.5f, 0f, 3.8f), -35f, new Vector3(0.65f, 2.5f, 0.65f));
-                if (lampR != null) RegisterInteractiveProp(InteractKind.PropLamp, "点亮", "广场东路灯", new Vector3(4.5f, 0f, 3.8f), lampR, 2.3f, 2.3f);
+                if (lampR != null) RegisterInteractiveProp(InteractKind.PropLamp, "开关灯", "广场东路灯", new Vector3(4.5f, 0f, 3.8f), lampR, 2.3f, 2.72f);
                 decorFootprints.Add(new Vector3(4.5f, 3.8f, 0.8f));
             }
-            if (IsFree(-5.8f, 3.6f, 0.75f)) { SpawnFit("opt_bench", new Vector3(-5.8f, 0f, 3.6f), 90f, new Vector3(1.65f, 0.95f, 0.7f)); decorFootprints.Add(new Vector3(-5.8f, 3.6f, 1.2f)); }
+            if (IsFree(-5.8f, 3.6f, 0.75f))
+            {
+                Transform plazaBench = SpawnFit("opt_bench", new Vector3(-5.8f, 0f, 3.6f), 90f, new Vector3(1.65f, 0.95f, 0.7f));
+                if (plazaBench != null) RegisterInteractiveProp(InteractKind.PropBenchSit, "坐下", "广场长椅", new Vector3(-5.8f, 0f, 3.6f), plazaBench, 2.4f, 1.15f, 0, false, 90f);
+                decorFootprints.Add(new Vector3(-5.8f, 3.6f, 1.2f));
+            }
             {
                 // 立式“换装镜”固定摆放在出生广场西缘，避开中心出生点及长椅，确保任何时候都真实可见并可交互
                 var mirrorHolder = new GameObject("wardrobe-mirror").transform;
@@ -307,6 +314,7 @@ namespace LobbySync.Demo.PartyIsland
                 MeshObject("mirror-frame", ParkMeshes.RoundedBox(new Vector3(1.12f, 1.98f, 0.14f), 0.06f), new Vector3(0f, 1.06f, 0f), "gold").transform.SetParent(mirrorHolder, false);
                 MeshObject("mirror-crest", ParkMeshes.RoundedBox(new Vector3(0.68f, 0.18f, 0.18f), 0.04f), new Vector3(0f, 2.08f, 0f), "gold").transform.SetParent(mirrorHolder, false);
                 MeshObject("mirror-glass", PartyMeshes.Box(new Vector3(0.88f, 1.66f, 0.16f)), new Vector3(0f, 1.08f, 0f), "mint", false).transform.SetParent(mirrorHolder, false);
+                RegisterInteractiveProp(InteractKind.PropWardrobeMirror, "换装", "梦幻换装镜", new Vector3(-4.45f, 0f, 3.8f), mirrorHolder, 1.85f, 2.28f);
                 decorFootprints.Add(new Vector3(-4.45f, 3.8f, 0.95f));
             }
 
@@ -434,7 +442,7 @@ namespace LobbySync.Demo.PartyIsland
             Transform flag1 = Spawn("flag", new Vector3(ax0 + 0.3f, 0f, az1 - 0.3f), 0f, 2.2f);
             Transform flag2 = Spawn("flag", new Vector3(ax0 + 0.3f, 0f, az0 + 0.5f), 0f, 2.2f);
             Transform flag3 = Spawn("flag", new Vector3(ax1 - 0.5f, 0f, az1 - 0.3f), 0f, 2.2f);
-            Transform arenaSign = SpawnMallSignPost(new Vector3(ax0 - 0.8f, 0f, az1 + 0.8f), 200f, "抢金币竞技场", "走进沙地开玩!", "gold", 0.72f);
+            Transform arenaSign = SpawnMallSignPost(new Vector3(ax0 - 0.32f, 0f, az1 + 0.65f), 200f, "抢金币竞技场", "走进沙地开玩!", "gold", 0.72f);
             Transform arenaChest = Spawn("chest", new Vector3(ax0 - 0.9f, 0f, az1 - 3f), 90f, 1.6f);
             Spawn("coin-gold", new Vector3(ax0 - 0.9f, 1.1f, az1 - 3f), 30f, 1.5f);
 
@@ -452,7 +460,7 @@ namespace LobbySync.Demo.PartyIsland
             if (flag1 != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "竞技场彩旗", new Vector3(ax0 + 0.3f, 0f, az1 - 0.3f), flag1, 2.2f, 1.9f);
             if (flag2 != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "竞技场彩旗", new Vector3(ax0 + 0.3f, 0f, az0 + 0.5f), flag2, 2.2f, 1.9f);
             if (flag3 != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "竞技场彩旗", new Vector3(ax1 - 0.5f, 0f, az1 - 0.3f), flag3, 2.2f, 1.9f);
-            if (arenaSign != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "抢金币告示牌", new Vector3(ax0 - 0.8f, 0f, az1 + 0.8f), arenaSign, 1.85f, 1.62f);
+            if (arenaSign != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "抢金币告示牌", new Vector3(ax0 - 0.32f, 0f, az1 + 0.65f), arenaSign, 1.85f, 1.62f);
             if (arenaChest != null) RegisterInteractiveProp(InteractKind.PropChest, "打开", "竞技场宝箱", new Vector3(ax0 - 0.9f, 0f, az1 - 3f), arenaChest, 2.6f, 1.5f);
             if (ladderTr != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "趣味攀爬梯", new Vector3(-12f, 0f, 5.95f), ladderTr, 2.4f, 1.6f);
             if (barrel1 != null) RegisterInteractiveProp(InteractKind.PropBarrel, "敲桶", "惊喜木桶", new Vector3(-14f, 1f, 7f), barrel1, 2.3f, 1.3f);

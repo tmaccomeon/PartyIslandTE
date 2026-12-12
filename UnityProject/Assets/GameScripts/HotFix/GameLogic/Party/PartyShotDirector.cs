@@ -91,6 +91,8 @@ namespace LobbySync.Demo.PartyIsland
         public void EnableFeedback(string outputFolder) { folder = outputFolder; specialMode = 10; enabledRun = true; Run().Forget(); }
         /// <summary>--shots-home 目录：6 号岛「梦幻家园」外观、室内淡出、DIY网格虚影、换风格摆家具、互动、夜景与六岛全览图。</summary>
         public void EnableHome(string outputFolder) { folder = outputFolder; specialMode = 11; enabledRun = true; Run().Forget(); }
+        /// <summary>--shots-detail 目录：长椅真坐姿、萌宠打地鼠街机、童话邮筒心愿单、泡泡机+烟花特效、夜灯开关与6号岛家具防穿模。</summary>
+        public void EnableDetail(string outputFolder) { folder = outputFolder; specialMode = 12; enabledRun = true; Run().Forget(); }
 
         public void EnablePerf() => logPerformance = true;
 
@@ -331,6 +333,7 @@ namespace LobbySync.Demo.PartyIsland
             else if (specialMode == 9) await KidsShots();
             else if (specialMode == 10) await FeedbackShots();
             else if (specialMode == 11) await HomeShots();
+            else if (specialMode == 12) await DetailShots();
             Debug.Log("[截图] 完成：第 " + client.Sync.World.Frame + " 帧，打完 " + sim.RoundsCompleted + " 局");
             Application.Quit();
         }
@@ -1237,6 +1240,140 @@ namespace LobbySync.Demo.PartyIsland
             await Shot("07_home_six_island_map", 0.55f);
             game.Hud.SetBigMap(false);
             await WaitRealtime(0.25f);
+
+            PartyWeatherSource.ShotLockOverride = -1;
+            PartyWeatherSource.LocalWeatherOverride = -2;
+            PartyWeatherSource.TimeOverride = -1;
+        }
+
+        async UniTask DetailShots()
+        {
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Sunny;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
+            PartySettings.Wallet.Reset(PartyShop.DefaultCoins);
+            PartySettings.AddWalletCoins(150, false);
+            PartySettings.AddBagItem(6, 3, false); // 彩虹泡泡机
+            PartySettings.AddBagItem(7, 2, false); // 魔法烟花棒
+            PartySettings.QuickUseItemId = 6;
+            PartySettings.Quests.ResetAll(DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
+            PartySettings.Quests.RecordProgress(1, 3);
+            PartySettings.Home.ApplyStarterLayout(false);
+            game.View.RebuildHomeFurniture(0);
+
+            PartyCameraRig rig = game.View.Rig;
+            rig.StopCinematic();
+
+            // 1. 主城广场长椅真实坐姿：走到广场长椅 (-5.8, 0, 3.6) 南侧避开换装镜，按 [F] 坐下，宠物坐在身旁
+            await WalkTo(-5.8f, 2.35f, 10f, 0.45f, false);
+            rig.Yaw = 42f;
+            rig.Pitch = 22f;
+            rig.Distance = 5.4f;
+            await WaitRealtime(0.45f);
+            ClickUiButton("m_btn_Interact");
+            await WaitRealtime(0.65f);
+            await Shot("01_sit_bench_main", 0.2f);
+            game.View.ClearWorldSeat();
+            await WaitRealtime(0.25f);
+
+            // 2. 西岛海滨街机「萌宠打地鼠」：过西桥登上嘉年华舞台走到街机旁打开挑战并拍中萌宠
+            await WalkTo(-15.2f, -0.4f, 10f, 0.55f, true);
+            await WalkTo(-26.5f, 0.0f, 10f, 0.6f, true);
+            await WalkTo(-33.0f, 10.5f, 9f, 0.5f, true);
+            await WalkTo(-33.0f, 14.5f, 7f, 0.5f, false);
+            await WalkTo(-34.8f, 15.6f, 6f, 0.5f, false);
+            rig.Yaw = 0f;
+            rig.Pitch = 18f;
+            rig.Distance = 6.2f;
+            await WaitRealtime(0.35f);
+            game.Hud.OpenArcade();
+            await WaitRealtime(0.65f);
+            ArcadeUI arcadeWin = game.Hud.ArcadeWindow;
+            if (arcadeWin != null)
+            {
+                for (int step = 0; step < 360; step++)
+                {
+                    if (!arcadeWin.Game.Running || arcadeWin.Game.TimeLeft < 4.5f)
+                        ClickUiButton("m_btn_Start", "ArcadeUI");
+                    if (arcadeWin.Game.Score == 0)
+                    {
+                        for (int h = 0; h < PartyArcadeGame.HoleCount; h++)
+                        {
+                            if (arcadeWin.Game.Holes[h].Kind == ArcadeMoleKind.CutePet && !arcadeWin.Game.Holes[h].Whacked)
+                            {
+                                arcadeWin.HitHole(h);
+                                break;
+                            }
+                        }
+                    }
+                    arcadeWin.AdvanceForTest(0.12f);
+                    int cuteCount = 0;
+                    bool hasGold = false, hasBee = false;
+                    for (int h = 0; h < PartyArcadeGame.HoleCount; h++)
+                    {
+                        ArcadeHoleState hs = arcadeWin.Game.Holes[h];
+                        if (hs.Whacked || hs.TimeLeft < 0.65f) continue;
+                        if (hs.Kind == ArcadeMoleKind.CutePet) cuteCount++;
+                        else if (hs.Kind == ArcadeMoleKind.GoldenPet) hasGold = true;
+                        else if (hs.Kind == ArcadeMoleKind.SleepyBee) hasBee = true;
+                    }
+                    if (arcadeWin.Game.Score >= 10 && cuteCount >= 2 && hasGold && hasBee) break;
+                }
+            }
+            await Shot("02_arcade_whackamole", 0.1f);
+            game.Hud.ShowArcade(false);
+            await WaitRealtime(0.25f);
+
+            // 3. 6号岛童话邮筒「每日海岛小冒险」心愿单：一键回家走到邮筒前打开心愿单，展示可领奖与进度
+            Tap(PartyInput.GoHome);
+            await WaitRealtime(0.45f);
+            PartySettings.RecordQuestProgress(2, 1);
+            await WalkTo(31.2f, -37.2f, 8f, 0.55f, false);
+            rig.Yaw = -72f;
+            rig.Pitch = 18f;
+            rig.Distance = 5.6f;
+            await WaitRealtime(0.35f);
+            game.Hud.OpenMailbox();
+            await WaitRealtime(0.65f);
+            await Shot("03_mailbox_quests", 0.25f);
+            game.Hud.ShowMailbox(false);
+            await WaitRealtime(0.25f);
+
+            // 4. 商店玩具真 3D 特效 + HUD 快捷使用按钮：同时放彩虹泡泡机气泡与魔法烟花棒绚丽礼花
+            await WalkTo(34.5f, -35.8f, 8f, 0.5f, false);
+            rig.Yaw = 45f;
+            rig.Pitch = 14f;
+            rig.Distance = 6.8f;
+            await WaitRealtime(0.35f);
+            game.Hud.TriggerQuickToy();
+            if (PartyShop.TryGetItem(7, out ShopItemDef fwDef))
+                game.View.PlayShopItemWorldEffect(fwDef, game.Hud);
+            await WaitRealtime(0.32f);
+            await Shot("04_toy_bubbles_firework", 0.15f);
+
+            // 5. 夜晚单盏路灯独立开关灯交互与发光提示
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Night;
+            await WalkTo(29.8f, -32.1f, 9f, 0.5f, false);
+            rig.Yaw = -35f;
+            rig.Pitch = 26f;
+            rig.Distance = 13.5f;
+            await WaitRealtime(1.0f);
+            ClickUiButton("m_btn_Interact");
+            await WaitRealtime(0.35f);
+            ClickUiButton("m_btn_Interact");
+            await WaitRealtime(0.45f);
+            await Shot("05_night_lamp_toggle", 0.2f);
+
+            // 6. 6号岛梦幻家园家具防穿模与彩篱实体展示
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            await WalkTo(41.6f, -37.0f, 8f, 0.5f, false);
+            await WalkTo(44.8f, -38.3f, 7f, 0.45f, false);
+            await WalkTo(45.5f, -39.2f, 1.2f, 0.4f, false);
+            rig.Yaw = 48f;
+            rig.Pitch = 36f;
+            rig.Distance = 7.6f;
+            await WaitRealtime(0.55f);
+            await Shot("06_home_diy_collision", 0.2f);
 
             PartyWeatherSource.ShotLockOverride = -1;
             PartyWeatherSource.LocalWeatherOverride = -2;

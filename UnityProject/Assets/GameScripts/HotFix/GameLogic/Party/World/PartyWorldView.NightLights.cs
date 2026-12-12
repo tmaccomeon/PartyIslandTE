@@ -16,6 +16,9 @@ namespace LobbySync.Demo.PartyIsland
             public Color OffColor;
             public Color OnColor;
             public float EmissionBoost;
+            public Vector3 Position;
+            public int OverrideState; // 0=自动, 1=强制常亮, -1=强制熄灭
+            public Light ManualLight;
         }
 
         struct GlowHalo
@@ -23,6 +26,8 @@ namespace LobbySync.Demo.PartyIsland
             public Transform Transform;
             public Material Material;
             public bool IsFxGlow;
+            public Vector3 Position;
+            public int OverrideState;
         }
 
         readonly List<Light> nightLights = new List<Light>();
@@ -74,7 +79,9 @@ namespace LobbySync.Demo.PartyIsland
                 new Vector3(-18.5f, 1.35f, -1.8f), new Vector3(-23.5f, 1.35f, 1.8f),
                 new Vector3(-37.8f, 2.8f, 15.2f), new Vector3(-28.2f, 2.8f, 15.2f),
                 new Vector3(34.5f, 3.8f, 5.4f), new Vector3(34.5f, 3.8f, 10.6f),
-                new Vector3(44.6f, 2.38f, 4.9f), new Vector3(45.6f, 2.38f, -11.4f), new Vector3(59.7f, 2.38f, 3.2f),
+                new Vector3(36.5f, 2.38f, 4.9f), new Vector3(44.6f, 2.38f, 4.1f), new Vector3(39.2f, 2.38f, -5.2f),
+                new Vector3(45.6f, 2.38f, -10.4f), new Vector3(52.5f, 2.38f, -10.5f), new Vector3(47.0f, 2.38f, -0.1f),
+                new Vector3(56.4f, 2.38f, -0.1f), new Vector3(59.7f, 2.38f, 3.2f), new Vector3(61.0f, 2.38f, 14.0f),
                 new Vector3(-2.0f, 5.2f, 28.8f), new Vector3(2.0f, 5.2f, 28.8f),
                 new Vector3(-5.2f, 4.42f, 33.5f), new Vector3(5.6f, 4.42f, 33.5f),
                 new Vector3(-5.2f, 4.42f, 42.5f), new Vector3(7.2f, 4.42f, 42.5f),
@@ -85,26 +92,7 @@ namespace LobbySync.Demo.PartyIsland
             };
             Material glowBase = assets.GetMaterial("night_glow") ?? assets.GetMaterial("white");
             for (int i = 0; i < bulbSpots.Length; i++)
-            {
-                GameObject bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                Object.Destroy(bulb.GetComponent<Collider>());
-                bulb.name = "night-bulb-" + i;
-                bulb.transform.SetParent(holder, false);
-                bulb.transform.localPosition = bulbSpots[i];
-                bulb.transform.localScale = Vector3.one * 0.48f;
-                var mat = new Material(glowBase);
-                var r = bulb.GetComponent<Renderer>();
-                r.sharedMaterial = mat;
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                nightBulbs.Add(new GlowBulb
-                {
-                    Material = mat,
-                    OffColor = new Color(0.95f, 0.90f, 0.72f, 1f),
-                    OnColor = new Color(1.00f, 0.85f, 0.40f, 1f),
-                    EmissionBoost = 1.85f
-                });
-                AddGlowHalo(holder, bulbSpots[i], 1.45f);
-            }
+                AddGlowBulbAndHalo(holder, "night-bulb-" + i, bulbSpots[i], 1.45f, 0.48f, glowBase, 1.85f);
 
             // 3. 建筑暖色窗户（黑夜亮出温馨灯火，包含东岛商店/咖啡厅、西岛售票亭与北岛港湾/灯塔砖座及塔身舷窗）
             AddNightWindow(holder, new Vector3(36.0f, 1.6f, 12.0f), new Vector3(1.1f, 0.85f, 0.14f), 0f);      // 小超市
@@ -164,6 +152,86 @@ namespace LobbySync.Demo.PartyIsland
             }
         }
 
+        void AddGlowBulbAndHalo(Transform parent, string name, Vector3 bulbPos, float haloSize, float bulbScale, Material glowBase = null, float emissionBoost = 1.9f)
+        {
+            Material matSrc = glowBase ?? assets.GetMaterial("night_glow") ?? assets.GetMaterial("white");
+            GameObject bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Object.Destroy(bulb.GetComponent<Collider>());
+            bulb.name = name;
+            bulb.transform.SetParent(parent, false);
+            bulb.transform.localPosition = bulbPos;
+            bulb.transform.localScale = Vector3.one * bulbScale;
+            var mat = new Material(matSrc);
+            var r = bulb.GetComponent<Renderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            var ptGo = new GameObject(name + "-pt");
+            ptGo.transform.SetParent(parent, false);
+            ptGo.transform.localPosition = bulbPos + Vector3.down * 0.15f;
+            var ptLight = ptGo.AddComponent<Light>();
+            ptLight.type = LightType.Point;
+            ptLight.color = new Color(1f, 0.82f, 0.42f);
+            ptLight.range = 8.5f;
+            ptLight.intensity = 1.75f;
+            ptLight.shadows = LightShadows.None;
+            ptLight.enabled = false;
+
+            nightBulbs.Add(new GlowBulb
+            {
+                Material = mat,
+                OffColor = new Color(0.68f, 0.68f, 0.72f, 1f),
+                OnColor = new Color(1.00f, 0.85f, 0.40f, 1f),
+                EmissionBoost = emissionBoost,
+                Position = bulbPos,
+                ManualLight = ptLight
+            });
+            AddGlowHalo(parent, bulbPos, haloSize);
+        }
+
+        public bool ToggleLampNear(Vector3 basePos)
+        {
+            float baseGlow = Weather != null ? Mathf.Clamp01(Weather.TimeLook.LampGlow + Weather.Look.RainAmount * 0.25f + lighthousePulseBoost) : 0f;
+            bool found = false;
+            bool nextLit = true;
+            for (int i = 0; i < nightBulbs.Count; i++)
+            {
+                GlowBulb b = nightBulbs[i];
+                if (b.Position.sqrMagnitude < 0.01f) continue;
+                float dx = b.Position.x - basePos.x, dz = b.Position.z - basePos.z;
+                if (dx * dx + dz * dz > 2.6f * 2.6f || Mathf.Abs(b.Position.y - basePos.y) > 4.2f) continue;
+                if (!found)
+                {
+                    float curGlow = b.OverrideState == 1 ? 1f : (b.OverrideState == -1 ? 0f : baseGlow);
+                    nextLit = curGlow <= 0.35f;
+                    found = true;
+                }
+                b.OverrideState = nextLit ? 1 : -1;
+                nightBulbs[i] = b;
+            }
+            if (!found && root != null)
+            {
+                Vector3 fallbackPos = basePos + Vector3.up * 2.38f;
+                AddGlowBulbAndHalo(root, "night-lamp-dyn-" + nightBulbs.Count, fallbackPos, 1.45f, 0.48f);
+                int idx = nightBulbs.Count - 1;
+                GlowBulb b = nightBulbs[idx];
+                b.OverrideState = 1;
+                nightBulbs[idx] = b;
+                nextLit = true;
+                found = true;
+            }
+            for (int i = 0; i < nightHalos.Count; i++)
+            {
+                GlowHalo h = nightHalos[i];
+                if (h.Position.sqrMagnitude < 0.01f) continue;
+                float dx = h.Position.x - basePos.x, dz = h.Position.z - basePos.z;
+                if (dx * dx + dz * dz > 2.6f * 2.6f || Mathf.Abs(h.Position.y - basePos.y) > 4.2f) continue;
+                h.OverrideState = nextLit ? 1 : -1;
+                nightHalos[i] = h;
+            }
+            return nextLit;
+        }
+
         void AddGlowHalo(Transform parent, Vector3 pos, float size)
         {
             Material fxGlow = assets.GetMaterial("fx_glow");
@@ -181,7 +249,7 @@ namespace LobbySync.Demo.PartyIsland
             r.sharedMaterial = mat;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
-            nightHalos.Add(new GlowHalo { Transform = halo.transform, Material = mat, IsFxGlow = fxGlow != null });
+            nightHalos.Add(new GlowHalo { Transform = halo.transform, Material = mat, IsFxGlow = fxGlow != null, Position = pos });
         }
 
         void AddBeamConeChild(string name, Mesh mesh, int dir)
@@ -290,16 +358,22 @@ namespace LobbySync.Demo.PartyIsland
             {
                 GlowBulb b = nightBulbs[i];
                 if (b.Material == null) continue;
+                float itemGlow = b.OverrideState == 1 ? 1f : (b.OverrideState == -1 ? 0f : glow);
+                if (b.ManualLight != null)
+                {
+                    bool manualOn = b.OverrideState == 1;
+                    if (b.ManualLight.enabled != manualOn) b.ManualLight.enabled = manualOn;
+                }
                 if (b.Material.HasProperty("_Glow"))
                 {
                     b.Material.SetColor("_Color", b.OffColor);
                     b.Material.SetColor("_GlowColor", b.OnColor);
-                    b.Material.SetFloat("_Glow", glow);
+                    b.Material.SetFloat("_Glow", itemGlow);
                     b.Material.SetFloat("_Boost", b.EmissionBoost > 0f ? b.EmissionBoost : 1.6f);
                 }
                 else
                 {
-                    Color c = Color.Lerp(b.OffColor, b.OnColor, glow);
+                    Color c = Color.Lerp(b.OffColor, b.OnColor, itemGlow);
                     if (b.Material.HasProperty("_TintColor")) b.Material.SetColor("_TintColor", c);
                     else b.Material.color = c;
                 }
@@ -309,19 +383,20 @@ namespace LobbySync.Demo.PartyIsland
             {
                 GlowHalo h = nightHalos[i];
                 if (h.Transform == null) continue;
-                bool active = glow > 0.04f;
+                float itemGlow = h.OverrideState == 1 ? 1f : (h.OverrideState == -1 ? 0f : glow);
+                bool active = itemGlow > 0.04f;
                 if (h.Transform.gameObject.activeSelf != active) h.Transform.gameObject.SetActive(active);
                 if (!active) continue;
                 if (Camera != null) h.Transform.rotation = Camera.transform.rotation;
                 if (h.Material == null) continue;
                 if (h.IsFxGlow)
                 {
-                    if (h.Material.HasProperty("_Color")) h.Material.SetColor("_Color", new Color(1f, 0.80f, 0.34f, Mathf.Clamp01(glow * 0.50f)));
+                    if (h.Material.HasProperty("_Color")) h.Material.SetColor("_Color", new Color(1f, 0.80f, 0.34f, Mathf.Clamp01(itemGlow * 0.50f)));
                     if (h.Material.HasProperty("_Emission")) h.Material.SetFloat("_Emission", 1.8f);
                 }
                 else if (h.Material.HasProperty("_TintColor"))
                 {
-                    h.Material.SetColor("_TintColor", new Color(1f, 0.82f, 0.38f, glow * 0.55f));
+                    h.Material.SetColor("_TintColor", new Color(1f, 0.82f, 0.38f, itemGlow * 0.55f));
                 }
             }
 

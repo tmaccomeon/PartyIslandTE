@@ -37,8 +37,13 @@ namespace LobbySync.Demo.PartyIsland
         public static int PetKind = 1;
         public static int PetColor;
         public static string PetName = "";
+        public static int ArcadeBestScore;
+        public static int QuickUseItemId;
         public static readonly PartyWalletState Wallet = new PartyWalletState();
         public static readonly PartyHomeState Home = new PartyHomeState();
+        public static readonly PartyQuestState Quests = new PartyQuestState();
+
+        static string TodayKey() => DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
 
         public static readonly int[,] Resolutions = { { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 } };
         public static readonly string[] QualityNames = { "流畅", "均衡", "精致" };
@@ -73,8 +78,11 @@ namespace LobbySync.Demo.PartyIsland
             PetKind = 1;
             PetColor = 0;
             PetName = "";
+            ArcadeBestScore = 0;
+            QuickUseItemId = 0;
             Wallet.Reset(PartyShop.DefaultCoins);
             Home.ApplyStarterLayout(false);
+            Quests.ResetAll(TodayKey());
         }
 
         public static void Load()
@@ -102,10 +110,14 @@ namespace LobbySync.Demo.PartyIsland
             PetKind = PartyPet.ClampKind(PlayerPrefs.GetInt(Prefix + "pet_kind", 1));
             PetColor = PartyPet.ClampColor(PlayerPrefs.GetInt(Prefix + "pet_color", 0));
             PetName = PartyPet.SanitizeName(PlayerPrefs.GetString(Prefix + "pet_name", ""), PetKind);
+            ArcadeBestScore = Mathf.Max(0, PlayerPrefs.GetInt(Prefix + "arcade_best", 0));
+            QuickUseItemId = Mathf.Max(0, PlayerPrefs.GetInt(Prefix + "quick_item", 0));
             Wallet.Coins = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "coins", PartyShop.DefaultCoins), 0, 999999);
             Wallet.DeserializeBag(PlayerPrefs.GetString(Prefix + "bag", ""));
             string homeRaw = PlayerPrefs.GetString(Prefix + "home_data", "");
             if (!Home.Deserialize(homeRaw)) Home.ApplyStarterLayout(false);
+            string questRaw = PlayerPrefs.GetString(Prefix + "quests", "");
+            Quests.Deserialize(questRaw, TodayKey());
             ApplyToAudioModule();
             Changed?.Invoke();
             GameEvent.Get<ISettingsEvent>()?.OnSettingsChanged();
@@ -131,9 +143,12 @@ namespace LobbySync.Demo.PartyIsland
             PlayerPrefs.SetInt(Prefix + "pet_kind", PetKind);
             PlayerPrefs.SetInt(Prefix + "pet_color", PetColor);
             PlayerPrefs.SetString(Prefix + "pet_name", PetName ?? "");
+            PlayerPrefs.SetInt(Prefix + "arcade_best", ArcadeBestScore);
+            PlayerPrefs.SetInt(Prefix + "quick_item", QuickUseItemId);
             PlayerPrefs.SetInt(Prefix + "coins", Wallet.Coins);
             PlayerPrefs.SetString(Prefix + "bag", Wallet.SerializeBag());
             PlayerPrefs.SetString(Prefix + "home_data", Home.Serialize());
+            PlayerPrefs.SetString(Prefix + "quests", Quests.Serialize());
             PlayerPrefs.Save();
             ApplyToAudioModule();
             Changed?.Invoke();
@@ -158,8 +173,39 @@ namespace LobbySync.Demo.PartyIsland
         public static bool TryBuyShopItem(int itemId, int qty = 1)
         {
             if (!Wallet.TryBuy(itemId, qty)) return false;
+            if (PartyShop.TryGetItem(itemId, out ShopItemDef def) && def.Category != ShopCategory.Treasures)
+                QuickUseItemId = itemId;
             Save();
             return true;
+        }
+
+        public static int GetPreferredQuickUseItemId()
+        {
+            if (QuickUseItemId > 0 && Wallet.GetCount(QuickUseItemId) > 0
+                && PartyShop.TryGetItem(QuickUseItemId, out ShopItemDef curDef)
+                && curDef.Category != ShopCategory.Treasures)
+                return QuickUseItemId;
+            for (int i = 0; i < PartyShop.Items.Length; i++)
+            {
+                ShopItemDef item = PartyShop.Items[i];
+                if (item.Category == ShopCategory.Treasures) continue;
+                if (Wallet.GetCount(item.Id) > 0)
+                {
+                    QuickUseItemId = item.Id;
+                    return item.Id;
+                }
+            }
+            return 0;
+        }
+
+        public static bool RecordQuestProgress(int questId, int delta = 1)
+        {
+            Quests.EnsureDay(TodayKey());
+            bool newlyCompleted = Quests.RecordProgress(questId, delta);
+            Save();
+            if (newlyCompleted && PartyQuestCatalog.TryGet(questId, out QuestDef def))
+                PartyHud.Current?.Toast("心愿达成「" + def.Title + "」！去6号岛童话邮筒领 +" + def.RewardCoins + " 币奖励吧~");
+            return newlyCompleted;
         }
 
         public static bool TrySellShopItem(int itemId, int qty = 1)
@@ -179,7 +225,7 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>删除所有已保存的设置（测试收尾用）。</summary>
         public static void DeleteSaved()
         {
-            foreach (string key in new[] { "music", "sfx", "sensitivity", "invertY", "shake", "muteUnfocused", "quality", "fullscreen", "resolution", "name", "color", "look", "appearance", "fav_look_0", "fav_look_1", "fav_look_2", "fav_look_3", "pet_kind", "pet_color", "pet_name", "coins", "bag", "home_data" })
+            foreach (string key in new[] { "music", "sfx", "sensitivity", "invertY", "shake", "muteUnfocused", "quality", "fullscreen", "resolution", "name", "color", "look", "appearance", "fav_look_0", "fav_look_1", "fav_look_2", "fav_look_3", "pet_kind", "pet_color", "pet_name", "arcade_best", "quick_item", "coins", "bag", "home_data", "quests" })
                 PlayerPrefs.DeleteKey(Prefix + key);
         }
 

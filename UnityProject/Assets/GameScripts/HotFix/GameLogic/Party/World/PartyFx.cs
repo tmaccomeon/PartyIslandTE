@@ -34,6 +34,9 @@ namespace LobbySync.Demo.PartyIsland
             Make("waterfall_foam", "fx_water_drop", 0.72f, 3.9f, 0.48f, 1.35f, new Color(0.97f, 0.995f, 1f, 0.96f), new Color(0.64f, 0.95f, 1f, 0.92f), 0.32f);
             Make("heart", "fx_heart", 1.25f, 1.35f, 0.34f, -0.35f, new Color(1f, 0.42f, 0.68f, 0.96f), new Color(1f, 0.72f, 0.84f, 0.96f), 0.28f);
             Make("dressup", "fx_dressup_star", 0.95f, 2.4f, 0.36f, -0.18f, new Color(1f, 0.92f, 0.42f, 0.95f), new Color(1f, 0.58f, 0.88f, 0.95f), 0.45f);
+            Make("bubble_glow", "fx_glow", 1.7f, 1.45f, 0.46f, -0.26f, new Color(0.24f, 0.88f, 1f, 0.92f), new Color(1f, 0.42f, 0.86f, 0.92f), 0.42f);
+            Make("bubble", "fx_water_ring", 1.65f, 1.55f, 0.42f, -0.24f, new Color(0.55f, 0.96f, 1f, 0.92f), new Color(1f, 0.66f, 0.95f, 0.92f), 0.42f);
+            Make("firework", "fx_dressup_star", 1.25f, 6.2f, 0.44f, 0.78f, new Color(1f, 0.92f, 0.28f, 0.98f), new Color(1f, 0.44f, 0.84f, 0.98f), 0.20f);
         }
 
         void Make(string name, string material, float life, float speed, float size, float gravity, Color colorA, Color colorB, float radius, bool flatRipple = false)
@@ -221,6 +224,29 @@ namespace LobbySync.Demo.PartyIsland
             Emit("dressup", position, 18);
             Emit("heart", position + Vector3.up * 0.15f, 6);
             Emit("ring", position - Vector3.up * 0.6f, 2);
+        }
+
+        public void Bubbles(Vector3 position, int count = 16)
+        {
+            Emit("bubble_glow", position, Mathf.Max(6, count * 2 / 3));
+            Emit("bubble", position, count);
+            Emit("spark", position + Vector3.up * 0.1f, Mathf.Max(4, count / 3));
+        }
+
+        public void SkyFirework(Vector3 position)
+        {
+            Vector3 burst = position + Vector3.up * 2.9f;
+            Emit("firework", burst, 32);
+            Emit("confetti", burst, 45);
+            Emit("confetti2", burst, 45);
+            Emit("spark", burst, 16);
+        }
+
+        public void StarWish(Vector3 position)
+        {
+            Emit("dressup", position + Vector3.up * 0.9f, 20);
+            Emit("coin", position + Vector3.up * 1.1f, 10);
+            Emit("magic", position + Vector3.up * 0.8f, 14);
         }
     }
 }

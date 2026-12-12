@@ -80,20 +80,20 @@ namespace LobbySync.Demo.PartyIsland
 
         static ParkDecorItem D(string model, float x, float z, float yaw = 0f) => new ParkDecorItem { Model = model, X = x, Z = z, Yaw = yaw };
 
-        /// <summary>装饰物（模型名见 ParkAssetList）。都没有碰撞。</summary>
+        /// <summary>装饰物（模型名见 ParkAssetList）。关键实体柱/椅/树干同步在 PartyArchipelagoLevel 加碰撞。</summary>
         public static readonly ParkDecorItem[] Decor =
         {
-            D(ParkAssetList.Lantern, 36.5f, 4.9f), D(ParkAssetList.Lantern, 44.6f, 4.9f), D(ParkAssetList.Lantern, 40.6f, -5.2f),
-            D(ParkAssetList.Lantern, 45.6f, -11.4f), D(ParkAssetList.Lantern, 52.5f, -10.5f), D(ParkAssetList.Lantern, 47f, -0.1f),
+            D(ParkAssetList.Lantern, 36.5f, 4.9f), D(ParkAssetList.Lantern, 44.6f, 4.1f), D(ParkAssetList.Lantern, 39.2f, -5.2f),
+            D(ParkAssetList.Lantern, 45.6f, -10.4f), D(ParkAssetList.Lantern, 52.5f, -10.5f), D(ParkAssetList.Lantern, 47f, -0.1f),
             D(ParkAssetList.Lantern, 56.4f, -0.1f), D(ParkAssetList.Lantern, 59.7f, 3.2f), D(ParkAssetList.Lantern, 61f, 14f),
-            D(ParkAssetList.Bench, 37.2f, 4.9f, 0f), D(ParkAssetList.Bench, 43f, 11.2f, 180f), D(ParkAssetList.Bench, 45.6f, -0.1f, 0f), D(ParkAssetList.Bench, 64.8f, 3.2f, 0f),
+            D(ParkAssetList.Bench, 38.6f, 4.8f, 0f), D(ParkAssetList.Bench, 43f, 11.2f, 180f), D(ParkAssetList.Bench, 45.6f, -0.1f, 0f), D(ParkAssetList.Bench, 64.8f, 3.2f, 0f),
             D(ParkAssetList.Trash, 43.2f, 11.2f), D(ParkAssetList.Trash, 55.2f, 2.9f),
             D(ParkAssetList.Tree, 35.2f, 2f), D(ParkAssetList.Tree, 35f, -6f), D(ParkAssetList.Tree, 35.2f, -11f), D(ParkAssetList.Tree, 45f, 19f),
             D(ParkAssetList.Tree, 52f, 19f), D(ParkAssetList.Tree, 60f, 19f), D(ParkAssetList.Tree, 73f, 3f), D(ParkAssetList.Tree, 73f, -2f),
             D(ParkAssetList.Tree, 34.8f, -18.5f), D(ParkAssetList.Tree, 55f, -16f),
             D(ParkAssetList.Palm, 60.5f, -2.6f), D(ParkAssetList.Palm, 68f, -2.2f), D(ParkAssetList.Palm, 72.6f, -2.8f),
-            D(ParkAssetList.Lounger, 64.6f, -2.8f, 180f), D(ParkAssetList.Lounger, 66.4f, -2.8f, 180f), D(ParkAssetList.Lounger, 69.6f, -2.8f, 180f), D(ParkAssetList.Lounger, 71.2f, -2.8f, 180f),
-            D(ParkAssetList.Parasol, 65.5f, -2.3f), D(ParkAssetList.Parasol, 70.4f, -2.3f),
+            D(ParkAssetList.Lounger, 64.0f, -2.8f, 180f), D(ParkAssetList.Lounger, 67.6f, -2.8f, 180f), D(ParkAssetList.Lounger, 69.6f, -2.8f, 180f), D(ParkAssetList.Lounger, 71.2f, -2.8f, 180f),
+            D(ParkAssetList.Parasol, 64.8f, -2.1f), D(ParkAssetList.Parasol, 70.4f, -2.3f),
             D(ParkAssetList.Rock, 72.6f, 5.3f, 40f), D(ParkAssetList.Rock, 61.4f, 17.2f, 110f), D(ParkAssetList.Rock, 66f, 18.7f, 200f), D(ParkAssetList.Rock, 70f, 5.3f, 290f),
             D(ParkAssetList.RideEntrance, 47.2f, 3.6f, 90f)
         };

@@ -131,6 +131,7 @@ namespace LobbySync.Demo.PartyIsland
                 else if (args[i] == "--shots-kids" && hasValue) shotDirector.EnableKids(args[i + 1]);
                 else if (args[i] == "--shots-feedback" && hasValue) shotDirector.EnableFeedback(args[i + 1]);
                 else if (args[i] == "--shots-home" && hasValue) shotDirector.EnableHome(args[i + 1]);
+                else if (args[i] == "--shots-detail" && hasValue) shotDirector.EnableDetail(args[i + 1]);
                 else if (args[i] == "--time" && hasValue && int.TryParse(args[i + 1], out int timePreset))
                     PartyWeatherSource.TimeOverride = timePreset;
                 else if (args[i] == "--replay-hash" && hasValue)
@@ -264,12 +265,18 @@ namespace LobbySync.Demo.PartyIsland
         {
             if (InputOverride != null) return InputOverride();
             if (session.HasAutoPilot) return session.ReadLocalInput(inputSource, null, false);
-            if (view != null && view.Aerial.Active) return default(PartyInput);
+            if (view != null && (view.Aerial.Active || view.BalloonRideActive)) return default(PartyInput);
 
             // 键盘给的是“相对镜头”的方向，这里按相机的水平角换算成世界方向再发出去。
             // 相机角度只在本机用，发给服务器的输入里没有它。
             PartyInput input = inputSource.Read(hud.IsTyping || hud.MenuOpen);
             PartyCameraRig.InputToWorld(input.X, input.Z, view.Rig.Yaw, out sbyte worldX, out sbyte worldZ);
+            if (view != null && view.Alive && !view.HomeSitActive && (worldX != 0 || worldZ != 0) && view.TryGetLocalActorPosition(out Vector3 lp))
+            {
+                Vector2 deflected = view.DeflectHomeFurnitureMove(lp, new Vector2(worldX / 127f, worldZ / 127f));
+                worldX = (sbyte)Mathf.Clamp(Mathf.RoundToInt(deflected.x * 127f), -127, 127);
+                worldZ = (sbyte)Mathf.Clamp(Mathf.RoundToInt(deflected.y * 127f), -127, 127);
+            }
             input.X = worldX;
             input.Z = worldZ;
             return input;
@@ -309,9 +316,10 @@ namespace LobbySync.Demo.PartyIsland
                     hud.OpenHome();
                     view.PlayUi(hud.HomeVisible ? "open" : "close");
                 }
-                else if (!hud.WardrobeVisible && !hud.PetVisible && !hud.ShopVisible && !hud.HomeVisible)
+                else if (!hud.WardrobeVisible && !hud.PetVisible && !hud.ShopVisible && !hud.HomeVisible && !hud.ArcadeVisible && !hud.MailboxVisible)
                 {
                     if (Input.GetKeyDown(KeyCode.F)) TriggerLocalInteract();
+                    else if (Input.GetKeyDown(KeyCode.Q) && !view.Aerial.Active && !view.BalloonRideActive) hud.TriggerQuickToy();
                     else if (Input.GetKeyDown(KeyCode.T)) CycleTimePreset();
                     else if (Input.GetKeyDown(KeyCode.Y)) CycleWeatherPreset();
                     else if (Input.GetKeyDown(KeyCode.V)) ToggleAerialMode();
@@ -358,7 +366,7 @@ namespace LobbySync.Demo.PartyIsland
 
                 if (view != null)
                 {
-                    view.CameraInputBlocked = hud.IsTyping || hud.BigMapOpen || hud.SettingsVisible || hud.PauseVisible || hud.WardrobeVisible || hud.PetVisible || hud.ShopVisible;
+                    view.CameraInputBlocked = hud.IsTyping || hud.BigMapOpen || hud.SettingsVisible || hud.PauseVisible || hud.WardrobeVisible || hud.PetVisible || hud.ShopVisible || hud.ArcadeVisible || hud.MailboxVisible;
                     if (view.Alive) view.Render((float)client.Sync.InterpolationAlpha, Time.unscaledDeltaTime);
                 }
                 hud.Refresh(client, view, session.Server != null ? session.Server.Sync.PlayerCount : 0);

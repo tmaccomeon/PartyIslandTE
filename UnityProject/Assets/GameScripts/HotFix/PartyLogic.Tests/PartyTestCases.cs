@@ -764,7 +764,10 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 new KeyValuePair<string, Action>("Avatar换装·编码兼容与局内换装 RPC 全房广播同步", AvatarCustomization),
                 new KeyValuePair<string, Action>("萌宠系统·图鉴校验、起名净化与联机互动 RPC 全房同步", PetSyncAndCatalog),
                 new KeyValuePair<string, Action>("南岛商场·过南桥踏入商场、实体建筑防穿模、掉落重生与买卖背包闭环", SouthMallAndShopEconomy),
-                new KeyValuePair<string, Action>("梦幻家园·6号岛过花园木桥进小屋、一键回家同步、防穿墙、落水重生与DIY家具摆放序列化", HomeIslandAndDiyLayout)
+                new KeyValuePair<string, Action>("梦幻家园·6号岛过花园木桥进小屋、一键回家同步、防穿墙、落水重生与DIY家具摆放序列化", HomeIslandAndDiyLayout),
+                new KeyValuePair<string, Action>("细节打磨·六岛静态摆件实体碰撞防穿模且不堵出生点与游乐园路网", SixIslandStaticCollisions),
+                new KeyValuePair<string, Action>("细节打磨·萌宠打地鼠玩法积分连击与金币奖励", ArcadeWhackAMoleLogic),
+                new KeyValuePair<string, Action>("细节打磨·童话邮筒每日心愿单进度领奖与序列化", DailyQuestsStateAndSerialization)
             };
         }
 
@@ -1986,6 +1989,95 @@ namespace LobbySync.Demo.PartyIsland.Tests
             Check(visitedHome.Count >= 1, "东南 6 号梦幻家园岛应有机器人到访");
             Check(visitedNorth.Count >= 1, "北侧天空浮岛应有机器人到访");
             Check(sim.RoundsCompleted >= 2, "机器人分散各岛后主城抢金币也应能连开并完成至少 2 轮，实际 " + sim.RoundsCompleted);
+        }
+
+        static bool ContainsPropSolid(FixVec3 p)
+        {
+            foreach (ArchipelagoBlock block in PartyArchipelagoLevel.Blocks)
+            {
+                if (block.Kind != ArchipelagoBlockKind.PropSolid) continue;
+                FixBox b = block.Box;
+                if (p.X > b.Min.X && p.X < b.Max.X && p.Z > b.Min.Z && p.Z < b.Max.Z && p.Y >= b.Min.Y - F(1, 5) && p.Y < b.Max.Y)
+                    return true;
+            }
+            return false;
+        }
+
+        static void SixIslandStaticCollisions()
+        {
+            // 1. 验证六岛主要摆件碰撞体确实存在（防止回归遗漏）
+            Check(ContainsPropSolid(new FixVec3(C(680), C(10), C(-180))), "主城竞技场左门柱应有实心碰撞");
+            Check(ContainsPropSolid(new FixVec3(C(-1180), C(320), C(-940))), "主城高台嘉年华帐篷应有实心碰撞");
+            Check(ContainsPropSolid(new FixVec3(C(4300), C(10), C(1120))), "东侧游乐园长椅应有实心碰撞");
+            Check(ContainsPropSolid(new FixVec3(C(6760), C(10), C(-280))), "东侧泳池躺椅应有实心碰撞");
+            Check(ContainsPropSolid(new FixVec3(C(-4800), C(10), C(1380))), "西侧海滨遮阳伞柱应有实心碰撞");
+            Check(ContainsPropSolid(new FixVec3(C(200), C(900), C(5600))), "北岛观景灯塔底座应有实心碰撞");
+            Check(ContainsPropSolid(new FixVec3(C(1020), C(10), C(-2980))), "南岛奇趣玩具城摆件应有实心碰撞");
+            Check(ContainsPropSolid(new FixVec3(C(5620), C(10), C(-3600))), "6号梦想家园东侧彩篱应有实心碰撞");
+
+            // 2. 验证全岛出生点与游乐园关键通道节点不被任何 PropSolid 卡住
+            foreach (FixVec3 sp in PartyLevel.Spawns) Check(!ContainsPropSolid(sp), "主城出生点不应压在 PropSolid 里: " + sp);
+            foreach (FixVec3 sp in PartyArchipelagoLevel.WestSpawns) Check(!ContainsPropSolid(sp), "西岛出生点不应压在 PropSolid 里: " + sp);
+            foreach (FixVec3 sp in PartyArchipelagoLevel.NorthSpawns) Check(!ContainsPropSolid(sp), "北岛出生点不应压在 PropSolid 里: " + sp);
+            foreach (FixVec3 sp in PartyArchipelagoLevel.SouthSpawns) Check(!ContainsPropSolid(sp), "南岛出生点不应压在 PropSolid 里: " + sp);
+            foreach (FixVec3 sp in PartyArchipelagoLevel.HomeSpawns) Check(!ContainsPropSolid(sp), "家园出生点不应压在 PropSolid 里: " + sp);
+
+            int[,] parkCorridors = { { 3650, 800 }, { 4100, 100 }, { 4700, 100 }, { 5100, 180 }, { 6200, 100 }, { 6600, -300 }, { 5000, -1150 }, { 4100, -1150 } };
+            for (int i = 0; i < parkCorridors.GetLength(0); i++)
+            {
+                FixVec3 wp = new FixVec3(C(parkCorridors[i, 0]), C(10), C(parkCorridors[i, 1]));
+                Check(!ContainsPropSolid(wp), "游乐园路网节点不应压在 PropSolid 里: " + wp);
+            }
+        }
+
+        static void ArcadeWhackAMoleLogic()
+        {
+            var game = new PartyArcadeGame();
+            game.Start(42);
+            Check(game.Running && !game.Finished && game.TimeLeft >= 19.9f, "街机开局应进入 20 秒倒计时");
+
+            // 查找开局立刻冒出的萌宠，测试连续命中触发连击与金宠双倍分
+            int hits = 0;
+            for (int step = 0; step < 60 && hits < 4; step++)
+            {
+                for (int h = 0; h < PartyArcadeGame.HoleCount && hits < 4; h++)
+                {
+                    if (game.Holes[h].Kind == ArcadeMoleKind.CutePet || game.Holes[h].Kind == ArcadeMoleKind.GoldenPet)
+                    {
+                        bool ok = game.HitHole(h, out ArcadeMoleKind kind, out int pts, out bool comboBonus);
+                        Check(ok && pts >= 10, "拍中萌宠应加分");
+                        hits++;
+                        if (game.Combo >= 3) Check(comboBonus && pts >= 15, "3 连击及以上应触发 +5 连击奖励");
+                    }
+                }
+                game.Tick(0.25f);
+            }
+            Check(hits >= 3 && game.Score >= 30 && game.MaxCombo >= 3, "萌宠打地鼠应顺利累计积分和连击，Score=" + game.Score);
+
+            // 模拟走完剩余时间并校验奖励区间
+            for (int t = 0; t < 120 && game.Running; t++) game.Tick(0.25f);
+            Check(!game.Running && game.Finished && game.TimeLeft == 0f, "20 秒到时应自动结束一局");
+            Check(PartyArcadeGame.ComputeCoinReward(0) == 5 && PartyArcadeGame.ComputeCoinReward(150) == 15 && PartyArcadeGame.ComputeCoinReward(999) == 30, "金币奖励换算区间应限定在 5..30");
+        }
+
+        static void DailyQuestsStateAndSerialization()
+        {
+            var qs = new PartyQuestState();
+            qs.EnsureDay("20261212");
+            Check(qs.CompletedCount == 0 && qs.ClaimableCount == 0 && !qs.AllClaimed, "初始心愿单全为 0");
+
+            Check(!qs.RecordProgress(1, 1) && qs.GetProgress(1) == 1, "第 1 项需要 3 次，进度 1 不算完成");
+            Check(!qs.RecordProgress(1, 1) && qs.GetProgress(1) == 2, "进度 2 不算完成");
+            Check(qs.RecordProgress(1, 1) && qs.IsCompleted(1) && qs.CanClaim(1), "进度 3 刚达到目标应返回 true 且可领奖");
+            Check(!qs.RecordProgress(1, 1) && qs.GetProgress(1) == 3, "超过目标不应重复计数");
+
+            Check(qs.TryClaim(1, out int coins) && coins == 25, "领取心愿 1 应获得 25 金币");
+            Check(!qs.TryClaim(1, out _) && qs.IsClaimed(1), "同一心愿不能重复领奖");
+
+            string raw = qs.Serialize();
+            var restored = new PartyQuestState();
+            Check(restored.Deserialize(raw, "20261212") && restored.GetProgress(1) == 3 && restored.IsClaimed(1), "当天序列化反序列化应完整还原进度与已领奖标记");
+            Check(!restored.Deserialize(raw, "20261213") && restored.GetProgress(1) == 0 && !restored.IsClaimed(1), "跨天反序列化应自动重置为新一天的空心愿单");
         }
     }
 }
