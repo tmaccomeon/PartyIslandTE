@@ -611,6 +611,19 @@ namespace LobbySync.Demo.PartyIsland
             SafeAreaFitter.SafeAreaOverride = () => new Rect(Screen.width * 0.054f, Screen.height * 0.056f, Screen.width * 0.892f, Screen.height * 0.944f);
             await Shot("06_touch_notch_safearea", 0.35f);
             SafeAreaFitter.SafeAreaOverride = null;
+
+            // 打开拍立得自拍模式：验证摇杆与动作按钮自动隐藏且相机边框完整
+            game.Hud.OpenPhotoMode();
+            await WaitRealtime(0.45f);
+            await Shot("07_touch_photo_hidden_controls", 0.15f);
+            game.Hud.ShowPhoto(false);
+            await WaitRealtime(0.30f);
+
+            // 进入航拍模式：验证右下角切为“上升/下降”且隐藏抓举/表情按钮
+            game.View.SetAerialMode(true);
+            await WaitRealtime(0.75f);
+            await Shot("08_touch_aerial_ascend_descend", 0.15f);
+            game.View.SetAerialMode(false);
         }
 
         async UniTask UpgradeShots()

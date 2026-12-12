@@ -17,6 +17,7 @@ namespace LobbySync.Demo.PartyIsland
         float photoPitch = 7f;
         float photoDistance = 3.45f;
         float photoFocusHeight = 0.78f;
+        float photoPinchDist = -1f;
 
         public void BeginPhotoMode()
         {
@@ -30,12 +31,14 @@ namespace LobbySync.Demo.PartyIsland
                 photoYaw = mine.Facing.eulerAngles.y + 180f;
             else
                 photoYaw = 180f;
+            photoPinchDist = -1f;
         }
 
         public void EndPhotoMode()
         {
             PhotoCameraActive = false;
             PhotoPoseIndex = 0;
+            photoPinchDist = -1f;
         }
 
         public void OrbitPhotoCamera(float deltaYaw, float deltaPitch)
@@ -62,17 +65,60 @@ namespace LobbySync.Demo.PartyIsland
         void UpdatePhotoCamera(float deltaTime)
         {
 #if ENABLE_LEGACY_INPUT_MANAGER
-            bool pointerOverUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
-            if (!pointerOverUi && !CameraInputBlocked)
+            if (!CameraInputBlocked)
             {
-                if (Input.GetMouseButton(0) || Input.GetMouseButton(1))
+                if (Input.touchCount > 0)
                 {
-                    photoYaw += Input.GetAxis("Mouse X") * 4.2f;
-                    photoPitch = Mathf.Clamp(photoPitch - Input.GetAxis("Mouse Y") * 3.0f, -10f, 38f);
+                    Touch t0 = default, t1 = default;
+                    int touchHits = 0;
+                    for (int i = 0; i < Input.touchCount; i++)
+                    {
+                        Touch t = Input.GetTouch(i);
+                        bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject(t.fingerId);
+                        if (overUi || t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled) continue;
+                        if (touchHits == 0) t0 = t;
+                        else if (touchHits == 1) t1 = t;
+                        touchHits++;
+                    }
+                    float dpi = Screen.dpi > 1f ? Screen.dpi : (Application.isMobilePlatform ? 160f : 96f);
+                    float pxToCm = 2.54f / dpi;
+                    if (touchHits >= 2)
+                    {
+                        float dist = (t0.position - t1.position).magnitude;
+                        if (photoPinchDist >= 0f)
+                            photoDistance = Mathf.Clamp(photoDistance - (dist - photoPinchDist) * pxToCm * 1.4f, 2.0f, 6.2f);
+                        photoPinchDist = dist;
+                    }
+                    else
+                    {
+                        photoPinchDist = -1f;
+                        if (touchHits == 1 && t0.phase == TouchPhase.Moved)
+                        {
+                            photoYaw += t0.deltaPosition.x * pxToCm * 28f;
+                            photoPitch = Mathf.Clamp(photoPitch - t0.deltaPosition.y * pxToCm * 20f, -10f, 38f);
+                        }
+                    }
                 }
-                float scroll = Input.GetAxis("Mouse ScrollWheel");
-                if (Mathf.Abs(scroll) > 0.001f)
-                    photoDistance = Mathf.Clamp(photoDistance - scroll * 2.6f, 2.0f, 6.2f);
+                else
+                {
+                    photoPinchDist = -1f;
+                    bool pointerOverUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+                    if (!pointerOverUi)
+                    {
+                        if (Input.GetMouseButton(0) || Input.GetMouseButton(1))
+                        {
+                            photoYaw += Input.GetAxis("Mouse X") * 4.2f;
+                            photoPitch = Mathf.Clamp(photoPitch - Input.GetAxis("Mouse Y") * 3.0f, -10f, 38f);
+                        }
+                        float scroll = Input.GetAxis("Mouse ScrollWheel");
+                        if (Mathf.Abs(scroll) > 0.001f)
+                            photoDistance = Mathf.Clamp(photoDistance - scroll * 2.6f, 2.0f, 6.2f);
+                    }
+                }
+            }
+            else
+            {
+                photoPinchDist = -1f;
             }
 #endif
             if (!actors.TryGetValue(client.PlayerId, out Actor mine) || mine.Root == null || Camera == null) return;

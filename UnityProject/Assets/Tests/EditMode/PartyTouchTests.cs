@@ -227,10 +227,34 @@ namespace LobbySync.DemoEditTests
             var mob = new MobilePlatformProfile();
             Assert.IsTrue(mob.UseTouchControls);
             Assert.IsFalse(mob.CanHostLocalServer);
+            Assert.AreEqual(PartyAssetDelivery.Offline, mob.Assets.DefaultDelivery);
 
             var web = new WebGLPlatformProfile();
             Assert.IsFalse(web.CanHostLocalServer);
             Assert.AreEqual(PartyTransport.WebSocket, web.SupportedTransports[0]);
+        }
+
+        [Test]
+        public void T8_浮动摇杆_左下空白随按随跟_松手回位()
+        {
+            TouchInput input = Make(out ScriptedTouchSource t);
+            input.Model.FloatingStickBounds = new Rect(0f, 0f, 700f, 520f);
+
+            Vector2 dynamicPos = new Vector2(460f, 340f);
+            t.Begin(0, dynamicPos, 0f).MoveTo(dynamicPos + new Vector2(90f, 0f), 0.1f).Hold(0.3f);
+            Run(input, 15);
+            Assert.IsTrue(input.Model.StickActive);
+            AssertNear(input.Model.ActiveStickCenter.x, dynamicPos.x, 1f);
+            AssertNear(input.Model.ActiveStickCenter.y, dynamicPos.y, 1f);
+            AssertNear(input.Move.x, 1f, 0.02f);
+            Assert.IsTrue(input.Sprint);
+            Assert.AreEqual(0f, input.LookDelta.magnitude, "浮动摇杆区域拖动不应触发转视角");
+
+            Run(input, 25);
+            Assert.IsFalse(input.Model.StickActive);
+            AssertNear(input.Model.ActiveStickCenter.x, StickCenter.x, 0.5f);
+            AssertNear(input.Model.ActiveStickCenter.y, StickCenter.y, 0.5f);
+            Assert.AreEqual(0f, input.Move.magnitude);
         }
     }
 }

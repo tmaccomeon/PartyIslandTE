@@ -103,6 +103,11 @@ namespace LobbySync.Demo.PartyIsland
         float rightDragDist;
         bool prevHomeCameraActive;
         int hoverGridX = 13, hoverGridZ = 8;
+        int homeTouchFinger = -1;
+        Vector2 homeTouchStart;
+        bool homeTouchPanning;
+        float homePinchPrevDist = -1f;
+        Vector2 homePinchPrevMid;
 
         static readonly Vector3 CottageCenter = new Vector3(47f, 0f, -37f);
         const float IndoorFloorY = 0.044f;
@@ -807,6 +812,9 @@ namespace LobbySync.Demo.PartyIsland
                     HomeBrushItemId = 0;
                     HomeSelectedUid = 0;
                     HomeMovingUid = 0;
+                    homeTouchFinger = -1;
+                    homeTouchPanning = false;
+                    homePinchPrevDist = -1f;
                     if (homeGhostRoot != null) homeGhostRoot.gameObject.SetActive(false);
                     if (homeGhostTile != null) homeGhostTile.gameObject.SetActive(false);
                 }
@@ -922,47 +930,157 @@ namespace LobbySync.Demo.PartyIsland
 
         void UpdateHomeDiyPointerAndInput(float deltaTime)
         {
+            Vector2 pointerPos = default;
+            bool hasPointerRay = false;
+            bool triggerPlaceOrSelect = false;
 #if ENABLE_LEGACY_INPUT_MANAGER
-            if (!CameraInputBlocked)
+            if (Input.touchCount > 0)
             {
-                Vector3 fwd = Quaternion.Euler(0f, homeCamYaw, 0f) * Vector3.forward;
-                Vector3 right = Quaternion.Euler(0f, homeCamYaw, 0f) * Vector3.right;
-                fwd.y = 0f; right.y = 0f;
-                if (fwd.sqrMagnitude > 1e-4f) fwd.Normalize();
-                if (right.sqrMagnitude > 1e-4f) right.Normalize();
-
-                float h = (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1f : 0f) - (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f);
-                float v = (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) ? 1f : 0f) - (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) ? 1f : 0f);
-                if (Mathf.Abs(h) > 0.01f || Mathf.Abs(v) > 0.01f)
+                Touch t0 = default, t1 = default;
+                int activeHits = 0;
+                bool endedTap = false;
+                Vector2 endedPos = default;
+                for (int i = 0; i < Input.touchCount; i++)
                 {
-                    homeCamFocus += (right * h + fwd * v).normalized * (12f * deltaTime);
-                    homeCamFocus.x = Mathf.Clamp(homeCamFocus.x, 31f, 53f);
-                    homeCamFocus.z = Mathf.Clamp(homeCamFocus.z, -47f, -26f);
-                }
-
-                if (Input.GetMouseButtonDown(1)) rightDragDist = 0f;
-                if (Input.GetMouseButton(1))
-                {
-                    float dx = Input.GetAxis("Mouse X"), dy = Input.GetAxis("Mouse Y");
-                    float sens = PartySettings.CameraSensitivity;
-                    rightDragDist += Mathf.Abs(dx) + Mathf.Abs(dy);
-                    homeCamYaw += dx * 4.2f * sens;
-                    homeCamPitch = Mathf.Clamp(homeCamPitch - dy * 3.0f * sens, 28f, 68f);
-                }
-                if (Input.GetMouseButtonUp(1) && rightDragDist < 0.25f)
-                {
-                    if (HomeBrushItemId > 0 || HomeMovingUid > 0)
+                    Touch t = Input.GetTouch(i);
+                    bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject(t.fingerId);
+                    if (t.fingerId == homeTouchFinger && t.phase == TouchPhase.Ended)
                     {
-                        SelectHomeBrush(0);
-                        PlayUi("close");
+                        if (!homeTouchPanning && !overUi && !CameraInputBlocked)
+                        {
+                            endedTap = true;
+                            endedPos = t.position;
+                        }
+                        homeTouchFinger = -1;
+                        homeTouchPanning = false;
+                        continue;
+                    }
+                    if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled || overUi) continue;
+                    if (activeHits == 0) t0 = t;
+                    else if (activeHits == 1) t1 = t;
+                    activeHits++;
+                }
+
+                if (activeHits >= 2 && !CameraInputBlocked)
+                {
+                    homeTouchFinger = -1;
+                    homeTouchPanning = false;
+                    float dist = (t0.position - t1.position).magnitude;
+                    Vector2 mid = (t0.position + t1.position) * 0.5f;
+                    float dpi = Screen.dpi > 1f ? Screen.dpi : 160f;
+                    float cm = 2.54f / dpi;
+                    if (homePinchPrevDist >= 0f)
+                    {
+                        homeCamDist = Mathf.Clamp(homeCamDist - (dist - homePinchPrevDist) * cm * 4.5f, 11f, 38f);
+                        Vector2 dm = mid - homePinchPrevMid;
+                        float sens = PartySettings.CameraSensitivity;
+                        homeCamYaw += dm.x * cm * 22f * sens;
+                        homeCamPitch = Mathf.Clamp(homeCamPitch - dm.y * cm * 16f * sens, 28f, 68f);
+                    }
+                    homePinchPrevDist = dist;
+                    homePinchPrevMid = mid;
+                }
+                else
+                {
+                    homePinchPrevDist = -1f;
+                    if (activeHits == 1 && !CameraInputBlocked)
+                    {
+                        if (homeTouchFinger != t0.fingerId)
+                        {
+                            homeTouchFinger = t0.fingerId;
+                            homeTouchStart = t0.position;
+                            homeTouchPanning = false;
+                        }
+                        else if (t0.phase == TouchPhase.Moved)
+                        {
+                            float dpi = Screen.dpi > 1f ? Screen.dpi : 160f;
+                            float dragPx = (t0.position - homeTouchStart).magnitude;
+                            if (!homeTouchPanning && dragPx > Mathf.Max(14f, dpi * 0.08f))
+                                homeTouchPanning = true;
+                            if (homeTouchPanning)
+                            {
+                                Vector3 fwd = Quaternion.Euler(0f, homeCamYaw, 0f) * Vector3.forward;
+                                Vector3 right = Quaternion.Euler(0f, homeCamYaw, 0f) * Vector3.right;
+                                fwd.y = 0f; right.y = 0f;
+                                if (fwd.sqrMagnitude > 1e-4f) fwd.Normalize();
+                                if (right.sqrMagnitude > 1e-4f) right.Normalize();
+                                float panScale = homeCamDist * 0.00145f;
+                                homeCamFocus -= (right * t0.deltaPosition.x + fwd * t0.deltaPosition.y) * panScale;
+                                homeCamFocus.x = Mathf.Clamp(homeCamFocus.x, 31f, 53f);
+                                homeCamFocus.z = Mathf.Clamp(homeCamFocus.z, -47f, -26f);
+                            }
+                        }
+                    }
+                    else if (activeHits == 0)
+                    {
+                        homeTouchFinger = -1;
+                        homeTouchPanning = false;
                     }
                 }
-                float scroll = Input.mouseScrollDelta.y;
-                if (Mathf.Abs(scroll) > 0.01f)
-                    homeCamDist = Mathf.Clamp(homeCamDist - scroll * 1.4f, 11f, 38f);
 
-                if (Input.GetKeyDown(KeyCode.R))
-                    RotateHomeActive();
+                if (endedTap)
+                {
+                    pointerPos = endedPos;
+                    hasPointerRay = true;
+                    triggerPlaceOrSelect = true;
+                }
+                else if (activeHits == 1 && !homeTouchPanning && !CameraInputBlocked)
+                {
+                    pointerPos = t0.position;
+                    hasPointerRay = true;
+                }
+            }
+            else
+            {
+                homeTouchFinger = -1;
+                homeTouchPanning = false;
+                homePinchPrevDist = -1f;
+                if (!CameraInputBlocked)
+                {
+                    Vector3 fwd = Quaternion.Euler(0f, homeCamYaw, 0f) * Vector3.forward;
+                    Vector3 right = Quaternion.Euler(0f, homeCamYaw, 0f) * Vector3.right;
+                    fwd.y = 0f; right.y = 0f;
+                    if (fwd.sqrMagnitude > 1e-4f) fwd.Normalize();
+                    if (right.sqrMagnitude > 1e-4f) right.Normalize();
+
+                    float h = (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1f : 0f) - (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f);
+                    float v = (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) ? 1f : 0f) - (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) ? 1f : 0f);
+                    if (Mathf.Abs(h) > 0.01f || Mathf.Abs(v) > 0.01f)
+                    {
+                        homeCamFocus += (right * h + fwd * v).normalized * (12f * deltaTime);
+                        homeCamFocus.x = Mathf.Clamp(homeCamFocus.x, 31f, 53f);
+                        homeCamFocus.z = Mathf.Clamp(homeCamFocus.z, -47f, -26f);
+                    }
+
+                    if (Input.GetMouseButtonDown(1)) rightDragDist = 0f;
+                    if (Input.GetMouseButton(1))
+                    {
+                        float dx = Input.GetAxis("Mouse X"), dy = Input.GetAxis("Mouse Y");
+                        float sens = PartySettings.CameraSensitivity;
+                        rightDragDist += Mathf.Abs(dx) + Mathf.Abs(dy);
+                        homeCamYaw += dx * 4.2f * sens;
+                        homeCamPitch = Mathf.Clamp(homeCamPitch - dy * 3.0f * sens, 28f, 68f);
+                    }
+                    if (Input.GetMouseButtonUp(1) && rightDragDist < 0.25f)
+                    {
+                        if (HomeBrushItemId > 0 || HomeMovingUid > 0)
+                        {
+                            SelectHomeBrush(0);
+                            PlayUi("close");
+                        }
+                    }
+                    float scroll = Input.mouseScrollDelta.y;
+                    if (Mathf.Abs(scroll) > 0.01f)
+                        homeCamDist = Mathf.Clamp(homeCamDist - scroll * 1.4f, 11f, 38f);
+
+                    if (Input.GetKeyDown(KeyCode.R))
+                        RotateHomeActive();
+                }
+
+                bool pointerOverUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+                pointerPos = Input.mousePosition;
+                hasPointerRay = !pointerOverUi;
+                triggerPlaceOrSelect = hasPointerRay && !CameraInputBlocked && Input.GetMouseButtonDown(0);
             }
 
             int activeItem = 0;
@@ -977,7 +1095,6 @@ namespace LobbySync.Demo.PartyIsland
                 activeItem = HomeBrushItemId;
             }
 
-            bool pointerOverUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
             bool hasHit = false;
             Vector3 hitWorld = default;
             if (HomeShotHoverGridX.HasValue && HomeShotHoverGridZ.HasValue)
@@ -986,9 +1103,9 @@ namespace LobbySync.Demo.PartyIsland
                 hoverGridZ = HomeShotHoverGridZ.Value;
                 hasHit = true;
             }
-            else if (!pointerOverUi && Camera != null)
+            else if (hasPointerRay && Camera != null)
             {
-                Ray ray = Camera.ScreenPointToRay(Input.mousePosition);
+                Ray ray = Camera.ScreenPointToRay(pointerPos);
                 var plane = new Plane(Vector3.up, new Vector3(0f, 0.03f, 0f));
                 if (plane.Raycast(ray, out float enter) && enter > 0.2f && enter < 140f)
                 {
@@ -1013,7 +1130,7 @@ namespace LobbySync.Demo.PartyIsland
                 bool canPlace = PartySettings.Home.CanPlace(activeItem, hoverGridX, hoverGridZ, HomeBrushRotSteps, HomeMovingUid > 0 ? HomeMovingUid : -1);
                 UpdateHomeGhost(in ghostDef, hoverGridX, hoverGridZ, fw, fd, HomeBrushRotSteps, canPlace);
 
-                if (hasHit && !HomeShotHoverGridX.HasValue && !pointerOverUi && !CameraInputBlocked && Input.GetMouseButtonDown(0))
+                if (hasHit && !HomeShotHoverGridX.HasValue && triggerPlaceOrSelect)
                 {
                     if (HomeMovingUid > 0)
                     {
@@ -1069,7 +1186,7 @@ namespace LobbySync.Demo.PartyIsland
                 if (homeGhostTile != null && homeGhostTile.gameObject.activeSelf)
                     homeGhostTile.gameObject.SetActive(false);
 
-                if (hasHit && !pointerOverUi && !CameraInputBlocked && Input.GetMouseButtonDown(0))
+                if (hasHit && !HomeShotHoverGridX.HasValue && triggerPlaceOrSelect)
                 {
                     HomePlacement hit = PartySettings.Home.FindAtCell(hoverGridX, hoverGridZ);
                     HomeSelectedUid = hit != null ? hit.Uid : 0;

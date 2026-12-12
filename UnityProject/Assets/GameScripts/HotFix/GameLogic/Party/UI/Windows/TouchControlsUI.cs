@@ -42,7 +42,9 @@ namespace LobbySync.Demo.PartyIsland
         };
 
         RectTransform _safeArea, _stick, _stickKnob;
-        GameObject _emoteTray;
+        GameObject _emoteTray, _grabBtnGo, _emoteBtnGo;
+        UnityEngine.UI.Image _stickBaseImg, _stickKnobImg, _dashImg, _grabImg;
+        UnityEngine.UI.Text _jumpLabel, _dashLabel, _grabLabel;
         readonly RectTransform[] _buttons = new RectTransform[TouchControlsModel.ButtonCount];
         readonly Vector3[] _corners = new Vector3[4];
         SafeAreaFitter _fitter;
@@ -51,6 +53,7 @@ namespace LobbySync.Demo.PartyIsland
         bool _layoutDirty = true;
         int _lastWidth, _lastHeight;
         float _lastDpi, _pixelsPerUnit, _stickTravelUnits, _stickDiameter;
+        Vector2 _stickHomePos;
 
         public float ButtonSize { get; private set; }
         public float PixelsPerUnit => _pixelsPerUnit;
@@ -63,9 +66,18 @@ namespace LobbySync.Demo.PartyIsland
             _safeArea = (RectTransform)FindChild("m_rect_SafeArea");
             _stick = (RectTransform)FindChild("m_rect_SafeArea/m_rect_Stick");
             _stickKnob = (RectTransform)FindChild("m_rect_SafeArea/m_rect_Stick/m_img_StickKnob");
+            _stickBaseImg = FindChildComponent<UnityEngine.UI.Image>("m_rect_SafeArea/m_rect_Stick/m_img_StickBase");
+            _stickKnobImg = _stickKnob != null ? _stickKnob.GetComponent<UnityEngine.UI.Image>() : null;
             _emoteTray = FindChild("m_rect_SafeArea/m_go_Actions/m_go_EmoteTray").gameObject;
             for (int i = 0; i < ButtonPaths.Length; i++)
                 _buttons[i] = (RectTransform)FindChild(ButtonPaths[i]);
+            _jumpLabel = FindChildComponent<UnityEngine.UI.Text>("m_rect_SafeArea/m_go_Actions/m_btn_Jump/m_text_Label");
+            _dashImg = _buttons[(int)TouchButtonId.Dash]?.GetComponent<UnityEngine.UI.Image>();
+            _dashLabel = FindChildComponent<UnityEngine.UI.Text>("m_rect_SafeArea/m_go_Actions/m_btn_Dash/m_text_Label");
+            _grabBtnGo = _buttons[(int)TouchButtonId.Grab]?.gameObject;
+            _grabImg = _buttons[(int)TouchButtonId.Grab]?.GetComponent<UnityEngine.UI.Image>();
+            _grabLabel = FindChildComponent<UnityEngine.UI.Text>("m_rect_SafeArea/m_go_Actions/m_btn_Grab/m_text_Label");
+            _emoteBtnGo = _buttons[(int)TouchButtonId.Emote]?.gameObject;
         }
 
         protected override void OnCreate()
@@ -87,6 +99,55 @@ namespace LobbySync.Demo.PartyIsland
         {
             _input = input;
             _layoutDirty = true;
+        }
+
+        public void SetVisible(bool visible)
+        {
+            if (gameObject != null && gameObject.activeSelf != visible)
+            {
+                gameObject.SetActive(visible);
+                if (!visible) _input?.Model.Reset();
+                else _layoutDirty = true;
+            }
+        }
+
+        public void RefreshCombatState(PartyClient client, PartyWorldView view)
+        {
+            bool aerial = view != null && view.Aerial.Active;
+            if (_grabBtnGo != null && _grabBtnGo.activeSelf == aerial) _grabBtnGo.SetActive(!aerial);
+            if (_emoteBtnGo != null && _emoteBtnGo.activeSelf == aerial) _emoteBtnGo.SetActive(!aerial);
+            if (_input != null)
+            {
+                _input.Model.SetButtonEnabled(TouchButtonId.Grab, !aerial);
+                _input.Model.SetButtonEnabled(TouchButtonId.Emote, !aerial);
+            }
+            if (aerial)
+            {
+                if (_jumpLabel != null && _jumpLabel.text != "上升") _jumpLabel.text = "上升";
+                if (_dashLabel != null && _dashLabel.text != "下降") _dashLabel.text = "下降";
+                if (_dashImg != null) _dashImg.color = new Color(0.45f, 0.85f, 1f, 0.72f);
+                return;
+            }
+            if (_jumpLabel != null && _jumpLabel.text != "跳") _jumpLabel.text = "跳";
+            PartyPlayer me = client?.Sim?.GetPlayer(client.PlayerId);
+            LobbySync.Physics.FixBody body = client?.Sim?.Physics?.GetBody(client.PlayerId);
+            bool dashCooling = me != null && me.DashCooldown > 0;
+            if (_dashLabel != null)
+            {
+                string wantDash = dashCooling ? "冷却" : "翻滚";
+                if (_dashLabel.text != wantDash) _dashLabel.text = wantDash;
+            }
+            if (_dashImg != null)
+                _dashImg.color = dashCooling ? new Color(0.45f, 0.50f, 0.58f, 0.50f) : new Color(0.14f, 0.22f, 0.36f, 0.64f);
+
+            bool carrying = body != null && body.Carrying != 0;
+            if (_grabLabel != null)
+            {
+                string wantGrab = carrying ? "扔出" : "抓举";
+                if (_grabLabel.text != wantGrab) _grabLabel.text = wantGrab;
+            }
+            if (_grabImg != null)
+                _grabImg.color = carrying ? new Color(0.95f, 0.68f, 0.16f, 0.88f) : new Color(0.14f, 0.22f, 0.36f, 0.64f);
         }
 
         void MarkLayoutDirty() => _layoutDirty = true;
@@ -115,7 +176,7 @@ namespace LobbySync.Demo.PartyIsland
             _lastDpi = dpi;
 
             float minUnits = TouchMetrics.MinCanvasUnits(MinButtonMillimeters, dpi, _pixelsPerUnit);
-            float s = Mathf.Max(DesignButton, minUnits);
+            float s = Mathf.Clamp(Mathf.Max(DesignButton, minUnits), DesignButton, 122f);
             float big = s * JumpScale;
             ButtonSize = s;
 
@@ -136,8 +197,9 @@ namespace LobbySync.Demo.PartyIsland
             Place(TouchButtonId.Map, mapX, topY, s);
             Place(TouchButtonId.Chat, mapX - (s + Gap), topY, s);
 
-            _stickDiameter = Mathf.Max(DesignStick, minUnits * StickMinButtons);
-            _stick.anchoredPosition = new Vector2(Margin + _stickDiameter * 0.5f, Margin + _stickDiameter * 0.5f);
+            _stickDiameter = Mathf.Clamp(Mathf.Max(DesignStick, minUnits * StickMinButtons), DesignStick, 264f);
+            _stickHomePos = new Vector2(Margin + _stickDiameter * 0.5f, Margin + _stickDiameter * 0.5f);
+            _stick.anchoredPosition = _stickHomePos;
             _stick.sizeDelta = new Vector2(_stickDiameter, _stickDiameter);
             float knob = _stickDiameter * KnobScale;
             _stickKnob.sizeDelta = new Vector2(knob, knob);
@@ -174,15 +236,32 @@ namespace LobbySync.Demo.PartyIsland
                 _buttons[i].localScale = Vector3.one;
                 model.SetButtonRect((TouchButtonId)i, ScreenRect(_buttons[i]));
             }
-            model.StickCenter = ScreenRect(_stick).center;
+            Rect safePx = ScreenRect(_safeArea);
+            Vector3 homeLocal = new Vector3(_safeArea.rect.xMin + _stickHomePos.x, _safeArea.rect.yMin + _stickHomePos.y, 0f);
+            model.StickCenter = RectTransformUtility.WorldToScreenPoint(_uiCamera, _safeArea.TransformPoint(homeLocal));
             model.StickRadius = _stickTravelUnits * _pixelsPerUnit;
             model.StickGrabRadius = _stickDiameter * 0.5f * StickGrabScale * _pixelsPerUnit;
+            model.FloatingStickBounds = new Rect(safePx.xMin, safePx.yMin, safePx.width * 0.44f, safePx.height * 0.58f);
         }
 
         void RefreshVisuals()
         {
             TouchControlsModel model = _input.Model;
+            if (model.StickActive && _safeArea != null &&
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(_safeArea, model.ActiveStickCenter, _uiCamera, out Vector2 stickLocal))
+            {
+                _stick.anchoredPosition = stickLocal - _safeArea.rect.min;
+            }
+            else
+            {
+                _stick.anchoredPosition = _stickHomePos;
+            }
             _stickKnob.anchoredPosition = model.StickKnobOffset / _pixelsPerUnit;
+            bool sprinting = model.StickActive && model.Move.magnitude >= TouchInput.SprintThreshold;
+            if (_stickBaseImg != null)
+                _stickBaseImg.color = sprinting ? new Color(0.96f, 0.78f, 0.22f, 0.56f) : new Color(0.14f, 0.22f, 0.36f, 0.46f);
+            if (_stickKnobImg != null)
+                _stickKnobImg.color = sprinting ? new Color(1f, 0.94f, 0.58f, 0.96f) : new Color(1f, 1f, 1f, 0.90f);
             if (_emoteTray.activeSelf != _input.EmoteTrayOpen) _emoteTray.SetActive(_input.EmoteTrayOpen);
             for (int i = 0; i < _buttons.Length; i++)
                 _buttons[i].localScale = model.IsHeld((TouchButtonId)i) ? new Vector3(HeldScale, HeldScale, 1f) : Vector3.one;

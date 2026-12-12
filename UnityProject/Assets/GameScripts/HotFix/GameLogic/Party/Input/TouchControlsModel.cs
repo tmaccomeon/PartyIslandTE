@@ -88,6 +88,8 @@ namespace LobbySync.Demo.PartyIsland
         public float StickDeadZone = 0.18f;
         /// <summary>手指落在离中心这么远以内就算抓住摇杆（像素）。一般比底座略大。界面写入布局前是 0（抓不住）。</summary>
         public float StickGrabRadius;
+        /// <summary>可选浮动摇杆触控区（屏幕像素）：落在非 UI 空白处的该矩形内即随按随跟。默认空（固定摇杆）。</summary>
+        public Rect FloatingStickBounds;
 
         /// <summary>false 时所有控件松开，新按下的手指一律不管（打字、开菜单时）。</summary>
         public bool Enabled = true;
@@ -131,6 +133,9 @@ namespace LobbySync.Demo.PartyIsland
 
         /// <summary>柄相对底座中心的偏移（像素，已限制在 StickRadius 内）。给界面画柄用。</summary>
         public Vector2 StickKnobOffset { get; private set; }
+
+        /// <summary>当前生效的摇杆中心（固定模式等于 StickCenter，浮动模式等于按下锚点）。</summary>
+        public Vector2 ActiveStickCenter { get; private set; }
 
         /// <summary>有手指抓着摇杆。</summary>
         public bool StickActive => stickSlot >= 0;
@@ -186,6 +191,7 @@ namespace LobbySync.Demo.PartyIsland
             pinchSlotA = -1;
             pinchSlotB = -1;
             pinchDistance = -1f;
+            ActiveStickCenter = StickCenter;
             Move = Vector2.zero;
             StickKnobOffset = Vector2.zero;
             LookDeltaPixels = Vector2.zero;
@@ -289,11 +295,22 @@ namespace LobbySync.Demo.PartyIsland
             if (StickGrabRadius > 0f && (position - StickCenter).magnitude <= StickGrabRadius)
             {
                 if (stickSlot >= 0) return Owner.Ignored;
+                ActiveStickCenter = StickCenter;
                 stickSlot = slot;
                 return Owner.Stick;
             }
 
             if (source.IsOverUI(position)) return Owner.Ignored;
+
+            if (stickSlot < 0 && FloatingStickBounds.width > 0f && FloatingStickBounds.height > 0f && FloatingStickBounds.Contains(position))
+            {
+                float pad = Mathf.Min(StickRadius * 0.45f, Mathf.Min(FloatingStickBounds.width, FloatingStickBounds.height) * 0.3f);
+                ActiveStickCenter = new Vector2(
+                    Mathf.Clamp(position.x, FloatingStickBounds.xMin + pad, FloatingStickBounds.xMax - pad),
+                    Mathf.Clamp(position.y, FloatingStickBounds.yMin + pad, FloatingStickBounds.yMax - pad));
+                stickSlot = slot;
+                return Owner.Stick;
+            }
 
             slotLookAllowed[slot] = position.x >= screen.x * 0.5f;
             return Owner.Camera;
@@ -331,12 +348,13 @@ namespace LobbySync.Demo.PartyIsland
         {
             if (stickSlot < 0)
             {
+                ActiveStickCenter = StickCenter;
                 Move = Vector2.zero;
                 StickKnobOffset = Vector2.zero;
                 return;
             }
 
-            Vector2 offset = slotPosition[stickSlot] - StickCenter;
+            Vector2 offset = slotPosition[stickSlot] - ActiveStickCenter;
             float radius = Mathf.Max(1f, StickRadius);
             float length = offset.magnitude;
             if (length > radius)

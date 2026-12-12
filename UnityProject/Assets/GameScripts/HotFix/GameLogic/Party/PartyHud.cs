@@ -636,6 +636,9 @@ namespace LobbySync.Demo.PartyIsland
             nameplates?.SetPhotoHidden(photoHide);
             minimapUI?.SetPhotoHidden(photoHide);
             if (!photoHide) minimapUI?.Refresh(client, view);
+            bool hideTouch = photoHide || BigMapOpen || MenuOpen;
+            touchUI?.SetVisible(!hideTouch);
+            if (!hideTouch) touchUI?.RefreshCombatState(client, view);
         }
 
         /// <summary>

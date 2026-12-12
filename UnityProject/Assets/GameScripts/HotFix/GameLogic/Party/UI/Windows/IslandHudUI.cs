@@ -103,74 +103,75 @@ namespace LobbySync.Demo.PartyIsland
             PartyUIBuilder.AttachButtonFx(rectTransform);
         }
 
-        /// <summary>切换触屏适配布局：隐藏键盘提示与右下栏、收起聊天到左中、下移玩家列表避开右上触屏按钮、启用安全区适配。</summary>
+        /// <summary>切换触屏适配布局：隐藏键盘提示与右下栏、收起聊天到左中、2×3 紧凑排列功能胶囊、去快捷键后缀并启用安全区适配。</summary>
         public void SetTouchMode(bool touch)
         {
             _touchMode = touch;
             if (_emoteBar != null) _emoteBar.SetActive(!touch);
-            if (touch)
+            if (!touch) return;
+
+            if (_rosterPanel != null)
             {
-                if (_rosterPanel != null)
-                {
-                    _rosterPanel.anchoredPosition = new Vector2(-24f, -156f);
-                    _rosterPanel.sizeDelta = new Vector2(290f, 206f);
-                }
-                if (_chatPanel != null)
-                {
-                    _chatPanel.anchoredPosition = new Vector2(24f, 300f);
-                    _chatPanel.gameObject.SetActive(false);
-                }
-                if (_aerialRect != null)
-                {
-                    _aerialRect.anchorMin = PartyUIBuilder.TL;
-                    _aerialRect.anchorMax = PartyUIBuilder.TL;
-                    _aerialRect.pivot = PartyUIBuilder.TL;
-                    _aerialRect.anchoredPosition = new Vector2(24f, -292f);
-                    _aerialRect.sizeDelta = new Vector2(118f, 52f);
-                }
-                if (_wardrobeRect != null)
-                {
-                    _wardrobeRect.anchorMin = PartyUIBuilder.TL;
-                    _wardrobeRect.anchorMax = PartyUIBuilder.TL;
-                    _wardrobeRect.pivot = PartyUIBuilder.TL;
-                    _wardrobeRect.anchoredPosition = new Vector2(154f, -292f);
-                    _wardrobeRect.sizeDelta = new Vector2(118f, 52f);
-                }
-                if (_petRect != null)
-                {
-                    _petRect.anchorMin = PartyUIBuilder.TL;
-                    _petRect.anchorMax = PartyUIBuilder.TL;
-                    _petRect.pivot = PartyUIBuilder.TL;
-                    _petRect.anchoredPosition = new Vector2(284f, -292f);
-                    _petRect.sizeDelta = new Vector2(118f, 52f);
-                }
-                if (_shopRect != null)
-                {
-                    _shopRect.anchorMin = PartyUIBuilder.TL;
-                    _shopRect.anchorMax = PartyUIBuilder.TL;
-                    _shopRect.pivot = PartyUIBuilder.TL;
-                    _shopRect.anchoredPosition = new Vector2(414f, -292f);
-                    _shopRect.sizeDelta = new Vector2(114f, 52f);
-                }
-                if (_homeRect != null)
-                {
-                    _homeRect.anchorMin = PartyUIBuilder.TL;
-                    _homeRect.anchorMax = PartyUIBuilder.TL;
-                    _homeRect.pivot = PartyUIBuilder.TL;
-                    _homeRect.anchoredPosition = new Vector2(538f, -292f);
-                    _homeRect.sizeDelta = new Vector2(114f, 52f);
-                }
-                if (_photoRect != null)
-                {
-                    _photoRect.anchorMin = PartyUIBuilder.TL;
-                    _photoRect.anchorMax = PartyUIBuilder.TL;
-                    _photoRect.pivot = PartyUIBuilder.TL;
-                    _photoRect.anchoredPosition = new Vector2(662f, -292f);
-                    _photoRect.sizeDelta = new Vector2(108f, 52f);
-                }
-                if (gameObject.GetComponent<SafeAreaFitter>() == null)
-                    gameObject.AddComponent<SafeAreaFitter>();
+                _rosterPanel.anchoredPosition = new Vector2(-24f, -152f);
+                _rosterPanel.sizeDelta = new Vector2(276f, 226f);
             }
+            if (_rosterText != null)
+            {
+                _rosterText.fontSize = 16;
+                _rosterText.lineSpacing = 1.12f;
+            }
+            if (_chatPanel != null)
+            {
+                _chatPanel.anchoredPosition = new Vector2(24f, 326f);
+                _chatPanel.gameObject.SetActive(false);
+            }
+            if (_chatField != null && _chatField.placeholder is Text chatPlaceholder)
+                chatPlaceholder.text = "点此输入聊天...";
+
+            void PlacePill(RectTransform r, float x, float y, string label)
+            {
+                if (r == null) return;
+                r.anchorMin = PartyUIBuilder.TL;
+                r.anchorMax = PartyUIBuilder.TL;
+                r.pivot = PartyUIBuilder.TL;
+                r.anchoredPosition = new Vector2(x, y);
+                r.sizeDelta = new Vector2(104f, 48f);
+                Text txt = r.Find("m_text_Label")?.GetComponent<Text>();
+                if (txt != null && !string.IsNullOrEmpty(label)) txt.text = label;
+            }
+
+            PlacePill(_wardrobeRect, 254f, -136f, "装扮");
+            PlacePill(_shopRect, 364f, -136f, "商场\n" + PartySettings.Wallet.Coins + "币");
+            PlacePill(_petRect, 254f, -190f, "萌宠");
+            PlacePill(_homeRect, 364f, -190f, "家园");
+            PlacePill(_photoRect, 254f, -244f, "拍照");
+            PlacePill(_aerialRect, 364f, -244f, "航拍");
+
+            if (_envPanel != null && _envPanel.transform is RectTransform envRect)
+                envRect.anchoredPosition = new Vector2(478f, -136f);
+            Text envTitle = FindChildComponent<Text>("m_go_EnvPanel/m_text_EnvTitle");
+            if (envTitle != null) envTitle.text = "环境调节 · 自由切换时段与天气";
+
+            if (_interactBtn != null && _interactBtn.transform is RectTransform intRect)
+            {
+                intRect.anchoredPosition = new Vector2(0f, 134f);
+                intRect.sizeDelta = new Vector2(320f, 72f);
+            }
+            if (_quickToyBtn != null && _quickToyBtn.transform is RectTransform toyRect)
+            {
+                toyRect.anchoredPosition = new Vector2(0f, 56f);
+                toyRect.sizeDelta = new Vector2(272f, 58f);
+            }
+
+            Text aerialHelp = FindChildComponent<Text>("m_go_AerialBar/m_go_AerialHelpBg/m_text_AerialHelp");
+            if (aerialHelp != null) aerialHelp.text = "左摇杆飞行 · 右侧滑屏转视角 · 上升/下降或双指缩放调海拔";
+            Text aerialExit = FindChildComponent<Text>("m_go_AerialBar/m_go_AerialDeck/m_btn_AerialExit/m_text_Label");
+            if (aerialExit != null) aerialExit.text = "返回地面";
+            Text restoreTxt = FindChildComponent<Text>("m_btn_AerialPhotoRestore/m_text_Label");
+            if (restoreTxt != null) restoreTxt.text = "恢复界面";
+
+            if (gameObject.GetComponent<SafeAreaFitter>() == null)
+                gameObject.AddComponent<SafeAreaFitter>();
         }
 
         public void ToggleTouchChat()
@@ -356,12 +357,12 @@ namespace LobbySync.Demo.PartyIsland
             bool showRestore = photo && !suppressHint;
             if (_photoRestoreBtn != null && _photoRestoreBtn.activeSelf != showRestore)
                 _photoRestoreBtn.SetActive(showRestore);
-            if (_aerialBtnText != null) _aerialBtnText.text = aerial ? "返回 V" : "航拍 V";
+            if (_aerialBtnText != null) _aerialBtnText.text = aerial ? (_touchMode ? "返回" : "返回 V") : (_touchMode ? "航拍" : "航拍 V");
             if (aerial && !photo && view != null)
             {
                 if (_aerialAltText != null) _aerialAltText.text = "海拔 " + Mathf.RoundToInt(view.Aerial.Altitude) + "m";
-                if (_aerialOrbitText != null) _aerialOrbitText.text = view.Aerial.AutoOrbit ? "停止绕岛" : "绕岛 R";
-                if (_aerialPhotoText != null) _aerialPhotoText.text = "纯享 H";
+                if (_aerialOrbitText != null) _aerialOrbitText.text = view.Aerial.AutoOrbit ? "停止绕岛" : (_touchMode ? "自动绕岛" : "绕岛 R");
+                if (_aerialPhotoText != null) _aerialPhotoText.text = _touchMode ? "纯享" : "纯享 H";
             }
         }
 
@@ -430,7 +431,7 @@ namespace LobbySync.Demo.PartyIsland
             bool showInteract = opt.Valid && view != null && !view.Aerial.Active && !view.WardrobeCameraActive && !view.PetCameraActive && !view.HomeCameraActive && (PartyHud.Current == null || (!PartyHud.Current.MenuOpen && !PartyHud.Current.BigMapOpen));
             if (_interactBtn != null && _interactBtn.activeSelf != showInteract) _interactBtn.SetActive(showInteract);
             if (showInteract && _interactLabel != null)
-                _interactLabel.text = "F " + opt.Verb + " " + opt.TargetName;
+                _interactLabel.text = (_touchMode ? "" : "F ") + opt.Verb + " " + opt.TargetName;
 
             int quickId = PartySettings.GetPreferredQuickUseItemId();
             bool showQuickToy = quickId > 0 && view != null && !view.Aerial.Active && !view.BalloonRideActive && !view.WardrobeCameraActive && !view.PetCameraActive && !view.HomeCameraActive
@@ -438,10 +439,10 @@ namespace LobbySync.Demo.PartyIsland
                 && PartyShop.TryGetItem(quickId, out ShopItemDef quickDef);
             if (_quickToyBtn != null && _quickToyBtn.activeSelf != showQuickToy) _quickToyBtn.SetActive(showQuickToy);
             if (showQuickToy && _quickToyLabel != null && PartyShop.TryGetItem(quickId, out quickDef))
-                _quickToyLabel.text = "Q 用·" + quickDef.Name + " ×" + PartySettings.Wallet.GetCount(quickId);
+                _quickToyLabel.text = (_touchMode ? "用·" : "Q 用·") + quickDef.Name + " ×" + PartySettings.Wallet.GetCount(quickId);
             if (_shopLabel != null)
             {
-                string wantShop = "商场 G\n" + PartySettings.Wallet.Coins + "币";
+                string wantShop = (_touchMode ? "商场\n" : "商场 G\n") + PartySettings.Wallet.Coins + "币";
                 if (_shopLabel.text != wantShop) _shopLabel.text = wantShop;
             }
 

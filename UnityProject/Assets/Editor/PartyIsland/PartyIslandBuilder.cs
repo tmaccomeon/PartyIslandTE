@@ -1179,17 +1179,20 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
         }
 
         /// <summary>YooAsset 离线模式资源构建：DefaultPackage → StreamingAssets。</summary>
-        public static bool BuildYooAsset()
+        public static bool BuildYooAsset(BuildTarget target = BuildTarget.StandaloneWindows64)
         {
-            string versionDir = AssetBundleBuilderHelper.GetDefaultBuildOutputRoot() + "/StandaloneWindows64/DefaultPackage/dev";
+            string pkgRoot = AssetBundleBuilderHelper.GetDefaultBuildOutputRoot() + "/" + target + "/DefaultPackage";
+            string versionDir = pkgRoot + "/dev";
+            string outputCacheDir = pkgRoot + "/OutputCache";
             if (Directory.Exists(versionDir)) Directory.Delete(versionDir, true);
+            if (Directory.Exists(outputCacheDir)) Directory.Delete(outputCacheDir, true);
             var buildParameters = new BuiltinBuildParameters
             {
                 BuildOutputRoot = AssetBundleBuilderHelper.GetDefaultBuildOutputRoot(),
                 BuildinFileRoot = AssetBundleBuilderHelper.GetStreamingAssetsRoot(),
                 BuildPipeline = "BuiltinBuildPipeline",
                 BuildBundleType = (int)EBuildBundleType.AssetBundle,
-                BuildTarget = BuildTarget.StandaloneWindows64,
+                BuildTarget = target,
                 PackageName = "DefaultPackage",
                 PackageVersion = "dev",
                 EnableSharePackRule = true,
@@ -1201,17 +1204,18 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             };
             var pipeline = new BuiltinBuildPipeline();
             YooAsset.Editor.BuildResult result = pipeline.Run(buildParameters, true);
-            Debug.Log("[派对小岛] YooAsset 构建：" + (result.Success ? "成功" : "失败 " + result.ErrorInfo));
+            Debug.Log("[派对小岛] YooAsset 构建（" + target + "）：" + (result.Success ? "成功" : "失败 " + result.ErrorInfo));
             return result.Success;
         }
 
-        /// <summary>HybridCLR 流程：Generate All → 编译热更新 DLL → 拷进 AssetRaw/DLL。AOT 补充元数据需要先有 IL2CPP 构建。</summary>
-        public static void BuildHybridDlls()
+        /// <summary>HybridCLR 流程：Generate All → 编译热更新 DLL → 拷进 AssetRaw/DLL。</summary>
+        public static void BuildHybridDlls(BuildTarget target = BuildTarget.StandaloneWindows64)
         {
 #if ENABLE_HYBRIDCLR
-            PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone, ScriptingImplementation.IL2CPP);
+            BuildTargetGroup group = target == BuildTarget.Android ? BuildTargetGroup.Android : BuildTargetGroup.Standalone;
+            PlayerSettings.SetScriptingBackend(group, ScriptingImplementation.IL2CPP);
             HybridCLR.Editor.Commands.PrebuildCommand.GenerateAll();
-            BuildDLLCommand.BuildAndCopyDlls(BuildTarget.StandaloneWindows64);
+            BuildDLLCommand.BuildAndCopyDlls(target);
 #else
             Debug.LogError("[派对小岛] ENABLE_HYBRIDCLR 未定义，先执行 BuildDLLCommand.EnableHybridCLR");
             if (Application.isBatchMode) EditorApplication.Exit(1);
@@ -1221,8 +1225,82 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
         /// <summary>HybridCLR 一条龙：Generate All → 编译热更 DLL → 拷 AssetRaw → YooAsset → 打 IL2CPP 开发包到 Windows_dev。</summary>
         public static void BuildDevHybrid()
         {
-            BuildHybridDlls();
+            BuildHybridDlls(BuildTarget.StandaloneWindows64);
             BuildPlayerImpl(ScriptingImplementation.IL2CPP, OutputExe);
+        }
+
+        /// <summary>打 Android 真机可直接安装的离线 APK（IL2CPP + ARM64 + HybridCLR + YooAsset），输出到 Builds/Android/PartyIslandTE.apk。</summary>
+        [MenuItem("LobbySync/派对小岛/打 Android APK (IL2CPP+HybridCLR)")]
+        public static void BuildAndroidApk()
+        {
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
+                EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
+
+            PlayerSettings.productName = "派对小岛";
+            PlayerSettings.companyName = "LobbySyncDemo";
+            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.lobbysync.partyisland");
+            PlayerSettings.bundleVersion = "2.0.0";
+            PlayerSettings.Android.bundleVersionCode = 200;
+            PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
+            PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+            PlayerSettings.allowedAutorotateToLandscapeRight = true;
+            PlayerSettings.allowedAutorotateToPortrait = false;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.Android.renderOutsideSafeArea = true;
+            PlayerSettings.Android.maxAspectRatio = 2.5f;
+            PlayerSettings.Android.startInFullscreen = true;
+            PlayerSettings.Android.useCustomKeystore = false;
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[]
+            {
+                UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3,
+                UnityEngine.Rendering.GraphicsDeviceType.Vulkan
+            });
+            PlayerSettings.colorSpace = ColorSpace.Gamma;
+            PlayerSettings.runInBackground = true;
+
+            var appIcon = AssetDatabase.LoadAssetAtPath<Texture2D>(Art + "UI/app_icon.png");
+            if (appIcon != null)
+            {
+                PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Unknown, new[] { appIcon });
+                int[] sizes = PlayerSettings.GetIconSizesForTargetGroup(BuildTargetGroup.Android);
+                if (sizes != null && sizes.Length > 0)
+                {
+                    var icons = new Texture2D[sizes.Length];
+                    for (int i = 0; i < sizes.Length; i++) icons[i] = appIcon;
+                    PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Android, icons);
+                }
+            }
+
+            EditorUserBuildSettings.buildAppBundle = false;
+            EditorUserBuildSettings.androidBuildSystem = AndroidBuildSystem.Gradle;
+
+            BuildHybridDlls(BuildTarget.Android);
+            Build();
+            if (!BuildYooAsset(BuildTarget.Android))
+            {
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                return;
+            }
+
+            const string outputApk = "../Builds/Android/PartyIslandTE.apk";
+            string outDir = Path.GetDirectoryName(Path.GetFullPath(Path.Combine(Application.dataPath, "..", outputApk)));
+            if (!string.IsNullOrEmpty(outDir)) Directory.CreateDirectory(outDir);
+
+            UnityEditor.Build.Reporting.BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { "Assets/Scenes/main.unity" },
+                locationPathName = outputApk,
+                target = BuildTarget.Android,
+                options = BuildOptions.None
+            });
+            Debug.Log("[派对小岛] Android APK 打包结果：" + report.summary.result + "，大小 " + report.summary.totalSize + " 字节，错误 " + report.summary.totalErrors);
+            if (Application.isBatchMode && report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
+                EditorApplication.Exit(1);
         }
 
         /// <summary>打 Windows 开发包：热更 DLL → 生成 link.xml → 资源目录 → UI Prefab → YooAsset → 播放器。可 batchmode 调 -executeMethod。</summary>

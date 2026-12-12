@@ -79,6 +79,8 @@ namespace LobbySync.Demo.PartyIsland
 
         protected override void OnCreate()
         {
+            if (PlatformProfiles.Current.UseTouchControls && gameObject.GetComponent<SafeAreaFitter>() == null)
+                gameObject.AddComponent<SafeAreaFitter>();
             SyncFromWorld();
         }
 
@@ -211,7 +213,12 @@ namespace LobbySync.Demo.PartyIsland
                 string dir = Path.Combine(Application.persistentDataPath, "Photos");
                 Directory.CreateDirectory(dir);
                 string file = Path.Combine(dir, "PartyPhoto_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png");
-                ScreenCapture.CaptureScreenshot(file);
+                Texture2D snap = ScreenCapture.CaptureScreenshotAsTexture();
+                if (snap != null)
+                {
+                    File.WriteAllBytes(file, snap.EncodeToPNG());
+                    UnityEngine.Object.Destroy(snap);
+                }
                 await UniTask.Yield();
                 if (this == null || gameObject == null) return;
 

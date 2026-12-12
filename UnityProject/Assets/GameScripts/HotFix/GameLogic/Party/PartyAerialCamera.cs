@@ -86,6 +86,8 @@ namespace LobbySync.Demo.PartyIsland
                     panZ = inputDevice.Move.y;
                     boost = inputDevice.Sprint;
                     altDelta -= inputDevice.ZoomDelta * 4.5f;
+                    if (inputDevice.Jump) altDelta += 26f * dt;
+                    if (inputDevice.Dash) altDelta -= 26f * dt;
                     yawDelta += inputDevice.LookDelta.x * 3.0f * PartySettings.CameraSensitivity;
                     pitchDelta += inputDevice.LookDelta.y * 2.2f * PartySettings.CameraSensitivity * (PartySettings.InvertY ? 1f : -1f);
                 }

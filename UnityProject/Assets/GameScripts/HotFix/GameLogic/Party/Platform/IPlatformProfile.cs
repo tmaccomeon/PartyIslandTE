@@ -64,7 +64,7 @@ namespace LobbySync.Demo.PartyIsland
         static readonly QualityTier[] Tiers =
         {
             new QualityTier { Name = "流畅", Shadows = ShadowQuality.Disable, ShadowResolution = ShadowResolution.Low, ShadowDistance = 0f, AntiAliasing = 0, MaxParticles = 60, PostProcessing = false, TargetFrameRate = 30 },
-            new QualityTier { Name = "均衡", Shadows = ShadowQuality.HardOnly, ShadowResolution = ShadowResolution.Low, ShadowDistance = 30f, AntiAliasing = 0, MaxParticles = 150, PostProcessing = false, TargetFrameRate = 60 },
+            new QualityTier { Name = "均衡", Shadows = ShadowQuality.HardOnly, ShadowResolution = ShadowResolution.Medium, ShadowDistance = 38f, AntiAliasing = 0, MaxParticles = 160, PostProcessing = true, TargetFrameRate = 60 },
             new QualityTier { Name = "精致", Shadows = ShadowQuality.HardOnly, ShadowResolution = ShadowResolution.Medium, ShadowDistance = 45f, AntiAliasing = 2, MaxParticles = 250, PostProcessing = true, TargetFrameRate = 60 }
         };
 
@@ -198,7 +198,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             int tier = SystemInfo.systemMemorySize > 0 && SystemInfo.systemMemorySize < 4000 ? 0 : 1;
             Quality = new MobileQualityProfile(tier);
-            Assets = new AssetDeliveryProfile(PartyAssetDelivery.Host, PartyAssetDelivery.Offline);
+            Assets = new AssetDeliveryProfile(PartyAssetDelivery.Offline, PartyAssetDelivery.Host);
         }
 
         public string Name => "Mobile";
@@ -230,9 +230,8 @@ namespace LobbySync.Demo.PartyIsland
 
         public Font CreateUIFont()
         {
-            Font osFont = Font.CreateDynamicFontFromOSFont(Fonts, 32);
-            if (osFont != null) return osFont;
-            return PartyGame.Catalog != null ? PartyGame.Catalog.uiFont : null;
+            if (PartyGame.Catalog != null && PartyGame.Catalog.uiFont != null) return PartyGame.Catalog.uiFont;
+            return Font.CreateDynamicFontFromOSFont(Fonts, 32);
         }
 
         public WeatherQuality GetWeatherQuality(int qualityLevel) => WeatherLooks.Quality(Mathf.Min(qualityLevel, 1));

@@ -45,8 +45,15 @@ namespace LobbySync.Demo.PartyIsland
         protected override void OnCreate()
         {
             if (_bigPanel != null) _bigPanel.gameObject.SetActive(false);
-            if (PlatformProfiles.Current.UseTouchControls && gameObject.GetComponent<SafeAreaFitter>() == null)
-                gameObject.AddComponent<SafeAreaFitter>();
+            if (PlatformProfiles.Current.UseTouchControls)
+            {
+                if (gameObject.GetComponent<SafeAreaFitter>() == null)
+                    gameObject.AddComponent<SafeAreaFitter>();
+                var miniHint = FindChildComponent<Text>("m_go_MiniPanel/m_text_MiniHint");
+                if (miniHint != null) miniHint.text = "大地图";
+                var bigTitle = FindChildComponent<Text>("m_go_BigPanel/m_rect_Card/m_text_Title");
+                if (bigTitle != null) bigTitle.text = "派对小岛 · 六岛全览图（点击空处关闭）";
+            }
         }
 
         protected override void RegisterEvent()

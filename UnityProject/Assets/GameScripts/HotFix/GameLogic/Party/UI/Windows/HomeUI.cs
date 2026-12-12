@@ -102,6 +102,12 @@ namespace LobbySync.Demo.PartyIsland
             PartyUIBuilder.AttachButtonFx(rectTransform);
         }
 
+        protected override void OnCreate()
+        {
+            if (PlatformProfiles.Current.UseTouchControls && gameObject.GetComponent<SafeAreaFitter>() == null)
+                gameObject.AddComponent<SafeAreaFitter>();
+        }
+
         protected override void RegisterEvent()
         {
             FindChildComponent<Button>("m_go_TopBar/m_btn_HomeClose")?.onClick.AddListener(() =>

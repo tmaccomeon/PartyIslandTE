@@ -129,6 +129,8 @@ namespace LobbySync.Demo.PartyIsland
 
         protected override void OnCreate()
         {
+            if (PlatformProfiles.Current.UseTouchControls && gameObject.GetComponent<SafeAreaFitter>() == null)
+                gameObject.AddComponent<SafeAreaFitter>();
             SyncFromCurrentPlayer();
             SelectTab(0);
         }

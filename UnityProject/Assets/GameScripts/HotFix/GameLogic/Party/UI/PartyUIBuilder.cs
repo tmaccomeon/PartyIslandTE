@@ -1193,24 +1193,24 @@ namespace LobbySync.Demo.PartyIsland
             RectTransform stick = Box("m_rect_Stick", safe, BL, CC,
                 new Vector2(TouchControlsUI.Margin + TouchControlsUI.DesignStick * 0.5f, TouchControlsUI.Margin + TouchControlsUI.DesignStick * 0.5f),
                 new Vector2(TouchControlsUI.DesignStick, TouchControlsUI.DesignStick));
-            Sprite(assets, Stretch("m_img_StickBase", stick), "round", new Color(1f, 1f, 1f, 0.28f), false);
+            Sprite(assets, Stretch("m_img_StickBase", stick), "round", new Color(0.14f, 0.22f, 0.36f, 0.46f), false);
             float knobSize = TouchControlsUI.DesignStick * TouchControlsUI.KnobScale;
-            Sprite(assets, Box("m_img_StickKnob", stick, CC, CC, Vector2.zero, new Vector2(knobSize, knobSize)), "round", new Color(1f, 1f, 1f, 0.8f), false).raycastTarget = false;
+            Sprite(assets, Box("m_img_StickKnob", stick, CC, CC, Vector2.zero, new Vector2(knobSize, knobSize)), "round", new Color(1f, 1f, 1f, 0.90f), false).raycastTarget = false;
 
             RectTransform actions = Box("m_go_Actions", safe, BR, BR, Vector2.zero, Vector2.zero);
-            TouchRoundButton(assets, font, "m_btn_Jump", actions, "跳", new Color(0.45f, 0.9f, 0.55f, 0.75f));
-            TouchRoundButton(assets, font, "m_btn_Dash", actions, "翻滚", new Color(1f, 1f, 1f, 0.55f));
-            TouchRoundButton(assets, font, "m_btn_Grab", actions, "抓举", new Color(1f, 1f, 1f, 0.55f));
-            TouchRoundButton(assets, font, "m_btn_Emote", actions, "表情", new Color(1f, 1f, 1f, 0.55f));
+            TouchRoundButton(assets, font, "m_btn_Jump", actions, "跳", new Color(0.28f, 0.78f, 0.44f, 0.86f));
+            TouchRoundButton(assets, font, "m_btn_Dash", actions, "翻滚", new Color(0.14f, 0.22f, 0.36f, 0.64f));
+            TouchRoundButton(assets, font, "m_btn_Grab", actions, "抓举", new Color(0.14f, 0.22f, 0.36f, 0.64f));
+            TouchRoundButton(assets, font, "m_btn_Emote", actions, "表情", new Color(0.14f, 0.22f, 0.36f, 0.64f));
 
             RectTransform tray = Box("m_go_EmoteTray", actions, CC, CC, Vector2.zero, Vector2.zero);
             for (int i = 0; i < EmoteLabels.Length; i++)
-                TouchRoundButton(assets, font, "m_btn_Emote" + (i + 1), tray, EmoteLabels[i], new Color(1f, 1f, 1f, 0.55f), "emote_" + (i + 1));
+                TouchRoundButton(assets, font, "m_btn_Emote" + (i + 1), tray, EmoteLabels[i], new Color(0.14f, 0.22f, 0.36f, 0.70f), "emote_" + (i + 1));
             tray.gameObject.SetActive(false);
 
             RectTransform topRight = Box("m_go_TopRight", safe, TR, TR, Vector2.zero, Vector2.zero);
-            TouchRoundButton(assets, font, "m_btn_Chat", topRight, "聊天", new Color(1f, 1f, 1f, 0.55f));
-            TouchRoundButton(assets, font, "m_btn_Map", topRight, "地图", new Color(1f, 1f, 1f, 0.55f));
+            TouchRoundButton(assets, font, "m_btn_Chat", topRight, "聊天", new Color(0.14f, 0.22f, 0.36f, 0.64f));
+            TouchRoundButton(assets, font, "m_btn_Map", topRight, "地图", new Color(0.14f, 0.22f, 0.36f, 0.64f));
         }
 
         static void TouchRoundButton(PartyCatalog assets, Font font, string name, Transform parent, string label, Color tint, string iconSprite = null)
@@ -1220,16 +1220,19 @@ namespace LobbySync.Demo.PartyIsland
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
             button.transition = Selectable.Transition.None;
-            if (iconSprite != null) Icon(assets, "m_img_Icon", rect, iconSprite, CC, new Vector2(0f, 10f), 42f, Color.white);
+            if (iconSprite != null) Icon(assets, "m_img_Icon", rect, iconSprite, CC, new Vector2(0f, 14f), 40f, Color.white);
             Text text = Label(font, "m_text_Label", rect, label, iconSprite != null ? 15 : 24, TextAnchor.MiddleCenter, Color.white, true);
+            text.fontStyle = FontStyle.Bold;
             if (iconSprite != null)
             {
-                text.rectTransform.offsetMin = new Vector2(4f, 4f);
-                text.rectTransform.offsetMax = new Vector2(-4f, -48f);
+                text.rectTransform.offsetMin = new Vector2(4f, 6f);
+                text.rectTransform.offsetMax = new Vector2(-4f, -54f);
             }
-            text.fontStyle = FontStyle.Bold;
-            text.rectTransform.offsetMin = Vector2.zero;
-            text.rectTransform.offsetMax = Vector2.zero;
+            else
+            {
+                text.rectTransform.offsetMin = Vector2.zero;
+                text.rectTransform.offsetMax = Vector2.zero;
+            }
         }
 
         /// <summary>萌趣拍立得「海岛自拍」界面（PhotoUI）。</summary>
