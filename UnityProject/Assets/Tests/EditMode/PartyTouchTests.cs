@@ -1,7 +1,9 @@
 using System;
 using LobbySync.Demo.PartyIsland;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace LobbySync.DemoEditTests
 {
@@ -255,6 +257,55 @@ namespace LobbySync.DemoEditTests
             AssertNear(input.Model.ActiveStickCenter.x, StickCenter.x, 0.5f);
             AssertNear(input.Model.ActiveStickCenter.y, StickCenter.y, 0.5f);
             Assert.AreEqual(0f, input.Move.magnitude);
+        }
+
+        [Test]
+        public void T9_移动端UI按钮字号放大与防截断校验()
+        {
+            string[] windows =
+            {
+                "LoginUI", "IslandHudUI", "MinimapUI", "TouchControlsUI",
+                "WardrobeUI", "PetUI", "ShopUI", "HomeUI",
+                "PhotoUI", "ArcadeUI", "MailboxUI", "SettingsUI", "MenuUI"
+            };
+
+            foreach (string w in windows)
+            {
+                string path = "Assets/AssetRaw/UI/" + w + ".prefab";
+                GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                Assert.IsNotNull(prefab, "缺少界面 Prefab：" + path);
+                GameObject instance = UnityEngine.Object.Instantiate(prefab);
+                try
+                {
+                    PartyMobileUiScale.ApplyUnconditional(instance.transform);
+                    if (w == "IslandHudUI")
+                        PartyMobileUiScale.ApplyHud(instance.transform);
+
+                    Button[] buttons = instance.GetComponentsInChildren<Button>(true);
+                    foreach (Button btn in buttons)
+                    {
+                        if (!btn.gameObject.activeSelf) continue;
+                        Text[] texts = btn.GetComponentsInChildren<Text>(true);
+                        foreach (Text t in texts)
+                        {
+                            if (!t.gameObject.activeSelf) continue;
+                            if (string.IsNullOrEmpty(t.text)) continue;
+                            bool multiLine = t.text.IndexOf('\n') >= 0;
+                            int minExpected = multiLine ? 19 : 19;
+                            if (!multiLine && t.transform.name == "m_text_Label")
+                                minExpected = 20;
+                            Assert.GreaterOrEqual(t.fontSize, minExpected,
+                                w + "/" + btn.name + "/" + t.name + " 字号过小: " + t.fontSize);
+                            Assert.IsTrue(t.resizeTextForBestFit,
+                                w + "/" + btn.name + "/" + t.name + " 应开启 resizeTextForBestFit 防截断");
+                        }
+                    }
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(instance);
+                }
+            }
         }
     }
 }

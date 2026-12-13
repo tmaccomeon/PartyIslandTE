@@ -486,7 +486,7 @@ namespace LobbySync.Demo.PartyIsland
             }
             currCoasterS = prevCoasterS = sim.Coaster.HeadS.ToFloat();
 
-            // 蹦床（2 张）
+            // 蹦床（2 张）：保留动态弹性形变垫面，外圈叠加精致 opt_trampoline_top 装饰壳
             for (int i = 0; i < PartyParkLevel.Trampolines.Length; i++)
             {
                 FixBox box = PartyParkLevel.Trampolines[i];
@@ -497,9 +497,11 @@ namespace LobbySync.Demo.PartyIsland
                 holder.localPosition = new Vector3(c.x, 0f, c.z);
                 ParkMesh("mat", PartyMeshes.Box(new Vector3(sz.x + 0.6f, 0.03f, sz.z + 0.6f), 2f), new Vector3(0f, 0.015f, 0f), "park_soft_mat", holder, false);
                 ParkMesh("frame", ParkMeshes.TrampolineFrame(sz.x, sz.z, 0.34f), Vector3.zero, i == 0 ? "coral" : "gold", holder);
+                Transform topDecor = SpawnFit("opt_trampoline_top", new Vector3(c.x, 0.02f, c.z), i * 90f, new Vector3(sz.x * 1.04f, 0.34f, sz.z * 1.04f));
+                if (topDecor != null) topDecor.SetParent(holder, true);
                 TrampolineBed bed = ParkMeshes.TrampolineBed(sz.x - 0.36f, sz.z - 0.36f);
-                ParkMesh("bed", bed.Mesh, new Vector3(0f, 0.33f, 0f), ParkAssetList.Rubber, holder);
-                parkTrampolines.Add(new TrampolineVisual { Center = new Vector3(c.x, 0.33f, c.z), Bed = bed });
+                ParkMesh("bed", bed.Mesh, new Vector3(0f, 0.35f, 0f), ParkAssetList.Rubber, holder);
+                parkTrampolines.Add(new TrampolineVisual { Center = new Vector3(c.x, 0.35f, c.z), Bed = bed });
             }
 
             // 泳池水面（浅/深合并覆盖 x 57~73, z -19~-5）+ 喷泉 + 假山瀑布
@@ -547,25 +549,38 @@ namespace LobbySync.Demo.PartyIsland
                 parkDoors.Add(new DoorVisual { Center = center, Hinge = hinge });
             }
 
-            // 小房子家具 (x 36~44, z -20~-13)
-            Transform bedTr = SpawnParkModel(ParkAssetList.Bed, new Vector3(37.4f, 0f, -18.9f), 90f, new Vector3(1.4f, 0.52f, 2.0f));
+            // 小房子家具 (x 36~44, z -20~-13)：升级为 gmsassets 精美 _90 家具，与 6 号家园画风统一
+            Transform bedTr = SpawnFit("opt_brbed", new Vector3(37.4f, 0.04f, -18.9f), 90f, new Vector3(1.4f, 0.95f, 2.0f))
+                ?? SpawnParkModel(ParkAssetList.Bed, new Vector3(37.4f, 0f, -18.9f), 90f, new Vector3(1.4f, 0.52f, 2.0f));
             RegisterInteractiveProp(InteractKind.PropBed, "躺下", "小屋暖床", new Vector3(37.4f, 0f, -18.9f), bedTr, 2.3f, 1.15f);
-            SpawnParkModel(ParkAssetList.Table, new Vector3(41.6f, 0f, -17.9f), 0f, new Vector3(1.2f, 0.75f, 1.2f));
+            if (SpawnFit("opt_dorm_diningtable", new Vector3(41.6f, 0.04f, -17.9f), 0f, new Vector3(1.2f, 0.78f, 1.2f)) == null)
+                SpawnParkModel(ParkAssetList.Table, new Vector3(41.6f, 0f, -17.9f), 0f, new Vector3(1.2f, 0.75f, 1.2f));
+            SpawnFit("opt_brcarpet02", new Vector3(40.0f, 0.045f, -16.5f), 0f, new Vector3(2.2f, 0.05f, 1.6f));
+            SpawnFit("opt_brlamp", new Vector3(36.7f, 0.04f, -14.2f), 0f, new Vector3(0.62f, 1.65f, 0.62f));
 
             // 咖啡厅柜台、咖啡机、桌椅 (x 46~54, z -20~-13)
             for (int i = 0; i < 5; i++)
                 SpawnParkModel(ParkAssetList.Bar, new Vector3(48.0f + i * 1.0f, 0f, -18.65f), 0f, new Vector3(1.0f, 1.0f, 0.7f));
             SpawnParkModel(ParkAssetList.CoffeeMachine, new Vector3(49.5f, 1.0f, -18.65f), 0f, null, 2f);
             SpawnParkModel(ParkAssetList.CoffeeMachine, new Vector3(51.2f, 1.0f, -18.65f), 0f, null, 2f);
+            SpawnFit("opt_cup", new Vector3(48.5f, 1.0f, -18.65f), 15f, new Vector3(0.28f, 0.34f, 0.28f));
+            SpawnFit("opt_milk", new Vector3(52.0f, 1.0f, -18.65f), -20f, new Vector3(0.26f, 0.38f, 0.26f));
             float[,] cafeTables = { { 47.5f, -14.6f }, { 47.5f, -16.3f }, { 52.5f, -14.6f }, { 52.5f, -16.3f } };
             for (int i = 0; i < 4; i++)
-                SpawnParkModel(ParkAssetList.Table, new Vector3(cafeTables[i, 0], 0f, cafeTables[i, 1]), 0f, new Vector3(0.8f, 0.75f, 0.8f));
+            {
+                Vector3 tp = new Vector3(cafeTables[i, 0], 0.04f, cafeTables[i, 1]);
+                if (SpawnFit("opt_coffeetable_a", tp, 0f, new Vector3(0.88f, 0.76f, 0.88f)) == null)
+                    SpawnParkModel(ParkAssetList.Table, new Vector3(tp.x, 0f, tp.z), 0f, new Vector3(0.8f, 0.75f, 0.8f));
+            }
+            SpawnFit("opt_potted03", new Vector3(46.7f, 0.04f, -13.7f), 25f, new Vector3(0.65f, 1.05f, 0.65f));
 
             // 全部椅子按 PartyParkLevel.Seats 摆
             for (int i = 0; i < PartyParkLevel.Seats.Length; i++)
             {
                 ParkSeat s = PartyParkLevel.Seats[i];
-                SpawnParkModel(ParkAssetList.Chair, new Vector3(s.Position.X.ToFloat(), 0f, s.Position.Z.ToFloat()), s.YawDeg, null, 2f);
+                Vector3 sp = new Vector3(s.Position.X.ToFloat(), 0.04f, s.Position.Z.ToFloat());
+                if (SpawnFit(i % 2 == 0 ? "opt_brchair_a" : "opt_brdeskchair", sp, s.YawDeg, new Vector3(0.76f, 0.88f, 0.76f)) == null)
+                    SpawnParkModel(ParkAssetList.Chair, new Vector3(sp.x, 0f, sp.z), s.YawDeg, null, 2f);
             }
 
             // 小超市货架、收银台 (x 35~42, z 12~19)

@@ -41,7 +41,7 @@ namespace LobbySync.Demo.PartyIsland
                         Play("land", at, 0.6f, sim.Frame);
                         break;
                     case PartyEventKind.Dash:
-                        fx.Emit("dash", at + Vector3.up * 0.4f, 8);
+                        fx.DashBurst(at);
                         Play("whoosh", at, 0.8f, e.A);
                         break;
                     case PartyEventKind.Hit:

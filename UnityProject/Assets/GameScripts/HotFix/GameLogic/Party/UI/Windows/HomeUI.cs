@@ -22,7 +22,7 @@ namespace LobbySync.Demo.PartyIsland
         struct CardRefs
         {
             public GameObject Root;
-            public Image Bg, ZoneImg, StatusImg;
+            public Image Bg, ZoneImg, StatusImg, IconImg;
             public Text ZoneText, CopyText, NameText, PriceText;
             public Button Btn;
         }
@@ -78,6 +78,7 @@ namespace LobbySync.Demo.PartyIsland
                     ZoneImg = FindChildComponent<Image>(p + "/m_img_ZonePill"),
                     ZoneText = FindChildComponent<Text>(p + "/m_img_ZonePill/m_text_Zone"),
                     CopyText = FindChildComponent<Text>(p + "/m_text_Copy"),
+                    IconImg = FindChildComponent<Image>(p + "/m_img_ItemIcon"),
                     NameText = FindChildComponent<Text>(p + "/m_text_ItemName"),
                     StatusImg = FindChildComponent<Image>(p + "/m_img_StatusBar"),
                     PriceText = FindChildComponent<Text>(p + "/m_img_StatusBar/m_text_Price")
@@ -324,10 +325,52 @@ namespace LobbySync.Demo.PartyIsland
                     c.CopyText.text = placed + "/" + def.MaxCopies;
                 if (c.NameText != null)
                     c.NameText.text = def.Name;
+                if (c.IconImg != null)
+                {
+                    Sprite iconSpr = PartyHud.Catalog?.GetSprite(IconKeyForHomeItem(def.Id));
+                    bool hasIcon = iconSpr != null;
+                    if (c.IconImg.gameObject.activeSelf != hasIcon) c.IconImg.gameObject.SetActive(hasIcon);
+                    if (hasIcon)
+                    {
+                        c.IconImg.sprite = iconSpr;
+                        c.IconImg.color = unlocked ? Color.white : new Color(0.75f, 0.78f, 0.84f, 0.85f);
+                        c.IconImg.preserveAspect = true;
+                    }
+                }
                 if (c.StatusImg != null)
                     c.StatusImg.sprite = unlocked ? (selected ? blueBtn : greenBtn) : yellowBtn;
                 if (c.PriceText != null)
                     c.PriceText.text = unlocked ? (selected ? "摆放中" : "点击摆放") : (def.Price + " 币解锁");
+            }
+        }
+
+        static string IconKeyForHomeItem(int itemId)
+        {
+            switch (itemId)
+            {
+                case 1:
+                case 2: return "home_ico_bed";
+                case 3: return "home_ico_window";
+                case 4: return "home_ico_wardrobe";
+                case 5:
+                case 9:
+                case 18: return "home_ico_table";
+                case 6:
+                case 7: return "home_ico_couch";
+                case 8: return "home_ico_chair";
+                case 10: return "home_ico_kitchen";
+                case 11:
+                case 12: return "home_ico_bear";
+                case 13: return "home_ico_fire";
+                case 14: return "home_ico_lamp";
+                case 15: return "home_ico_book";
+                case 16: return "home_ico_plant";
+                case 17:
+                case 22: return "home_ico_house";
+                case 19: return "shop_item_17";
+                case 20: return "shop_item_15";
+                case 21: return "weather_windy";
+                default: return "home_ico_house";
             }
         }
 

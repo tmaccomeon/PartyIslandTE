@@ -13,7 +13,7 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>按钮的最小物理边长（毫米）。</summary>
         public const float MinButtonMillimeters = 9f;
         /// <summary>1600×900 画布上的设计尺寸（画布单位）。</summary>
-        public const float DesignButton = 104f, DesignStick = 240f, Margin = 36f, Gap = 14f;
+        public const float DesignButton = 112f, DesignStick = 240f, Margin = 36f, Gap = 14f;
         /// <summary>跳按钮比其他按钮大多少倍。</summary>
         public const float JumpScale = 1.3f;
         /// <summary>柄的直径占底座直径的比例。</summary>
@@ -24,7 +24,7 @@ namespace LobbySync.Demo.PartyIsland
         public const float StickGrabScale = 1.25f;
         /// <summary>摇杆底座的最小直径是最小按钮边长的多少倍。</summary>
         public const float StickMinButtons = 2.2f;
-        const float GearMargin = 24f, GearWidth = 72f;
+        const float GearMargin = 20f, GearWidth = 84f;
         const float HeldScale = 0.92f;
 
         static readonly string[] ButtonPaths =
@@ -176,7 +176,7 @@ namespace LobbySync.Demo.PartyIsland
             _lastDpi = dpi;
 
             float minUnits = TouchMetrics.MinCanvasUnits(MinButtonMillimeters, dpi, _pixelsPerUnit);
-            float s = Mathf.Clamp(Mathf.Max(DesignButton, minUnits), DesignButton, 122f);
+            float s = Mathf.Clamp(Mathf.Max(DesignButton, minUnits), DesignButton, 126f);
             float big = s * JumpScale;
             ButtonSize = s;
 

@@ -88,9 +88,12 @@ namespace LobbySync.Demo.PartyIsland
         public static void ApplyRuntimeFont(Transform root)
         {
             Font font = PartyHud.UIFont;
-            if (font == null) return;
-            foreach (Text t in root.GetComponentsInChildren<Text>(true))
-                t.font = font;
+            if (font != null)
+            {
+                foreach (Text t in root.GetComponentsInChildren<Text>(true))
+                    t.font = font;
+            }
+            PartyMobileUiScale.Apply(root);
         }
 
         /// <summary>运行时给指定节点补挂弹出动画。</summary>
@@ -203,8 +206,12 @@ namespace LobbySync.Demo.PartyIsland
             {
                 Text label = Label(font, "m_text_Label", rect, text, size, TextAnchor.MiddleCenter, Color.white, true);
                 label.fontStyle = FontStyle.Bold;
-                label.rectTransform.offsetMin = new Vector2(6f, 12f);
-                label.rectTransform.offsetMax = new Vector2(-6f, -4f);
+                label.verticalOverflow = VerticalWrapMode.Truncate;
+                label.resizeTextForBestFit = true;
+                label.resizeTextMinSize = Mathf.Max(13, size - 6);
+                label.resizeTextMaxSize = size;
+                label.rectTransform.offsetMin = new Vector2(6f, 8f);
+                label.rectTransform.offsetMax = new Vector2(-6f, -3f);
             }
             return button;
         }
@@ -677,14 +684,14 @@ namespace LobbySync.Demo.PartyIsland
             MakeButton(assets, closeRect, "button_red", "", 18, font);
             Icon(assets, "m_img_Icon", closeRect, "icon_close", CC, new Vector2(0f, 2f), 24f, Color.white);
 
-            LabelAt(font, "m_text_PetListLabel", card, TL, TL, new Vector2(28f, -82f), new Vector2(660f, 30f), "选一只萌宠小伙伴", 21, TextAnchor.MiddleLeft, InkSoft);
-            for (int i = 1; i <= 6; i++)
+            LabelAt(font, "m_text_PetListLabel", card, TL, TL, new Vector2(28f, -82f), new Vector2(660f, 30f), "选一只萌宠小伙伴（共 8 只）", 21, TextAnchor.MiddleLeft, InkSoft);
+            for (int i = 1; i < PartyPet.KindCount; i++)
             {
                 int idx = i - 1;
-                int col = idx % 3, row = idx / 3;
-                MakeButton(assets, Box("m_btn_Pet" + i, card, TL, TL, new Vector2(28f + col * 224f, -118f - row * 68f), new Vector2(214f, 58f)), "button_grey", PartyPet.Names[i], 20, font);
+                int col = idx % 4, row = idx / 4;
+                MakeButton(assets, Box("m_btn_Pet" + i, card, TL, TL, new Vector2(28f + col * 168f, -118f - row * 66f), new Vector2(160f, 56f)), "button_grey", PartyPet.Names[i], 18, font);
             }
-            MakeButton(assets, Box("m_btn_Pet0", card, TL, TL, new Vector2(28f, -256f), new Vector2(664f, 48f)), "button_grey", "让小伙伴先在小屋休息", 18, font);
+            MakeButton(assets, Box("m_btn_Pet0", card, TL, TL, new Vector2(28f, -254f), new Vector2(664f, 46f)), "button_grey", "让小伙伴先在小屋休息", 18, font);
 
             LabelAt(font, "m_text_NameLabel", card, TL, TL, new Vector2(28f, -326f), new Vector2(660f, 30f), "给萌宠起个名字", 21, TextAnchor.MiddleLeft, InkSoft);
             MakeInput(assets, font, Box("m_input_PetName", card, TL, TL, new Vector2(28f, -362f), new Vector2(466f, 56f)), "起个可爱名字（如：小布丁）", 22, 8);
@@ -722,7 +729,12 @@ namespace LobbySync.Demo.PartyIsland
 
             RectTransform coinPill = Box("m_go_CoinPill", card, TR, TR, new Vector2(-84f, -16f), new Vector2(226f, 48f));
             Sprite(assets, coinPill, "button_yellow", Color.white).raycastTarget = false;
-            Text coinText = Label(font, "m_text_Coins", coinPill, "金币：120", 21, TextAnchor.MiddleCenter, Color.white, true);
+            if (assets.GetSprite("icon_coin_pile") != null)
+            {
+                Image coinIco = Icon(assets, "m_img_CoinIco", coinPill, "icon_coin_pile", TL, new Vector2(14f, -9f), 30f, Color.white);
+                coinIco.preserveAspect = true;
+            }
+            Text coinText = LabelAt(font, "m_text_Coins", coinPill, TL, TL, new Vector2(46f, -4f), new Vector2(170f, 40f), "金币：120", 21, TextAnchor.MiddleCenter, Color.white, true);
             coinText.fontStyle = FontStyle.Bold;
 
             RectTransform closeRect = Box("m_btn_Close", card, TR, TR, new Vector2(-20f, -18f), new Vector2(48f, 48f));
@@ -749,9 +761,11 @@ namespace LobbySync.Demo.PartyIsland
                 RectTransform slot = Box("m_go_Slot" + i, card, TL, TL, new Vector2(28f + col * 488f, -188f - row * 106f), new Vector2(476f, 98f));
                 Sprite(assets, slot, "panel_light", new Color(0.95f, 0.97f, 1f, 1f));
 
-                RectTransform badge = Box("m_img_Badge", slot, TL, TL, new Vector2(14f, -18f), new Vector2(62f, 62f));
+                RectTransform badge = Box("m_img_Badge", slot, TL, TL, new Vector2(12f, -16f), new Vector2(66f, 66f));
                 Sprite(assets, badge, "round", new Color(1f, 0.45f, 0.58f, 1f), false).raycastTarget = false;
-                Text tag = Label(font, "m_text_Tag", badge, "甜", 26, TextAnchor.MiddleCenter, Color.white, true);
+                Image itemIcon = Icon(assets, "m_img_ItemIcon", badge, "shop_item_1", CC, Vector2.zero, 52f, Color.white);
+                itemIcon.preserveAspect = true;
+                Text tag = Label(font, "m_text_Tag", badge, "甜", 24, TextAnchor.MiddleCenter, Color.white, true);
                 tag.fontStyle = FontStyle.Bold;
 
                 Text nameTxt = LabelAt(font, "m_text_ItemName", slot, TL, TL, new Vector2(88f, -10f), new Vector2(236f, 30f), "草莓奶油蛋糕", 20, TextAnchor.MiddleLeft, Ink);
@@ -813,9 +827,11 @@ namespace LobbySync.Demo.PartyIsland
                 RectTransform burrow = Box("m_img_Burrow", hole, BC, BC, new Vector2(0f, 35f), new Vector2(166f, 16f));
                 Sprite(assets, burrow, "round", new Color(0.45f, 0.31f, 0.20f, 0.82f), false).raycastTarget = false;
 
-                RectTransform mole = Box("m_img_Mole", hole, TC, TC, new Vector2(0f, -10f), new Vector2(138f, 56f));
+                RectTransform mole = Box("m_img_Mole", hole, TC, TC, new Vector2(0f, -8f), new Vector2(158f, 60f));
                 Sprite(assets, mole, "panel_light", new Color(0.32f, 0.78f, 0.98f, 1f), false).raycastTarget = false;
-                Text moleIcon = Label(font, "m_text_MoleIcon", mole, "小狗", 22, TextAnchor.MiddleCenter, Color.white, true);
+                Image portrait = Icon(assets, "m_img_MolePortrait", mole, "arcade_pet_0", TL, new Vector2(12f, -6f), 48f, Color.white);
+                portrait.preserveAspect = true;
+                Text moleIcon = LabelAt(font, "m_text_MoleIcon", mole, TR, TR, new Vector2(-10f, -6f), new Vector2(88f, 48f), "小狗", 21, TextAnchor.MiddleCenter, Color.white, true);
                 moleIcon.fontStyle = FontStyle.Bold;
 
                 Text moleName = LabelAt(font, "m_text_MoleName", hole, BC, BC, new Vector2(0f, 6f), new Vector2(244f, 24f), "草丛洞穴", 15, TextAnchor.MiddleCenter, InkSoft);
@@ -847,7 +863,12 @@ namespace LobbySync.Demo.PartyIsland
 
             RectTransform coinPill = Box("m_go_CoinPill", card, TR, TR, new Vector2(-84f, -16f), new Vector2(226f, 48f));
             Sprite(assets, coinPill, "button_yellow", Color.white).raycastTarget = false;
-            Text coinText = Label(font, "m_text_Coins", coinPill, "金币：120", 21, TextAnchor.MiddleCenter, Color.white, true);
+            if (assets.GetSprite("icon_coin_pile") != null)
+            {
+                Image coinIco = Icon(assets, "m_img_CoinIco", coinPill, "icon_coin_pile", TL, new Vector2(14f, -9f), 30f, Color.white);
+                coinIco.preserveAspect = true;
+            }
+            Text coinText = LabelAt(font, "m_text_Coins", coinPill, TL, TL, new Vector2(46f, -4f), new Vector2(170f, 40f), "金币：120", 21, TextAnchor.MiddleCenter, Color.white, true);
             coinText.fontStyle = FontStyle.Bold;
 
             RectTransform closeRect = Box("m_btn_Close", card, TR, TR, new Vector2(-20f, -18f), new Vector2(48f, 48f));
@@ -877,7 +898,12 @@ namespace LobbySync.Demo.PartyIsland
                 qDesc.resizeTextMinSize = 12;
                 qDesc.resizeTextMaxSize = 15;
 
-                Text qReward = LabelAt(font, "m_text_Reward", slot, BL, BL, new Vector2(18f, 16f), new Vector2(180f, 32f), "奖励 +25 金币", 16, TextAnchor.MiddleLeft, new Color(0.86f, 0.44f, 0.12f));
+                if (assets.GetSprite("icon_chest_epic") != null)
+                {
+                    Image chestIco = Icon(assets, "m_img_RewardChest", slot, "icon_chest_epic", BL, new Vector2(16f, 18f), 28f, Color.white);
+                    chestIco.preserveAspect = true;
+                }
+                Text qReward = LabelAt(font, "m_text_Reward", slot, BL, BL, new Vector2(48f, 16f), new Vector2(180f, 32f), "奖励 +25 金币", 16, TextAnchor.MiddleLeft, new Color(0.86f, 0.44f, 0.12f));
                 qReward.fontStyle = FontStyle.Bold;
 
                 MakeButton(assets, Box("m_btn_Claim", slot, BR, BR, new Vector2(-14f, 12f), new Vector2(148f, 42f)), "button_grey", "进行中", 16, font);
@@ -963,13 +989,16 @@ namespace LobbySync.Demo.PartyIsland
                 Text copyTxt = LabelAt(font, "m_text_Copy", card, TR, TR, new Vector2(-8f, -8f), new Vector2(72f, 22f), "0/2", 12, TextAnchor.MiddleRight, InkSoft);
                 copyTxt.fontStyle = FontStyle.Bold;
 
-                Text nameTxt = LabelAt(font, "m_text_ItemName", card, CC, CC, new Vector2(0f, 6f), new Vector2(136f, 44f), "甜梦公主床", 16, TextAnchor.MiddleCenter, Ink);
+                Image itemIcon = Icon(assets, "m_img_ItemIcon", card, "home_ico_bed", CC, new Vector2(0f, 14f), 40f, Color.white);
+                itemIcon.preserveAspect = true;
+
+                Text nameTxt = LabelAt(font, "m_text_ItemName", card, CC, CC, new Vector2(0f, -15f), new Vector2(138f, 24f), "甜梦公主床", 15, TextAnchor.MiddleCenter, Ink);
                 nameTxt.fontStyle = FontStyle.Bold;
                 nameTxt.resizeTextForBestFit = true;
-                nameTxt.resizeTextMinSize = 12;
-                nameTxt.resizeTextMaxSize = 16;
+                nameTxt.resizeTextMinSize = 11;
+                nameTxt.resizeTextMaxSize = 15;
 
-                RectTransform statusBar = Box("m_img_StatusBar", card, BC, BC, new Vector2(0f, 8f), new Vector2(132f, 34f));
+                RectTransform statusBar = Box("m_img_StatusBar", card, BC, BC, new Vector2(0f, 6f), new Vector2(132f, 30f));
                 Sprite(assets, statusBar, "button_green", Color.white).raycastTarget = false;
                 Text priceTxt = Label(font, "m_text_Price", statusBar, "点击摆放", 14, TextAnchor.MiddleCenter, Color.white, true);
                 priceTxt.fontStyle = FontStyle.Bold;
@@ -1136,26 +1165,26 @@ namespace LobbySync.Demo.PartyIsland
                 int group = MinimapIcons[i].group;
                 ParkFacility f = PartyParkLevel.Facilities[group];
                 ParkMinimapMath.WorldToMap(f.Center.X.ToFloat(), f.Center.Z.ToFloat(), bigMapW, out float ix, out float iy);
-                float dx = 0f, dy = 0f;
+                float dx = 0f, dy = 0f, ldx = 0f, ldy = 0f;
                 bool labelAbove = false;
                 switch (group)
                 {
-                    case ParkGroup.Gate: dx = -34f; dy = 16f; labelAbove = true; break;
-                    case ParkGroup.Market: dx = 8f; dy = 0f; labelAbove = false; break;
-                    case ParkGroup.House: dx = -10f; dy = 0f; labelAbove = false; break;
-                    case ParkGroup.Cafe: dx = 10f; dy = 0f; labelAbove = false; break;
-                    case ParkGroup.Rockery: dx = 4f; dy = 4f; labelAbove = true; break;
-                    case ParkGroup.Slide: dx = -8f; dy = 4f; labelAbove = true; break;
-                    case ParkGroup.Trampoline: dx = 2f; dy = 4f; labelAbove = true; break;
-                    case ParkGroup.Swing: dx = 6f; dy = 4f; labelAbove = true; break;
-                    case ParkGroup.Coaster: dx = 0f; dy = 4f; labelAbove = true; break;
-                    case ParkGroup.WaterPark: dx = 16f; dy = -38f; labelAbove = false; break;
-                    case ParkGroup.GlassWalk: dx = 16f; dy = 20f; labelAbove = true; break;
+                    case ParkGroup.Gate: dx = -12f; dy = 8f; ldx = -34f; ldy = 16f; labelAbove = true; break;
+                    case ParkGroup.Market: dx = 4f; dy = 0f; ldx = 0f; ldy = 8f; labelAbove = true; break;
+                    case ParkGroup.House: dx = -6f; dy = 0f; ldx = -16f; ldy = -10f; labelAbove = false; break;
+                    case ParkGroup.Cafe: dx = 6f; dy = 0f; ldx = 18f; ldy = -10f; labelAbove = false; break;
+                    case ParkGroup.Rockery: dx = 4f; dy = 4f; ldx = 14f; ldy = 10f; labelAbove = true; break;
+                    case ParkGroup.Slide: dx = -6f; dy = 4f; ldx = -18f; ldy = 12f; labelAbove = true; break;
+                    case ParkGroup.Trampoline: dx = 0f; dy = -2f; ldx = 0f; ldy = -4f; labelAbove = false; break;
+                    case ParkGroup.Swing: dx = 6f; dy = 4f; ldx = 16f; ldy = 12f; labelAbove = true; break;
+                    case ParkGroup.Coaster: dx = 0f; dy = 4f; ldx = 0f; ldy = 10f; labelAbove = true; break;
+                    case ParkGroup.WaterPark: dx = 10f; dy = -16f; ldx = 14f; ldy = -36f; labelAbove = false; break;
+                    case ParkGroup.GlassWalk: dx = 10f; dy = 12f; ldx = 16f; ldy = 22f; labelAbove = true; break;
                 }
                 Icon(assets, "BigIcon_" + i, bigMap, MinimapIcons[i].sprite, CC, new Vector2(ix + dx, iy + dy), 18f, Color.white);
                 Text lbl = labelAbove
-                    ? LabelAt(font, "BigLabel_" + i, bigMap, CC, BC, new Vector2(ix + dx, iy + dy + 12f), new Vector2(92f, 18f), f.Name, 12, TextAnchor.LowerCenter, Color.white, false)
-                    : LabelAt(font, "BigLabel_" + i, bigMap, CC, TC, new Vector2(ix + dx, iy + dy - 12f), new Vector2(92f, 18f), f.Name, 12, TextAnchor.UpperCenter, Color.white, false);
+                    ? LabelAt(font, "BigLabel_" + i, bigMap, CC, BC, new Vector2(ix + ldx, iy + ldy + 13f), new Vector2(104f, 20f), f.Name, 13, TextAnchor.LowerCenter, Color.white, false)
+                    : LabelAt(font, "BigLabel_" + i, bigMap, CC, TC, new Vector2(ix + ldx, iy + ldy - 13f), new Vector2(104f, 20f), f.Name, 13, TextAnchor.UpperCenter, Color.white, false);
                 lbl.fontStyle = FontStyle.Bold;
                 AddMapOutline(lbl);
             }

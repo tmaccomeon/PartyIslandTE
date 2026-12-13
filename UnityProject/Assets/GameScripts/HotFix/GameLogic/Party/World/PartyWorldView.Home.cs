@@ -324,14 +324,22 @@ namespace LobbySync.Demo.PartyIsland
                 if (alongX)
                 {
                     HomeMesh("winbox", ParkMeshes.RoundedBox(new Vector3(1.65f, 0.24f, 0.34f), 0.05f), new Vector3(0f, -0.72f, -0.36f), assets.GetMaterial("wood"), wHolder, false);
-                    HomeMesh("winflowers-a", ParkMeshes.RoundedBox(new Vector3(0.55f, 0.16f, 0.24f), 0.04f), new Vector3(-0.40f, -0.56f, -0.36f), assets.GetMaterial("coral"), wHolder, false);
-                    HomeMesh("winflowers-b", ParkMeshes.RoundedBox(new Vector3(0.48f, 0.18f, 0.24f), 0.04f), new Vector3(0.18f, -0.55f, -0.36f), assets.GetMaterial("gold"), wHolder, false);
+                    Transform flA = SpawnFit("opt_autumn_flower_03", pos + new Vector3(-0.38f, -0.60f, -0.36f), 15f, new Vector3(0.56f, 0.38f, 0.30f));
+                    Transform flB = SpawnFit("opt_autumn_flower_04", pos + new Vector3(0.32f, -0.60f, -0.36f), -25f, new Vector3(0.56f, 0.38f, 0.30f));
+                    if (flA != null) flA.SetParent(wHolder, true);
+                    else HomeMesh("winflowers-a", ParkMeshes.RoundedBox(new Vector3(0.55f, 0.16f, 0.24f), 0.04f), new Vector3(-0.40f, -0.56f, -0.36f), assets.GetMaterial("coral"), wHolder, false);
+                    if (flB != null) flB.SetParent(wHolder, true);
+                    else HomeMesh("winflowers-b", ParkMeshes.RoundedBox(new Vector3(0.48f, 0.18f, 0.24f), 0.04f), new Vector3(0.18f, -0.55f, -0.36f), assets.GetMaterial("gold"), wHolder, false);
                 }
                 else
                 {
                     HomeMesh("winbox", ParkMeshes.RoundedBox(new Vector3(0.34f, 0.24f, 1.65f), 0.05f), new Vector3(-0.36f, -0.72f, 0f), assets.GetMaterial("wood"), wHolder, false);
-                    HomeMesh("winflowers-a", ParkMeshes.RoundedBox(new Vector3(0.24f, 0.16f, 0.55f), 0.04f), new Vector3(-0.36f, -0.56f, -0.40f), assets.GetMaterial("coral"), wHolder, false);
-                    HomeMesh("winflowers-b", ParkMeshes.RoundedBox(new Vector3(0.24f, 0.18f, 0.48f), 0.04f), new Vector3(-0.36f, -0.55f, 0.18f), assets.GetMaterial("gold"), wHolder, false);
+                    Transform flA = SpawnFit("opt_autumn_flower_03", pos + new Vector3(-0.36f, -0.60f, -0.38f), 85f, new Vector3(0.30f, 0.38f, 0.56f));
+                    Transform flB = SpawnFit("opt_autumn_flower_04", pos + new Vector3(-0.36f, -0.60f, 0.32f), -95f, new Vector3(0.30f, 0.38f, 0.56f));
+                    if (flA != null) flA.SetParent(wHolder, true);
+                    else HomeMesh("winflowers-a", ParkMeshes.RoundedBox(new Vector3(0.24f, 0.16f, 0.55f), 0.04f), new Vector3(-0.36f, -0.56f, -0.40f), assets.GetMaterial("coral"), wHolder, false);
+                    if (flB != null) flB.SetParent(wHolder, true);
+                    else HomeMesh("winflowers-b", ParkMeshes.RoundedBox(new Vector3(0.24f, 0.18f, 0.48f), 0.04f), new Vector3(-0.36f, -0.55f, 0.18f), assets.GetMaterial("gold"), wHolder, false);
                 }
             }
         }
@@ -407,15 +415,16 @@ namespace LobbySync.Demo.PartyIsland
             AddNightPointLight(homeRoot, "home-porch-light", new Vector3(39.0f, 3.1f, -37.0f), new Color(1f, 0.80f, 0.44f), 14f, 1.85f);
             AddNightPointLight(homeRoot, "home-yard-west-light", new Vector3(32.5f, 3.2f, -36.0f), new Color(1f, 0.80f, 0.48f), 16f, 1.65f);
 
-            // 岛边小花点缀
+            // 岛边小花点缀（多种缤纷花丛）
             Vector3[] flowers =
             {
                 new Vector3(30.6f, 0f, -42.5f), new Vector3(30.6f, 0f, -45.2f),
                 new Vector3(54.8f, 0f, -33.0f), new Vector3(54.8f, 0f, -41.0f)
             };
+            string[] homeFlowerKeys = { "opt_autumn_flower_03", "opt_autumn_flower_04", "opt_autumn_flower_05", "opt_autumn_flower_06" };
             for (int i = 0; i < flowers.Length; i++)
             {
-                Transform fl = SpawnFit(i % 2 == 0 ? "opt_autumn_flower_01" : "opt_autumn_flower_05", flowers[i], i * 48f, new Vector3(1.1f, 0.65f, 1.1f));
+                Transform fl = SpawnFit(homeFlowerKeys[i % homeFlowerKeys.Length], flowers[i], i * 48f, new Vector3(1.1f, 0.65f, 1.1f));
                 if (fl != null)
                 {
                     ApplyFoliageWind(fl, 0.045f, 2.2f);

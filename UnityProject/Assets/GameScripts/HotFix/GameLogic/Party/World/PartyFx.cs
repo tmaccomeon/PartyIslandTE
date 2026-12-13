@@ -6,9 +6,20 @@ namespace LobbySync.Demo.PartyIsland
     /// <summary>特效：用粒子系统加几张贴图拼出来的扬尘、撞击星星、金币闪光、弹跳圈、重生光、彩带。</summary>
     public sealed class PartyFx
     {
+        sealed class PooledFx
+        {
+            public GameObject Go;
+            public ParticleSystem[] Systems;
+            public float ExpireTime;
+            public bool Active;
+        }
+
         readonly Transform root;
         readonly PartyCatalog assets;
         readonly Dictionary<string, ParticleSystem> systems = new Dictionary<string, ParticleSystem>();
+        readonly Dictionary<string, List<PooledFx>> prefabPools = new Dictionary<string, List<PooledFx>>();
+        readonly List<PooledFx> activePooled = new List<PooledFx>();
+        const int MaxPoolPerPrefab = 4;
 
         public PartyFx(Transform parent, PartyCatalog assets)
         {
@@ -116,30 +127,100 @@ namespace LobbySync.Demo.PartyIsland
             ps.Emit(count);
         }
 
+        public void Tick()
+        {
+            float now = Time.time;
+            for (int i = activePooled.Count - 1; i >= 0; i--)
+            {
+                PooledFx item = activePooled[i];
+                if (item.Go == null)
+                {
+                    activePooled.RemoveAt(i);
+                    continue;
+                }
+                if (now >= item.ExpireTime)
+                {
+                    item.Active = false;
+                    if (item.Go.activeSelf) item.Go.SetActive(false);
+                    activePooled.RemoveAt(i);
+                }
+            }
+        }
+
         bool PlayPrefab(string modelName, Vector3 position, float scale, float life)
         {
             GameObject prefab = assets.GetModel(modelName);
             if (prefab == null) return false;
-            GameObject effect = Object.Instantiate(prefab, root, false);
-            effect.transform.position = position;
-            effect.transform.localScale = Vector3.one * scale;
-            foreach (Collider collider in effect.GetComponentsInChildren<Collider>(true)) Object.Destroy(collider);
-            foreach (ParticleSystem ps in effect.GetComponentsInChildren<ParticleSystem>(true))
+            if (!prefabPools.TryGetValue(modelName, out List<PooledFx> pool))
             {
-                ParticleSystem.MainModule main = ps.main;
-                main.playOnAwake = true;
+                pool = new List<PooledFx>(MaxPoolPerPrefab);
+                prefabPools[modelName] = pool;
+            }
+
+            float now = Time.time;
+            PooledFx chosen = null;
+            PooledFx oldest = null;
+            for (int i = 0; i < pool.Count; i++)
+            {
+                PooledFx p = pool[i];
+                if (p.Go == null) continue;
+                if (!p.Active || now >= p.ExpireTime) { chosen = p; break; }
+                if (oldest == null || p.ExpireTime < oldest.ExpireTime) oldest = p;
+            }
+
+            if (chosen == null && pool.Count < MaxPoolPerPrefab)
+            {
+                GameObject effect = Object.Instantiate(prefab, root, false);
+                effect.name = "pool_" + modelName;
+                foreach (Collider collider in effect.GetComponentsInChildren<Collider>(true)) Object.Destroy(collider);
+                ParticleSystem[] psList = effect.GetComponentsInChildren<ParticleSystem>(true);
+                for (int i = 0; i < psList.Length; i++)
+                {
+                    ParticleSystem.MainModule main = psList[i].main;
+                    main.playOnAwake = false;
+                    main.loop = false;
+                }
+                chosen = new PooledFx { Go = effect, Systems = psList };
+                pool.Add(chosen);
+            }
+            else if (chosen == null)
+            {
+                chosen = oldest;
+            }
+
+            if (chosen == null || chosen.Go == null) return false;
+            chosen.Go.transform.position = position;
+            chosen.Go.transform.localScale = Vector3.one * scale;
+            chosen.ExpireTime = now + Mathf.Max(0.25f, life);
+            if (!chosen.Active)
+            {
+                chosen.Active = true;
+                activePooled.Add(chosen);
+            }
+            if (!chosen.Go.activeSelf) chosen.Go.SetActive(true);
+            for (int i = 0; i < chosen.Systems.Length; i++)
+            {
+                ParticleSystem ps = chosen.Systems[i];
+                if (ps == null) continue;
+                ps.Clear(true);
                 ps.Play(true);
             }
-            Object.Destroy(effect, life);
             return true;
         }
 
         public void Dust(Vector3 position, int count = 8) => Emit("dust", position + Vector3.up * 0.1f, count);
 
+        public void DashBurst(Vector3 position)
+        {
+            Emit("dash", position + Vector3.up * 0.4f, 8);
+            PlayPrefab("fxprefab_jumptrail", position + Vector3.up * 0.35f, 0.85f, 1.0f);
+        }
+
         public void Hit(Vector3 position)
         {
             Emit("hit", position + Vector3.up * 0.6f, 14);
             Emit("spark", position + Vector3.up * 0.6f, 10);
+            PlayPrefab("fxprefab_defeatedsmoke", position + Vector3.up * 0.45f, 0.85f, 1.35f);
         }
 
         public void Coin(Vector3 position)
@@ -153,9 +234,10 @@ namespace LobbySync.Demo.PartyIsland
 
         public void Spring(Vector3 position)
         {
-            Emit("ring", position + Vector3.up * 0.3f, 3);
-            Emit("hit", position + Vector3.up * 0.35f, 8);
-            Emit("dust", position + Vector3.up * 0.3f, 6);
+            PlayPrefab("fxprefab_buff_spring", position + Vector3.up * 0.25f, 0.85f, 1.45f);
+            Emit("ring", position + Vector3.up * 0.3f, 2);
+            Emit("hit", position + Vector3.up * 0.35f, 6);
+            Emit("dust", position + Vector3.up * 0.3f, 5);
         }
 
         public void Respawn(Vector3 position)
@@ -225,13 +307,15 @@ namespace LobbySync.Demo.PartyIsland
 
         public void DressUpMagic(Vector3 position)
         {
-            Emit("dressup", position, 18);
+            PlayPrefab("fxprefab_poof_effect", position, 0.90f, 1.45f);
+            Emit("dressup", position, 16);
             Emit("heart", position + Vector3.up * 0.15f, 6);
             Emit("ring", position - Vector3.up * 0.6f, 2);
         }
 
         public void Bubbles(Vector3 position, int count = 16)
         {
+            if (count >= 12) PlayPrefab("fxprefab_bubbles", position, 0.85f, 2.2f);
             Emit("bubble_glow", position, Mathf.Max(6, count * 2 / 3));
             Emit("bubble", position, count);
             Emit("spark", position + Vector3.up * 0.1f, Mathf.Max(4, count / 3));
@@ -240,17 +324,19 @@ namespace LobbySync.Demo.PartyIsland
         public void SkyFirework(Vector3 position)
         {
             Vector3 burst = position + Vector3.up * 2.9f;
-            Emit("firework", burst, 32);
-            Emit("confetti", burst, 45);
-            Emit("confetti2", burst, 45);
-            Emit("spark", burst, 16);
+            PlayPrefab("fxprefab_cfx_firework_trails_gravity", burst, 0.95f, 3.2f);
+            Emit("firework", burst, 28);
+            Emit("confetti", burst, 38);
+            Emit("confetti2", burst, 38);
+            Emit("spark", burst, 14);
         }
 
         public void StarWish(Vector3 position)
         {
-            Emit("dressup", position + Vector3.up * 0.9f, 20);
-            Emit("coin", position + Vector3.up * 1.1f, 10);
-            Emit("magic", position + Vector3.up * 0.8f, 14);
+            PlayPrefab("fxprefab_vfx_coinburst", position + Vector3.up * 0.8f, 1.0f, 2.2f);
+            Emit("dressup", position + Vector3.up * 0.9f, 16);
+            Emit("coin", position + Vector3.up * 1.1f, 8);
+            Emit("magic", position + Vector3.up * 0.8f, 12);
         }
 
         public void StepSurface(Vector3 position, int surface, bool sprint)
@@ -279,9 +365,10 @@ namespace LobbySync.Demo.PartyIsland
 
         public void BalloonWarp(Vector3 position)
         {
+            PlayPrefab("fxprefab_teleporteffect", position + Vector3.up * 0.2f, 1.05f, 2.2f);
             Emit("warp_ring", position + Vector3.up * 0.18f, 3);
-            Emit("dressup", position + Vector3.up * 0.5f, 14);
-            Emit("magic", position + Vector3.up * 0.6f, 10);
+            Emit("dressup", position + Vector3.up * 0.5f, 12);
+            Emit("magic", position + Vector3.up * 0.6f, 8);
         }
     }
 }

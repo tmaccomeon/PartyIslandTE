@@ -73,6 +73,7 @@ namespace LobbySync.Demo.PartyIsland
 
             inputSource = platform.CreateInputSource();
             inputDevice = (inputSource as PartyInputAdapter)?.Device;
+            Debug.Log("[PartyIsland] 平台画像：" + platform.Name + "（触屏=" + platform.UseTouchControls + "，输入=" + (inputDevice != null ? inputDevice.GetType().Name : "null") + "）");
             shotDirector = PartyShotDirector.Create(this);
             PartyWeatherSource.Reset();
             ApplyCommandLine(args);      // 含 --weather N（写入服务端 WeatherLock，经快照同步）

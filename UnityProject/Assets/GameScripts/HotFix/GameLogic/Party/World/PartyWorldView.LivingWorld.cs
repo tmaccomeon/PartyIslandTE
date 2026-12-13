@@ -52,12 +52,29 @@ namespace LobbySync.Demo.PartyIsland
             public float RadiusX, RadiusZ, Angle, Speed;
         }
 
+        struct ResidentNpcAgent
+        {
+            public Transform Root;
+            public Vector3 Origin;
+            public float BaseYaw, Phase;
+        }
+
+        struct CampfireSpot
+        {
+            public Vector3 Position;
+            public GameObject FlameFx;
+            public Light WarmLight;
+            public bool AlwaysLit;
+        }
+
         Transform livingRoot;
         readonly List<ButterflyAgent> livingButterflies = new List<ButterflyAgent>();
         readonly List<GullAgent> livingGulls = new List<GullAgent>();
         readonly List<FireflyAgent> livingFireflies = new List<FireflyAgent>();
         readonly List<ShootingStarAgent> livingStars = new List<ShootingStarAgent>();
         readonly List<CruisingBoatAgent> livingBoats = new List<CruisingBoatAgent>();
+        readonly List<ResidentNpcAgent> livingNpcs = new List<ResidentNpcAgent>();
+        readonly List<CampfireSpot> livingCampfires = new List<CampfireSpot>();
         readonly List<Material> livingMaterials = new List<Material>();
         readonly List<Mesh> livingMeshes = new List<Mesh>();
 
@@ -71,6 +88,100 @@ namespace LobbySync.Demo.PartyIsland
             BuildSkySeagulls();
             BuildCruisingBoats();
             BuildNightFirefliesAndStars();
+            BuildResidentNpcs();
+            BuildNightCampfires();
+        }
+
+        void BuildResidentNpcs()
+        {
+            // 4 位卡通驻场 NPC：主城迎宾机器人、游乐园导游 Jobee、南岛甜品店长 Zoya、南岛收宝掌柜 Larry
+            var specs = new[]
+            {
+                (key: "opt_npc_robot", pos: new Vector3(3.8f, 0f, 3.6f), yaw: -135f, size: new Vector3(0.95f, 1.35f, 0.95f), label: "迎宾机器人小云", verb: "打招呼", kind: InteractKind.PropFlagSign),
+                (key: "opt_npc_jobee", pos: new Vector3(37.2f, 0f, 9.6f), yaw: -115f, size: new Vector3(0.95f, 1.55f, 0.95f), label: "乐园导游乔比", verb: "问路", kind: InteractKind.PropFlagSign),
+                (key: "opt_npc_zoya", pos: new Vector3(-12.5f, 0f, -29.0f), yaw: 180f, size: new Vector3(0.95f, 1.55f, 0.95f), label: "甜品店长佐娅", verb: "逛店", kind: InteractKind.PropMallShop),
+                (key: "opt_npc_larry", pos: new Vector3(12.5f, 0f, -39.6f), yaw: 0f, size: new Vector3(0.95f, 1.55f, 0.95f), label: "收宝掌柜拉里", verb: "买卖", kind: InteractKind.PropMallSell)
+            };
+            for (int i = 0; i < specs.Length; i++)
+            {
+                var sp = specs[i];
+                Transform npc = SpawnFit(sp.key, sp.pos, sp.yaw, sp.size);
+                if (npc == null) continue;
+                npc.SetParent(livingRoot, true);
+                livingNpcs.Add(new ResidentNpcAgent
+                {
+                    Root = npc,
+                    Origin = npc.localPosition,
+                    BaseYaw = sp.yaw,
+                    Phase = i * 1.45f
+                });
+                int arg = sp.kind == InteractKind.PropMallShop ? 1 : (sp.kind == InteractKind.PropMallSell ? 1 : 0);
+                RegisterInteractiveProp(sp.kind, sp.verb, sp.label, sp.pos, npc, 2.8f, 1.85f, arg);
+            }
+        }
+
+        void BuildNightCampfires()
+        {
+            // 西岛沙滩篝火区 & 6 号梦幻家园庭院篝火区（夜晚自动点燃卡通火焰并渐入柴火白噪音）
+            Vector3[] spots =
+            {
+                new Vector3(-46.5f, 0f, -6.0f),
+                new Vector3(35.2f, 0f, -45.5f)
+            };
+            string[] names = { "西湾沙滩篝火", "庭院暖暖篝火" };
+            GameObject flamePrefab = assets.GetModel("fxprefab_campfire");
+            for (int i = 0; i < spots.Length; i++)
+            {
+                Vector3 pos = spots[i];
+                Transform pit = SpawnFit("opt_campfire", pos, i * 40f, new Vector3(1.55f, 0.72f, 1.55f));
+                if (pit != null) pit.SetParent(livingRoot, true);
+
+                GameObject flameGo = null;
+                if (flamePrefab != null)
+                {
+                    flameGo = Object.Instantiate(flamePrefab, livingRoot, false);
+                    flameGo.name = "campfire-flame-" + i;
+                    flameGo.transform.position = pos + Vector3.up * 0.22f;
+                    flameGo.transform.localScale = Vector3.one * 0.92f;
+                    foreach (Collider c in flameGo.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
+                    flameGo.SetActive(false);
+                }
+
+                var lightGo = new GameObject("campfire-light-" + i);
+                lightGo.transform.SetParent(livingRoot, false);
+                lightGo.transform.position = pos + Vector3.up * 1.05f;
+                Light warm = lightGo.AddComponent<Light>();
+                warm.type = LightType.Point;
+                warm.color = new Color(1.00f, 0.56f, 0.22f);
+                warm.range = 10.5f;
+                warm.intensity = 0f;
+                warm.shadows = LightShadows.None;
+                warm.enabled = false;
+
+                livingCampfires.Add(new CampfireSpot
+                {
+                    Position = pos,
+                    FlameFx = flameGo,
+                    WarmLight = warm,
+                    AlwaysLit = false
+                });
+                RegisterInteractiveProp(InteractKind.PropToy, "烤烤火", names[i], pos, pit, 2.8f, 1.35f);
+            }
+        }
+
+        public float SampleCampfireProximity(Vector3 listenerPos)
+        {
+            float best = 0f;
+            for (int i = 0; i < livingCampfires.Count; i++)
+            {
+                CampfireSpot cf = livingCampfires[i];
+                bool lit = cf.AlwaysLit || (cf.FlameFx != null && cf.FlameFx.activeSelf);
+                if (!lit) continue;
+                float dist = Vector3.Distance(listenerPos, cf.Position);
+                float weight = Mathf.Clamp01(1f - dist / 14f);
+                if (weight > best) best = weight;
+            }
+            return best;
         }
 
         void BuildShorelinePolishAndFairyLights()
@@ -654,6 +765,46 @@ namespace LobbySync.Demo.PartyIsland
                 }
                 livingStars[i] = st;
             }
+
+            // 6. 驻场 NPC 温和呼吸与迎宾转向（仅 12m 内触发朝向，极省 CPU）
+            bool hasLocal = TryGetLocalActorPosition(out Vector3 localPos);
+            for (int i = 0; i < livingNpcs.Count; i++)
+            {
+                ResidentNpcAgent npc = livingNpcs[i];
+                if (npc.Root == null) continue;
+                float bob = Mathf.Sin(now * 2.2f + npc.Phase) * 0.035f;
+                npc.Root.localPosition = npc.Origin + Vector3.up * bob;
+                float targetYaw = npc.BaseYaw + Mathf.Sin(now * 0.9f + npc.Phase) * 7f;
+                if (hasLocal)
+                {
+                    Vector3 toPlayer = localPos - npc.Origin;
+                    toPlayer.y = 0f;
+                    if (toPlayer.sqrMagnitude > 0.25f && toPlayer.sqrMagnitude < 121f)
+                        targetYaw = Mathf.Atan2(toPlayer.x, toPlayer.z) * Mathf.Rad2Deg;
+                }
+                Quaternion desired = Quaternion.Euler(0f, targetYaw, 0f);
+                npc.Root.localRotation = Quaternion.Slerp(npc.Root.localRotation, desired, 1f - Mathf.Exp(-5f * deltaTime));
+            }
+
+            // 7. 夜场海岛篝火（黄昏与夜晚自动点燃跳跃火焰并伴随温暖摇曳光效）
+            bool campfireLit = night > 0.22f;
+            float fireStrength = Mathf.InverseLerp(0.22f, 0.65f, night);
+            for (int i = 0; i < livingCampfires.Count; i++)
+            {
+                CampfireSpot cf = livingCampfires[i];
+                bool active = cf.AlwaysLit || campfireLit;
+                if (cf.FlameFx != null && cf.FlameFx.activeSelf != active)
+                    cf.FlameFx.SetActive(active);
+                if (cf.WarmLight != null)
+                {
+                    cf.WarmLight.enabled = active;
+                    if (active)
+                    {
+                        float flicker = 0.85f + 0.15f * Mathf.Sin(now * 11.5f + i * 2.1f);
+                        cf.WarmLight.intensity = 2.1f * Mathf.Max(0.45f, fireStrength) * flicker;
+                    }
+                }
+            }
         }
 
         void DisposeLivingWorld()
@@ -669,6 +820,8 @@ namespace LobbySync.Demo.PartyIsland
             livingFireflies.Clear();
             livingStars.Clear();
             livingBoats.Clear();
+            livingNpcs.Clear();
+            livingCampfires.Clear();
         }
     }
 }

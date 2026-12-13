@@ -90,6 +90,8 @@ namespace LobbySync.Demo.PartyIsland
         Material interactBeaconMat;
         int highlightedPropIndex = -1;
         float bubbleMachineTimer, bubbleEmitTick;
+        Transform handheldToyProp;
+        float handheldToyTimer;
         public InteractOption CurrentInteract { get; private set; }
         public PartyFx Fx => fx;
         public bool WardrobeCameraActive { get; set; }
@@ -306,6 +308,7 @@ namespace LobbySync.Demo.PartyIsland
             RenderWeather(alpha, deltaTime);
             UpdateNightLights(deltaTime);
             UpdateInteractables(deltaTime);
+            fx?.Tick();
         }
 
         void BuildInteractBeacon()
@@ -518,6 +521,7 @@ namespace LobbySync.Demo.PartyIsland
                 PartySettings.RecordQuestProgress(3, 1);
                 return;
             }
+            ShowLocalHandheldToy(ToyModelForShopItem(def));
             if (def.Id == 6)
             {
                 bubbleMachineTimer = 3.2f;
@@ -550,8 +554,62 @@ namespace LobbySync.Demo.PartyIsland
             hud?.SubmitEmote(1);
         }
 
+        static string ToyModelForShopItem(ShopItemDef def)
+        {
+            switch (def.Id)
+            {
+                case 1:
+                case 4: return "opt_tool_chickenleg";
+                case 2:
+                case 3: return "opt_cup";
+                case 5: return "opt_prop_5_toys_rubiks";
+                case 6: return "opt_tool_fryingpan";
+                case 7: return "opt_tool_lightsaber";
+                case 8: return "opt_hammerinflatable";
+                case 13: return "opt_tool_banjo";
+                case 14: return "opt_tool_saxophone";
+                case 15: return "opt_tool_fish";
+                case 16: return "opt_hammerinflatable";
+                default: return "opt_hammerinflatable";
+            }
+        }
+
+        void ShowLocalHandheldToy(string modelKey)
+        {
+            if (handheldToyProp != null)
+            {
+                Object.Destroy(handheldToyProp.gameObject);
+                handheldToyProp = null;
+            }
+            if (string.IsNullOrEmpty(modelKey) || !actors.TryGetValue(client.PlayerId, out Actor mine) || mine.Root == null) return;
+            Transform prop = SpawnFit(modelKey, Vector3.zero, 0f, new Vector3(0.55f, 0.72f, 0.55f), false);
+            if (prop == null) return;
+            prop.name = "LocalHandheldToy";
+            prop.SetParent(mine.Root, false);
+            prop.localPosition = new Vector3(0.42f, 0.92f, 0.36f);
+            prop.localRotation = Quaternion.Euler(18f, 25f, -22f);
+            handheldToyProp = prop;
+            handheldToyTimer = 3.8f;
+        }
+
         void UpdateToyTrails(float deltaTime)
         {
+            if (handheldToyProp != null)
+            {
+                handheldToyTimer -= deltaTime;
+                if (handheldToyTimer <= 0f)
+                {
+                    fx?.DressUpMagic(handheldToyProp.position);
+                    Object.Destroy(handheldToyProp.gameObject);
+                    handheldToyProp = null;
+                }
+                else
+                {
+                    float wave = Mathf.Sin(Time.time * 10.5f);
+                    handheldToyProp.localPosition = new Vector3(0.42f, 0.92f + Mathf.Abs(wave) * 0.14f, 0.36f);
+                    handheldToyProp.localRotation = Quaternion.Euler(16f + wave * 28f, 24f + wave * 18f, -22f + wave * 24f);
+                }
+            }
             if (bubbleMachineTimer > 0f)
             {
                 bubbleMachineTimer = Mathf.Max(0f, bubbleMachineTimer - deltaTime);

@@ -106,10 +106,12 @@ namespace LobbySync.Demo.PartyIsland
             {
                 string track = "lobby";
                 float waves = 0f;
+                float campfire = 0f;
                 if (TryGetActorPosition(client.PlayerId, out Vector3 p))
                 {
-                    if ((parkOccluders != null && ParkOcclusionMath.IndoorGroup(parkOccluders, p.x, p.y + 0.8f, p.z) == ParkGroup.Cafe) ||
-                        (p.x > 28f && p.z < -23f))
+                    if (p.x > 28f && p.z < -23f)
+                        track = "home";
+                    else if (parkOccluders != null && ParkOcclusionMath.IndoorGroup(parkOccluders, p.x, p.y + 0.8f, p.z) == ParkGroup.Cafe)
                         track = "cafe";
                     else if (p.x > 25f)
                         track = "carousel";
@@ -122,9 +124,11 @@ namespace LobbySync.Demo.PartyIsland
 
                     if (p.x < -38f) waves = 0.85f;
                     else if (p.x < -22f || p.z > 18f) waves = 0.35f;
+                    campfire = SampleCampfireProximity(p);
                 }
                 Audio.SetMusic(track);
                 Audio.SetBeachWaves(waves);
+                Audio.SetCampfire(campfire);
                 Audio.SetMusicPitch(1f);
             }
 

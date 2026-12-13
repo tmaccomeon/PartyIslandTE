@@ -20,7 +20,7 @@ namespace LobbySync.Demo.PartyIsland
         struct SlotRefs
         {
             public GameObject Root;
-            public Image Bg, Badge;
+            public Image Bg, Badge, ItemIcon;
             public Text Tag, Name, Owned, Desc, ActionLabel;
             public Image ActionBtnImg;
             public Button ActionBtn;
@@ -65,6 +65,7 @@ namespace LobbySync.Demo.PartyIsland
                     Root = go,
                     Bg = go != null ? go.GetComponent<Image>() : null,
                     Badge = FindChildComponent<Image>(prefix + "/m_img_Badge"),
+                    ItemIcon = FindChildComponent<Image>(prefix + "/m_img_Badge/m_img_ItemIcon"),
                     Tag = FindChildComponent<Text>(prefix + "/m_img_Badge/m_text_Tag"),
                     Name = FindChildComponent<Text>(prefix + "/m_text_ItemName"),
                     Owned = FindChildComponent<Text>(prefix + "/m_text_Owned"),
@@ -209,8 +210,26 @@ namespace LobbySync.Demo.PartyIsland
                 if (s.Name != null) s.Name.text = def.Name;
                 if (s.Desc != null) s.Desc.text = def.Desc;
                 if (s.Owned != null) s.Owned.text = owned > 0 ? "已有 ×" + owned : "未拥有";
-                if (s.Badge != null) s.Badge.color = ParseHex(def.AccentHex);
-                if (s.Tag != null) s.Tag.text = TagForCategory(def.Category);
+                Sprite itemSprite = PartyHud.Catalog?.GetSprite("shop_item_" + def.Id);
+                Color accent = ParseHex(def.AccentHex);
+                if (s.Badge != null) s.Badge.color = itemSprite != null ? Color.Lerp(accent, Color.white, 0.52f) : accent;
+                if (s.ItemIcon != null)
+                {
+                    bool hasIcon = itemSprite != null;
+                    if (s.ItemIcon.gameObject.activeSelf != hasIcon) s.ItemIcon.gameObject.SetActive(hasIcon);
+                    if (hasIcon)
+                    {
+                        s.ItemIcon.sprite = itemSprite;
+                        s.ItemIcon.color = Color.white;
+                        s.ItemIcon.preserveAspect = true;
+                    }
+                }
+                if (s.Tag != null)
+                {
+                    bool showTag = itemSprite == null;
+                    if (s.Tag.gameObject.activeSelf != showTag) s.Tag.gameObject.SetActive(showTag);
+                    if (showTag) s.Tag.text = TagForCategory(def.Category);
+                }
 
                 if (_mode == 0)
                 {

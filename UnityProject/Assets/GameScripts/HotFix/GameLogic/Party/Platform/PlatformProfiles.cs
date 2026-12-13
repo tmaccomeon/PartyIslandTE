@@ -22,12 +22,23 @@ namespace LobbySync.Demo.PartyIsland
             if (UnityEngine.Device.SystemInfo.deviceType == DeviceType.Handheld)
                 return new DesktopPlatformProfile(forceTouch: true, simulateMouse: true, name: "Editor (Touch)");
             return new DesktopPlatformProfile(forceTouch: false, name: "Editor");
-#elif UNITY_WEBGL
-            return new WebGLPlatformProfile();
-#elif UNITY_ANDROID || UNITY_IOS
-            return new MobilePlatformProfile();
 #else
-            return new DesktopPlatformProfile(forceTouch: false, name: "Windows");
+            switch (Application.platform)
+            {
+                case RuntimePlatform.WebGLPlayer:
+                    return new WebGLPlatformProfile();
+                case RuntimePlatform.Android:
+                case RuntimePlatform.IPhonePlayer:
+                    return new MobilePlatformProfile();
+                case RuntimePlatform.WindowsPlayer:
+                    return new DesktopPlatformProfile(forceTouch: false, name: "Windows");
+                case RuntimePlatform.OSXPlayer:
+                    return new DesktopPlatformProfile(forceTouch: false, name: "macOS");
+                case RuntimePlatform.LinuxPlayer:
+                    return new DesktopPlatformProfile(forceTouch: false, name: "Linux");
+                default:
+                    return new DesktopPlatformProfile(forceTouch: false, name: Application.platform.ToString());
+            }
 #endif
         }
     }

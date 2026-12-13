@@ -95,7 +95,7 @@ namespace LobbySync.Demo.PartyIsland
             }
             decorFootprints.Add(new Vector3(PetHousePos.x, PetHousePos.z, 3.05f));
 
-            int[] yardSpecies = { 2, 3, 4, 6 };
+            int[] yardSpecies = { 2, 3, 7, 8 };
             Vector3[] yardSpots =
             {
                 new Vector3(PetHousePos.x - 1.9f, 0f, PetHousePos.z - 1.3f),
@@ -243,16 +243,19 @@ namespace LobbySync.Demo.PartyIsland
                 EnsureTreatProp(pet);
                 fx.Emit("dressup", at + Vector3.up * 0.25f, 14);
                 fx.Hearts(at, 8);
+                Play("pet_eat", at, 0.95f, ownerId);
                 PartyHud.Current?.AddPetPopup(at + Vector3.up * 0.55f, "真好吃 ♪", new Color(1.00f, 0.55f, 0.72f));
             }
             else if (pet.ActionKind == PartyPet.ActionSpin)
             {
                 fx.DressUpMagic(at);
+                Play("pet_jump", at, 0.90f, ownerId + Mathf.RoundToInt(Time.time));
                 PartyHud.Current?.AddPetPopup(at + Vector3.up * 0.55f, "转圈圈 ★", new Color(0.98f, 0.78f, 0.22f));
             }
             else
             {
                 fx.Hearts(at, 12);
+                Play("pet_coo", at, 0.95f, ownerId + Mathf.RoundToInt(Time.time));
                 string[] heartLines = { "♥ 开心!", "蹭蹭你~", "好喜欢你!" };
                 PartyHud.Current?.AddPetPopup(at + Vector3.up * 0.55f, heartLines[Mathf.Abs(ownerId + Mathf.RoundToInt(Time.time)) % heartLines.Length], new Color(1.00f, 0.44f, 0.68f));
             }
@@ -388,6 +391,18 @@ namespace LobbySync.Demo.PartyIsland
             Color tint = PetCollarColors[c];
             if (pet.CollarMat != null) pet.CollarMat.color = tint;
             if (pet.SwimRingMat != null) pet.SwimRingMat.color = tint;
+            if (pet.Kind == 1 && pet.Visual != null)
+            {
+                Material skin = assets.GetMaterial("pet_basepet_skin_" + c);
+                if (skin != null)
+                {
+                    foreach (Renderer r in pet.Visual.GetComponentsInChildren<Renderer>(true))
+                    {
+                        if (r == null || r.name == "CollarAccent") continue;
+                        r.sharedMaterial = skin;
+                    }
+                }
+            }
         }
 
         void DestroyPetActor(PetActor pet)

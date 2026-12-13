@@ -53,8 +53,11 @@ namespace LobbySync.Demo.PartyIsland
             RegisterInteractiveProp(InteractKind.PropFountainWish, "许愿", "阳光许愿喷泉", new Vector3(0f, 0f, -34.0f), null, 3.8f, 3.1f);
 
             // ---- 1号店：甜甜甜品屋（西北角）----
-            SpawnFit("opt_foodbuildingtier2", new Vector3(-12.5f, 0f, -26.0f), 180f, new Vector3(5.8f, 3.6f, 3.8f));
+            if (SpawnFit("opt_foodbuildingtier3", new Vector3(-12.5f, 0f, -26.0f), 180f, new Vector3(5.8f, 3.8f, 3.8f)) == null)
+                SpawnFit("opt_foodbuildingtier2", new Vector3(-12.5f, 0f, -26.0f), 180f, new Vector3(5.8f, 3.6f, 3.8f));
             Transform stallSweet = SpawnMallCounter("counter-sweet", new Vector3(-12.5f, 0f, -29.8f), 180f, "coral", "gold");
+            SpawnFit("opt_candycane", new Vector3(-13.8f, 0f, -29.6f), 20f, new Vector3(0.55f, 1.35f, 0.55f));
+            SpawnFit("opt_cup", new Vector3(-12.0f, 1.05f, -29.8f), 0f, new Vector3(0.32f, 0.38f, 0.32f));
             RegisterInteractiveProp(InteractKind.PropMallShop, "逛店", "甜甜甜品屋", new Vector3(-12.5f, 0f, -30.75f), stallSweet, 3.4f, 1.80f, 1);
             SpawnMallShopSign(new Vector3(-12.5f, 2.66f, -29.8f), 0f, "甜甜甜品屋", "草莓蛋糕·奶茶·冰淇淋", "coral");
             Transform sweetBal = SpawnFit("prop_balloons_pink", new Vector3(-10.1f, 0f, -29.8f), -10f, new Vector3(0.95f, 1.85f, 0.95f));
@@ -65,7 +68,8 @@ namespace LobbySync.Demo.PartyIsland
             }
 
             // ---- 2号店：奇趣玩具城（东北角）----
-            SpawnFit("opt_sm_studentunionexteriortier1", new Vector3(12.5f, 0f, -26.0f), 180f, new Vector3(5.8f, 3.8f, 3.8f));
+            if (SpawnFit("opt_emotestickershop", new Vector3(12.5f, 0f, -26.0f), 180f, new Vector3(5.8f, 3.8f, 3.8f)) == null)
+                SpawnFit("opt_sm_studentunionexteriortier1", new Vector3(12.5f, 0f, -26.0f), 180f, new Vector3(5.8f, 3.8f, 3.8f));
             Transform stallToy = SpawnMallCounter("counter-toy", new Vector3(12.5f, 0f, -29.8f), 180f, "gold", "coral");
             RegisterInteractiveProp(InteractKind.PropMallShop, "逛店", "奇趣玩具城", new Vector3(12.5f, 0f, -30.75f), stallToy, 3.4f, 1.80f, 2);
             SpawnMallShopSign(new Vector3(12.5f, 2.66f, -29.8f), 0f, "奇趣玩具城", "彩色魔方·泡泡机·烟花", "gold");
@@ -79,7 +83,8 @@ namespace LobbySync.Demo.PartyIsland
             if (toyHammer != null) RegisterInteractiveProp(InteractKind.PropToy, "挥一挥", "充气小锤子", new Vector3(10.2f, 0f, -27.2f), toyHammer, 2.2f, 1.3f);
 
             // ---- 3号店：梦幻精品馆（西南角）----
-            SpawnFit("opt_sm_salonexteriortier1", new Vector3(-12.5f, 0f, -42.75f), 0f, new Vector3(5.8f, 3.8f, 4.2f));
+            if (SpawnFit("opt_clothingshop", new Vector3(-12.5f, 0f, -42.75f), 0f, new Vector3(5.8f, 3.9f, 4.2f)) == null)
+                SpawnFit("opt_sm_salonexteriortier1", new Vector3(-12.5f, 0f, -42.75f), 0f, new Vector3(5.8f, 3.8f, 4.2f));
             Transform stallGift = SpawnMallCounter("counter-gift", new Vector3(-12.5f, 0f, -38.8f), 0f, "mint", "coral");
             RegisterInteractiveProp(InteractKind.PropMallShop, "逛店", "梦幻精品馆", new Vector3(-12.5f, 0f, -37.85f), stallGift, 3.4f, 1.80f, 4);
             SpawnMallShopSign(new Vector3(-12.5f, 2.66f, -38.8f), 180f, "梦幻精品馆", "星星许愿瓶·水晶音乐盒", "mint");
@@ -168,9 +173,15 @@ namespace LobbySync.Demo.PartyIsland
 
             // 南岛东西岸边的可拾取贝壳与海岛宝石点
             Vector3 shoreW = new Vector3(-19.5f, 0f, -34.0f);
-            GameObject mallShell = MeshObject("mall-shore-shell", ParkMeshes.RoundedBox(new Vector3(0.56f, 0.22f, 0.48f), 0.09f), shoreW + Vector3.up * 0.11f, "coral", false);
-            mallShell.transform.SetParent(southMallRoot, true);
-            RegisterInteractiveProp(InteractKind.PropHarvestShell, "捡起", "海边彩虹贝壳", shoreW, mallShell.transform, 2.5f, 0.95f);
+            Transform mallShellTr = SpawnFit("opt_shell", shoreW, 28f, new Vector3(0.68f, 0.38f, 0.68f));
+            if (mallShellTr != null) mallShellTr.SetParent(southMallRoot, true);
+            else
+            {
+                GameObject mallShell = MeshObject("mall-shore-shell", ParkMeshes.RoundedBox(new Vector3(0.56f, 0.22f, 0.48f), 0.09f), shoreW + Vector3.up * 0.11f, "coral", false);
+                mallShell.transform.SetParent(southMallRoot, true);
+                mallShellTr = mallShell.transform;
+            }
+            RegisterInteractiveProp(InteractKind.PropHarvestShell, "捡起", "海边彩虹贝壳", shoreW, mallShellTr, 2.5f, 0.95f);
 
             Vector3 shoreE = new Vector3(19.5f, 0f, -29.2f);
             Transform mallGem = Spawn("jewel", shoreE + Vector3.up * 0.35f, 25f, 1.6f);
@@ -227,6 +238,13 @@ namespace LobbySync.Demo.PartyIsland
 
         Transform SpawnCuteVendingMachine(string name, Vector3 pos, float yaw, string bodyMat)
         {
+            Transform optVm = SpawnFit("opt_vendingmachine", pos, yaw + 180f, new Vector3(1.22f, 2.12f, 1.02f));
+            if (optVm != null)
+            {
+                optVm.name = name;
+                optVm.SetParent(southMallRoot, true);
+                return optVm;
+            }
             var holder = new GameObject(name).transform;
             holder.SetParent(southMallRoot, false);
             holder.localPosition = pos;

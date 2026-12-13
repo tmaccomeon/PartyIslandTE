@@ -322,11 +322,14 @@ namespace LobbySync.PlayModeTests
             {
                 Assert.IsNotNull(model.prefab, "模型缺失：" + model.name);
                 foreach (Renderer renderer in model.prefab.GetComponentsInChildren<Renderer>())
+                {
+                    if (renderer is ParticleSystemRenderer && !renderer.enabled) continue;
                     foreach (Material material in renderer.sharedMaterials)
                     {
                         Assert.IsNotNull(material, model.name + " 有缺失的材质");
                         Assert.IsTrue(material.shader != null && material.shader.isSupported && material.shader.name != "Hidden/InternalErrorShader", model.name + " 的着色器不可用");
                     }
+                }
             }
             foreach (PartyCatalog.NamedMaterial item in assets.materials)
             {

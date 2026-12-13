@@ -624,6 +624,45 @@ namespace LobbySync.Demo.PartyIsland
             await WaitRealtime(0.75f);
             await Shot("08_touch_aerial_ascend_descend", 0.15f);
             game.View.SetAerialMode(false);
+            await WaitRealtime(0.35f);
+
+            // 打开环境调节弹窗
+            game.Hud.SetEnvPanelOpen(true);
+            await WaitRealtime(0.30f);
+            await Shot("09_touch_env_panel", 0.10f);
+            game.Hud.SetEnvPanelOpen(false);
+            await WaitRealtime(0.20f);
+
+            // 打开梦幻衣橱、萌宠小屋、阳光商场、梦幻家园 DIY、设置（核对移动端按钮字号与自适应布局）
+            game.Hud.OpenWardrobe();
+            await WaitRealtime(0.60f);
+            await Shot("10_touch_wardrobe", 0.15f);
+            game.Hud.ShowWardrobe(false);
+            await WaitRealtime(0.30f);
+
+            game.Hud.OpenPet();
+            await WaitRealtime(0.60f);
+            await Shot("11_touch_pet", 0.15f);
+            game.Hud.ShowPet(false);
+            await WaitRealtime(0.30f);
+
+            game.Hud.OpenShop();
+            await WaitRealtime(0.60f);
+            await Shot("12_touch_shop", 0.15f);
+            game.Hud.ShowShop(false);
+            await WaitRealtime(0.30f);
+
+            game.Hud.OpenHome();
+            await WaitRealtime(0.75f);
+            await Shot("13_touch_home_diy", 0.20f);
+            game.Hud.ShowHome(false);
+            await WaitRealtime(0.35f);
+
+            game.Hud.ShowSettings(true);
+            await WaitRealtime(0.55f);
+            await Shot("14_touch_settings", 0.15f);
+            game.Hud.ShowSettings(false);
+            await WaitRealtime(0.20f);
         }
 
         async UniTask UpgradeShots()

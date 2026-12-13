@@ -164,6 +164,43 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             { "opt_flowerbed", "Opt/FlowerBed_90.prefab" },
             { "opt_mailbox", "Opt/Mailbox_90.prefab" },
             { "opt_potted01", "Opt/Archaeological_potted01_90.prefab" },
+            { "opt_palm_a", "Opt/Prop-PalmTreeA_90.prefab" },
+            { "opt_palm_b", "Opt/Prop-PalmTreeB_90.prefab" },
+            { "opt_shell", "Opt/Shell_90.prefab" },
+            { "opt_woodsailboat", "Opt/Prop-WoodSailBoat_90.prefab" },
+            { "opt_rowboat", "Opt/Prop-Rowboat_90.prefab" },
+            { "opt_chest_a", "Opt/Achaological_ChestA_90.prefab" },
+            { "opt_chest_b", "Opt/Achaological_ChestB_90.prefab" },
+            { "opt_potted02", "Opt/Archaeological_potted02_90.prefab" },
+            { "opt_potted03", "Opt/Archaeological_potted03_90.prefab" },
+            { "opt_autumn_flower_03", "Opt/Autumn_Flower_03_90.prefab" },
+            { "opt_autumn_flower_04", "Opt/Autumn_Flower_04_90.prefab" },
+            { "opt_autumn_flower_06", "Opt/Autumn_Flower_06_90.prefab" },
+            { "opt_trampoline_top", "Opt/trampolinedtop_90.prefab" },
+            { "opt_cup", "Opt/Cup_90.prefab" },
+            { "opt_milk", "Opt/Milk_90.prefab" },
+            { "opt_candycane", "Opt/CandyCane_90.prefab" },
+            { "opt_foodbuildingtier3", "Opt/FoodBuildingTier3_90.prefab" },
+            { "opt_clothingshop", "Opt/ClothingShop_90.prefab" },
+            { "opt_emotestickershop", "Opt/EmoteStickerShop_90.prefab" },
+            { "opt_coffeetable_a", "Opt/Dormitory_CoffeeTableA_90.prefab" },
+            { "opt_brcarpet02", "Opt/BRCarpet02_90.prefab" },
+            { "opt_brdeskchair", "Opt/BRDeskChair_90.prefab" },
+            { "opt_arrowsign_body", "Opt/ArrowSign_body_90.prefab" },
+            { "opt_arrowsign_blades", "Opt/ArrowSign_blades_90.prefab" },
+            // Batch 4: 4 Resident NPCs, 6 3D handheld toys, campfire pit & flame VFX.
+            { "opt_npc_jobee", "Opt/Jobee_90.prefab" },
+            { "opt_npc_larry", "Opt/Larry_90.prefab" },
+            { "opt_npc_zoya", "Opt/Zoya_90.prefab" },
+            { "opt_npc_robot", "Opt/SmallRobot_90.prefab" },
+            { "opt_tool_fryingpan", "Opt/Tool-Frying_Pan_90.prefab" },
+            { "opt_tool_fish", "Opt/Tool-Fish_90.prefab" },
+            { "opt_tool_lightsaber", "Opt/Tool-LightSaber_90.prefab" },
+            { "opt_tool_banjo", "Opt/Tool-Banjo_90.prefab" },
+            { "opt_tool_saxophone", "Opt/Tool-Saxophone_90.prefab" },
+            { "opt_tool_chickenleg", "Opt/Tool-ChickenLeg_90.prefab" },
+            { "opt_campfire", "Opt/Prop-Campfire_90.prefab" },
+            { "fxprefab_campfire", "Effects/VFX_CampFire.prefab" },
             { "fxprefab_bubbles", "Effects/Bubbles.prefab" },
             { "fxprefab_buff_spring", "Effects/Buff_Spring.prefab" },
             { "fxprefab_campus_waterfall", "Effects/Campus_Waterfall.prefab" },
@@ -187,7 +224,11 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             { "music_lobby", "Audio/Music/Music-festival" }, { "music_game", "Audio/Music/BGM-gritster_race" }, { "music_results", "Audio/Music/Muisc-voxel_playground" },
             { "music_west", "Audio/Music/Music-festival" }, { "music_mall", "Audio/Music/Music-HL_walkaround-21" },
             { "music_sky", "Audio/Music/Arcadia-World" }, { "music_park_fun", "Audio/Music/Muisc-voxel_playground" },
+            { "music_home", "Audio/Music/BGM-Chanchito" },
             { "sfx_beach_waves", "Audio/Environment/SFX-Water_Lapping" },
+            { "sfx_campfire_loop", "Audio/Environment/fire-burning-loop.wav" },
+            { "pet_eat", "Audio/Pets/Pet-Eat" },
+            { "pet_poof", "Audio/Pets/Pet-Poof" },
             { "ambience", "Audio/Environment/SFX-Meadow" },
             { "weather_rain_light", "Audio/Environment/amb2_rain" }, { "weather_rain_heavy", "Audio/Environment/XXrain2" },
             { "weather_birds", "Audio/Environment/01_birds" }, { "weather_wind", "Audio/Environment/sfx05_wind" },
@@ -202,6 +243,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
         // 脚步声顺序是地表编码：0 草地、1 木头、2 石头、3 泥/沙。PartyWorldView 按脚下地表选变体。
         static readonly string[] RealFootsteps = { "footstep-grass", "footstep-wood", "footstep-rock", "footstep-dirt" };
         static readonly string[] RealThunder = { "SFX-Thunder", "SFX-Thunder2", "SFX-Thunder" };
+        static readonly string[] RealPetCoo = { "Pet-Coo_1", "Pet-Coo_2" };
+        static readonly string[] RealPetJump = { "Pet-Jump_1", "Pet-Jump_2" };
 
         // 音效名 -> 文件（不带序号的前缀会把同名的几个变体都收进来）
         static readonly string[,] Sounds =
@@ -497,7 +540,9 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
 
         static AudioClip LoadGmsAudio(string relative, AudioClipLoadType loadType, AudioCompressionFormat format, float quality = 0.65f)
         {
-            string path = Gms + relative + ".mp3";
+            string path = (relative.EndsWith(".wav", System.StringComparison.OrdinalIgnoreCase) || relative.EndsWith(".mp3", System.StringComparison.OrdinalIgnoreCase))
+                ? Gms + relative
+                : Gms + relative + ".mp3";
             var importer = AssetImporter.GetAtPath(path) as AudioImporter;
             if (importer == null) { Debug.LogError("[派对小岛] 缺少 gmsassets 声音 " + path); return null; }
             AudioImporterSampleSettings s = importer.defaultSampleSettings;
@@ -721,7 +766,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             Dictionary<string, GameObject> bakedPets = PartyPetBuilder.BuildAll();
             foreach (KeyValuePair<string, GameObject> pet in bakedPets)
                 catalog.models.Add(new PartyCatalog.Model { name = pet.Key, prefab = pet.Value });
-            if (bakedPets.Count < 6) missing += 6 - bakedPets.Count;
+            if (bakedPets.Count < 8) missing += 8 - bakedPets.Count;
 
             GameObject petHouse = PartyPetBuilder.BuildPetHouse();
             if (petHouse != null) catalog.models.Add(new PartyCatalog.Model { name = "prop_pethouse", prefab = petHouse });
@@ -772,12 +817,30 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             for (int i = 0; i < RealSounds.GetLength(0); i++)
             {
                 string name = RealSounds[i, 0];
-                bool longLoop = name.StartsWith("music") || name.StartsWith("weather_") || name == "ambience" || name == "sfx_beach_waves";
+                bool longLoop = name.StartsWith("music") || name.StartsWith("weather_") || name == "ambience" || name == "sfx_beach_waves" || name == "sfx_campfire_loop";
                 AudioClip clip = LoadGmsAudio(RealSounds[i, 1], longLoop ? AudioClipLoadType.Streaming : AudioClipLoadType.DecompressOnLoad,
                     longLoop ? AudioCompressionFormat.Vorbis : AudioCompressionFormat.ADPCM, longLoop ? 0.62f : 0.45f);
                 if (clip == null) { missing++; continue; }
                 PutSound(catalog, name, new[] { clip });
             }
+
+            var petCoos = new List<AudioClip>();
+            foreach (string file in RealPetCoo)
+            {
+                AudioClip clip = LoadGmsAudio("Audio/Pets/" + file, AudioClipLoadType.DecompressOnLoad, AudioCompressionFormat.ADPCM, 0.55f);
+                if (clip == null) missing++;
+                else petCoos.Add(clip);
+            }
+            if (petCoos.Count > 0) PutSound(catalog, "pet_coo", petCoos);
+
+            var petJumps = new List<AudioClip>();
+            foreach (string file in RealPetJump)
+            {
+                AudioClip clip = LoadGmsAudio("Audio/Pets/" + file, AudioClipLoadType.DecompressOnLoad, AudioCompressionFormat.ADPCM, 0.55f);
+                if (clip == null) missing++;
+                else petJumps.Add(clip);
+            }
+            if (petJumps.Count > 0) PutSound(catalog, "pet_jump", petJumps);
 
             // 脚步：固定变体顺序对应地表（草地/木头/石头/泥沙滩），画面层按脚下地表选。
             var realSteps = new List<AudioClip>();
@@ -918,6 +981,23 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             PutSprite(catalog, "nameplate_pink", GmsSprite("UI/Nameplates/pink_hearts", 1024));
             PutSprite(catalog, "nameplate_yellow", GmsSprite("UI/Nameplates/yellow_stars", 1024));
             PutSprite(catalog, "nameplate_sky", GmsSprite("UI/Nameplates/skyblue_sky", 1024));
+
+            // Batch 3: 商场 20 件商品、家园家具、街机萌宠头像与通用功能 2D 图标（限 256px 控制显存）。
+            for (int i = 1; i <= 20; i++)
+                PutSprite(catalog, "shop_item_" + i, GmsSprite("UI/Shop/shop_item_" + i, 256));
+            string[] homeIcons =
+            {
+                "home_ico_bed", "home_ico_couch", "home_ico_chair", "home_ico_table", "home_ico_lamp",
+                "home_ico_book", "home_ico_fire", "home_ico_plant", "home_ico_house", "home_ico_window",
+                "home_ico_bear", "home_ico_wardrobe", "home_ico_kitchen"
+            };
+            for (int i = 0; i < homeIcons.Length; i++)
+                PutSprite(catalog, homeIcons[i], GmsSprite("UI/Home/" + homeIcons[i], 256));
+            for (int i = 0; i < 8; i++)
+                PutSprite(catalog, "arcade_pet_" + i, GmsSprite("UI/Arcade/arcade_pet_" + i, 256));
+            PutSprite(catalog, "icon_camera", GmsSprite("UI/Icons/icon_camera", 128));
+            PutSprite(catalog, "icon_coin_pile", GmsSprite("UI/Icons/icon_coin_pile", 128));
+            PutSprite(catalog, "icon_chest_epic", GmsSprite("UI/Icons/icon_chest_epic", 128));
 
             catalog.uiFont = AssetDatabase.LoadAssetAtPath<Font>(Gms + "Fonts/ZhanKuKuaiLeTi2016.ttf");
             if (catalog.uiFont == null) { Debug.LogError("[派对小岛] 缺少内置中文字体 " + Gms + "Fonts/ZhanKuKuaiLeTi2016.ttf"); missing++; }
@@ -1153,6 +1233,9 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 }
             }
 
+            foreach (KeyValuePair<string, Material> pair in PartyPetBuilder.BuildBasePetSkinMaterials())
+                materials[pair.Key] = pair.Value;
+
             foreach (KeyValuePair<string, Material> pair in materials)
                 catalog.materials.Add(new PartyCatalog.NamedMaterial { name = pair.Key, material = pair.Value });
 
@@ -1208,11 +1291,13 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             return result.Success;
         }
 
-        /// <summary>HybridCLR 流程：Generate All → 编译热更新 DLL → 拷进 AssetRaw/DLL。</summary>
+        /// <summary>HybridCLR 流程：切换目标平台 → Generate All → 编译热更新 DLL → 拷进 AssetRaw/DLL。</summary>
         public static void BuildHybridDlls(BuildTarget target = BuildTarget.StandaloneWindows64)
         {
 #if ENABLE_HYBRIDCLR
             BuildTargetGroup group = target == BuildTarget.Android ? BuildTargetGroup.Android : BuildTargetGroup.Standalone;
+            if (EditorUserBuildSettings.activeBuildTarget != target)
+                EditorUserBuildSettings.SwitchActiveBuildTarget(group, target);
             PlayerSettings.SetScriptingBackend(group, ScriptingImplementation.IL2CPP);
             HybridCLR.Editor.Commands.PrebuildCommand.GenerateAll();
             BuildDLLCommand.BuildAndCopyDlls(target);
@@ -1307,10 +1392,12 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
         [MenuItem("LobbySync/派对小岛/打 Windows 开发包")]
         public static void BuildWindowsPlayer()
         {
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.StandaloneWindows64)
+                EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
 #if ENABLE_HYBRIDCLR
             HybridCLR.Editor.Commands.CompileDllCommand.CompileDll(BuildTarget.StandaloneWindows64);
             HybridCLR.Editor.Commands.LinkGeneratorCommand.GenerateLinkXml(BuildTarget.StandaloneWindows64);
-            BuildDLLCommand.CopyHotUpdateAssembliesToAssetPath();
+            BuildDLLCommand.CopyHotUpdateAssembliesToAssetPath(BuildTarget.StandaloneWindows64);
             AssetDatabase.Refresh();
 #endif
             BuildPlayerImpl(ScriptingImplementation.Mono2x, OutputExe);
@@ -1329,8 +1416,10 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
 
         static void BuildPlayerImpl(ScriptingImplementation backend, string outputExe)
         {
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.StandaloneWindows64)
+                EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
             Build();
-            if (!BuildYooAsset())
+            if (!BuildYooAsset(BuildTarget.StandaloneWindows64))
             {
                 if (Application.isBatchMode) EditorApplication.Exit(1);
                 return;

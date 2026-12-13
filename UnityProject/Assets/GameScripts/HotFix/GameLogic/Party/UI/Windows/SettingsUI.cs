@@ -100,8 +100,8 @@ namespace LobbySync.Demo.PartyIsland
 
             Text resolutionLabel = FindChildComponent<Text>("m_rect_Card/m_btn_Resolution/m_text_Label");
             void RefreshResolution() => resolutionLabel.text = PartySettings.Resolutions[PartySettings.ResolutionIndex, 0] + " × " + PartySettings.Resolutions[PartySettings.ResolutionIndex, 1];
-            resolutionLabel.rectTransform.offsetMin = new Vector2(6f, 12f);
-            resolutionLabel.rectTransform.offsetMax = new Vector2(-6f, -4f);
+            resolutionLabel.rectTransform.offsetMin = new Vector2(6f, 8f);
+            resolutionLabel.rectTransform.offsetMax = new Vector2(-6f, -3f);
             FindChildComponent<Button>("m_rect_Card/m_btn_Resolution").onClick.AddListener(() =>
             {
                 PartyHud.PlaySound("click");

@@ -84,6 +84,15 @@ namespace LobbySync.Demo.PartyIsland
 
         void SpawnPalm(Vector3 pos, float yaw, float height = 4.5f, float lean = 0.8f)
         {
+            string palmKey = ((int)Mathf.Abs(pos.x + pos.z) % 2 == 0) ? "opt_palm_a" : "opt_palm_b";
+            Transform optPalm = SpawnFit(palmKey, pos, yaw, new Vector3(height * 0.78f, height, height * 0.78f));
+            if (optPalm != null)
+            {
+                optPalm.SetParent(archipelagoRoot, true);
+                ApplyFoliageWind(optPalm, 0.09f, 1.75f);
+                RegisterInteractiveProp(InteractKind.PropHarvestTree, "摇椰树", "海滨椰子树", pos, optPalm, 2.6f, 2.5f);
+                return;
+            }
             var holder = new GameObject("palm-tree").transform;
             holder.SetParent(archipelagoRoot, false);
             holder.localPosition = pos;
@@ -284,13 +293,15 @@ namespace LobbySync.Demo.PartyIsland
             if (stall2 != null) RegisterInteractiveProp(InteractKind.PropMallShop, "逛摊", "海滨玩具摊", new Vector3(-27.2f, 0f, 15.2f), stall2, 3.0f, 2.4f, 2);
             if (stall3 != null) RegisterInteractiveProp(InteractKind.PropMallShop, "逛摊", "海滨萌宠摊", new Vector3(-40.5f, 0f, 15.2f), stall3, 3.0f, 2.4f, 3);
 
-            // 海滨沙滩可拾取彩虹贝壳（拾取进背包后可去南岛商场高价卖出）
+            // 海滨沙滩可拾取彩虹贝壳（使用真实 opt_shell 贝壳模型，拾取进背包后可去南岛商场高价卖出）
             Vector3[] beachShells = { new Vector3(-43.2f, 0f, -8.5f), new Vector3(-43.2f, 0f, -1.5f), new Vector3(-43.2f, 0f, 8.5f) };
             for (int i = 0; i < beachShells.Length; i++)
             {
                 Vector3 sp = beachShells[i];
-                GameObject sh = ArchMesh("beach-shell-" + i, ParkMeshes.RoundedBox(new Vector3(0.55f, 0.22f, 0.48f), 0.09f), sp + Vector3.up * 0.11f, i % 2 == 0 ? "coral" : "gold", i * 38f, false);
-                RegisterInteractiveProp(InteractKind.PropHarvestShell, "捡起", "海边彩虹贝壳", sp, sh.transform, 2.4f, 0.95f);
+                Transform shellTr = SpawnFit("opt_shell", sp, i * 48f + 15f, new Vector3(0.65f, 0.36f, 0.65f));
+                if (shellTr != null) shellTr.SetParent(archipelagoRoot, true);
+                else shellTr = ArchMesh("beach-shell-" + i, ParkMeshes.RoundedBox(new Vector3(0.55f, 0.22f, 0.48f), 0.09f), sp + Vector3.up * 0.11f, i % 2 == 0 ? "coral" : "gold", i * 38f, false).transform;
+                RegisterInteractiveProp(InteractKind.PropHarvestShell, "捡起", "海边彩虹贝壳", sp, shellTr, 2.4f, 0.95f);
             }
 
             // 棕榈树与沙滩遮阳伞
@@ -331,7 +342,8 @@ namespace LobbySync.Demo.PartyIsland
                 parkBuoys.Add(buoy);
                 parkBuoyOrigins.Add(pos);
             }
-            Transform westBoat = SpawnFit("opt_boat003", new Vector3(-69.5f, -3.22f, -15.5f), 32f, new Vector3(5.0f, 2.4f, 2.4f));
+            Transform westBoat = SpawnFit("opt_rowboat", new Vector3(-69.5f, -3.22f, -15.5f), 32f, new Vector3(4.8f, 2.1f, 2.3f))
+                ?? SpawnFit("opt_boat003", new Vector3(-69.5f, -3.22f, -15.5f), 32f, new Vector3(5.0f, 2.4f, 2.4f));
             if (westBoat != null) RegisterInteractiveProp(InteractKind.PropBoat, "鸣笛", "西湾帆船", new Vector3(-69.5f, -0.35f, -15.5f), westBoat, 5.2f, 0.95f);
             Transform westBalloon = SpawnFit("prop_balloons_pink", new Vector3(-37.8f, 0.5f, 12.6f), 20f, new Vector3(1.2f, 2.2f, 1.2f));
             if (westBalloon != null)

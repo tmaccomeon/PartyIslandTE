@@ -37,7 +37,8 @@ namespace LobbySync.Demo.PartyIsland
             { "park_door_open", PartySfxGroup.Action }, { "park_door_close", PartySfxGroup.Action }, { "park_sit", PartySfxGroup.Action }, { "park_item_pop", PartySfxGroup.Action },
             { "park_land_soft", PartySfxGroup.Impact }, { "park_trampoline_boing", PartySfxGroup.Impact }, { "park_water_splash", PartySfxGroup.Impact }, { "park_coaster_brake", PartySfxGroup.Impact },
             { "park_glass_step", PartySfxGroup.Step },
-            { "park_coaster_bell", PartySfxGroup.Game }, { "park_coffee_machine", PartySfxGroup.Game }, { "park_cashier", PartySfxGroup.Game }
+            { "park_coaster_bell", PartySfxGroup.Game }, { "park_coffee_machine", PartySfxGroup.Game }, { "park_cashier", PartySfxGroup.Game },
+            { "pet_coo", PartySfxGroup.Action }, { "pet_eat", PartySfxGroup.Action }, { "pet_jump", PartySfxGroup.Action }, { "pet_poof", PartySfxGroup.Action }
         };
 
         readonly PartyCatalog assets;
@@ -48,9 +49,9 @@ namespace LobbySync.Demo.PartyIsland
         readonly AudioSource rainLight, rainHeavy, birds, wind, thunder;
         // 游乐园设施循环音
         readonly AudioSource parkFountain, parkWaterslide, parkCoasterRoll, parkCoasterChain, parkSwingCreak, parkSwim;
-        readonly AudioSource beachWaves;
+        readonly AudioSource beachWaves, campfireLoop;
         float rainLightTarget, rainHeavyTarget, birdsTarget, windTarget, rainDuck;
-        float fountainTarget, waterslideTarget, coasterRollTarget, coasterChainTarget, swingCreakTarget, swimTarget, beachWavesTarget;
+        float fountainTarget, waterslideTarget, coasterRollTarget, coasterChainTarget, swingCreakTarget, swimTarget, beachWavesTarget, campfireTarget;
         readonly AudioSource[] voices = new AudioSource[10];
         readonly AudioSource[] pianoVoices = new AudioSource[4];
         readonly Dictionary<string, float> lastPlayed = new Dictionary<string, float>();
@@ -77,6 +78,7 @@ namespace LobbySync.Demo.PartyIsland
             for (int i = 0; i < voices.Length; i++) voices[i] = Source(false);
             for (int i = 0; i < pianoVoices.Length; i++) pianoVoices[i] = Source(false);
             beachWaves = WeatherLoop("sfx_beach_waves");
+            campfireLoop = WeatherLoop("sfx_campfire_loop");
             rainLight = WeatherLoop("weather_rain_light");
             rainHeavy = WeatherLoop("weather_rain_heavy");
             birds = WeatherLoop("weather_birds");
@@ -167,6 +169,7 @@ namespace LobbySync.Demo.PartyIsland
 
         /// <summary>切换背景音乐（"lobby"、"game"、"results"，空字符串表示淡出）。</summary>
         public void SetBeachWaves(float target) => beachWavesTarget = Mathf.Clamp01(target);
+        public void SetCampfire(float target) => campfireTarget = Mathf.Clamp01(target);
 
         public void PlayPianoNote(int keyIndex, float volume = 0.88f)
         {
@@ -289,6 +292,7 @@ namespace LobbySync.Demo.PartyIsland
             FadeLoop(parkSwingCreak, swingCreakTarget * sfx * 0.3f, deltaTime);
             FadeLoop(parkSwim, swimTarget * sfx * 0.45f, deltaTime);
             FadeLoop(beachWaves, beachWavesTarget * sfx * 0.38f, deltaTime);
+            FadeLoop(campfireLoop, campfireTarget * sfx * 0.55f, deltaTime);
             belt.volume = Mathf.MoveTowards(belt.volume, sfx * beltTarget * 0.35f, deltaTime * 1.5f);
         }
 

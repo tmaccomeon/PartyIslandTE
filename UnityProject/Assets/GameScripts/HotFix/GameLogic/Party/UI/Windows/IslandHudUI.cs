@@ -141,7 +141,7 @@ namespace LobbySync.Demo.PartyIsland
             }
 
             PlacePill(_wardrobeRect, 254f, -136f, "装扮");
-            PlacePill(_shopRect, 364f, -136f, "商场\n" + PartySettings.Wallet.Coins + "币");
+            PlacePill(_shopRect, 364f, -136f, "商场·" + PartySettings.Wallet.Coins + "币");
             PlacePill(_petRect, 254f, -190f, "萌宠");
             PlacePill(_homeRect, 364f, -190f, "家园");
             PlacePill(_photoRect, 254f, -244f, "拍照");
@@ -172,6 +172,7 @@ namespace LobbySync.Demo.PartyIsland
 
             if (gameObject.GetComponent<SafeAreaFitter>() == null)
                 gameObject.AddComponent<SafeAreaFitter>();
+            PartyMobileUiScale.ApplyHud(rectTransform);
         }
 
         public void ToggleTouchChat()
@@ -442,7 +443,7 @@ namespace LobbySync.Demo.PartyIsland
                 _quickToyLabel.text = (_touchMode ? "用·" : "Q 用·") + quickDef.Name + " ×" + PartySettings.Wallet.GetCount(quickId);
             if (_shopLabel != null)
             {
-                string wantShop = (_touchMode ? "商场\n" : "商场 G\n") + PartySettings.Wallet.Coins + "币";
+                string wantShop = (_touchMode ? "商场·" : "商场 G\n") + PartySettings.Wallet.Coins + "币";
                 if (_shopLabel.text != wantShop) _shopLabel.text = wantShop;
             }
 

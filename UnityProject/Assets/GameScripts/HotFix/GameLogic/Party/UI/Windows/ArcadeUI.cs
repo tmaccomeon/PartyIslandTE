@@ -17,7 +17,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             public Button Btn;
             public Image Bg;
-            public Image MoleBadge;
+            public Image MoleBadge, MolePortrait;
             public Text MoleIcon, MoleName, PopDelta;
         }
 
@@ -51,6 +51,7 @@ namespace LobbySync.Demo.PartyIsland
                     Btn = b,
                     Bg = b != null ? b.GetComponent<Image>() : null,
                     MoleBadge = FindChildComponent<Image>(p + "/m_img_Mole"),
+                    MolePortrait = FindChildComponent<Image>(p + "/m_img_Mole/m_img_MolePortrait"),
                     MoleIcon = FindChildComponent<Text>(p + "/m_img_Mole/m_text_MoleIcon"),
                     MoleName = FindChildComponent<Text>(p + "/m_text_MoleName"),
                     PopDelta = FindChildComponent<Text>(p + "/m_text_PopDelta")
@@ -228,10 +229,22 @@ namespace LobbySync.Demo.PartyIsland
                     }
                 }
 
-                if (h.MoleIcon != null && hasMole)
+                if (hasMole)
                 {
                     int v = Mathf.Clamp(st.Variant, 0, PartyArcadeGame.PetIcons.Length - 1);
-                    h.MoleIcon.text = PartyArcadeGame.PetIcons[v];
+                    if (h.MoleIcon != null) h.MoleIcon.text = PartyArcadeGame.PetIcons[v];
+                    if (h.MolePortrait != null)
+                    {
+                        Sprite petSpr = PartyHud.Catalog?.GetSprite("arcade_pet_" + v);
+                        bool hasSpr = petSpr != null;
+                        if (h.MolePortrait.gameObject.activeSelf != hasSpr) h.MolePortrait.gameObject.SetActive(hasSpr);
+                        if (hasSpr)
+                        {
+                            h.MolePortrait.sprite = petSpr;
+                            h.MolePortrait.color = Color.white;
+                            h.MolePortrait.preserveAspect = true;
+                        }
+                    }
                 }
 
                 if (h.MoleName != null)

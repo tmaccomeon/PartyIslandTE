@@ -105,8 +105,52 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 TargetHeight = 0.58f,
                 CollarPos = new Vector3(0f, 0.165f, 0.23f),
                 CollarScale = new Vector3(0.105f, 0.085f, 0.075f)
+            },
+            new PetSpec
+            {
+                Key = "pet_cat",
+                ModelPath = Gms + "Pets/Cat/CatModel.FBX",
+                TexPath = Gms + "Pets/Cat/cat_diffuse.png",
+                IdleClipPath = Gms + "Pets/Cat/CatIdle.anim",
+                RunClipPath = Gms + "Pets/Cat/CatRunning.anim",
+                HappyClipPath = Gms + "Pets/Cat/CatJumping.anim",
+                TargetHeight = 0.56f,
+                CollarPos = new Vector3(0f, 0.18f, 0.21f),
+                CollarScale = new Vector3(0.095f, 0.078f, 0.072f)
+            },
+            new PetSpec
+            {
+                Key = "pet_lizard",
+                ModelPath = Gms + "Pets/Lizard/beaderdDragPet.fbx",
+                TexPath = Gms + "Pets/Lizard/greenandorangeliz.png",
+                IdleClipPath = Gms + "Pets/Lizard/LizIdle.fbx",
+                RunClipPath = Gms + "Pets/Lizard/LizRun.fbx",
+                HappyClipPath = Gms + "Pets/Lizard/LizIdle.fbx",
+                TargetHeight = 0.44f,
+                CollarPos = new Vector3(0f, 0.13f, 0.26f),
+                CollarScale = new Vector3(0.092f, 0.072f, 0.072f)
             }
         };
+
+        static readonly string[] BasePetSkinFiles =
+        {
+            "BasePet_Base_Red.png", "BasePet_Base_Yellow.png", "BasePet_Base_Green.png", "BasePet_Base_Blue.png",
+            "BasePet_Base_Pruple.png", "BasePet_Base_Orange.png", "BasePet_Base_Brown.png", "BasePet_Base_White.png"
+        };
+
+        public static Dictionary<string, Material> BuildBasePetSkinMaterials()
+        {
+            Directory.CreateDirectory(MatDir);
+            var map = new Dictionary<string, Material>();
+            for (int i = 0; i < BasePetSkinFiles.Length; i++)
+            {
+                string texPath = Gms + "Pets/BasePet/Skins/" + BasePetSkinFiles[i];
+                Material m = BuildTexturedMaterial("mat_pet_basepet_skin_" + i, texPath);
+                if (m != null) map["pet_basepet_skin_" + i] = m;
+            }
+            AssetDatabase.SaveAssets();
+            return map;
+        }
 
         public static Dictionary<string, GameObject> BuildAll()
         {

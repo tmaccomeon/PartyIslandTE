@@ -157,7 +157,7 @@ namespace LobbySync.Demo.PartyIsland
                     Color borderColor;
                     Color capColor;
                     string capText;
-                    float botHeight = 160f;
+                    float botHeight = PlatformProfiles.Current.UseTouchControls ? 196f : 160f;
                     if (frame == 1)
                     {
                         borderColor = new Color(0.99f, 0.97f, 0.93f, 0.98f);
@@ -191,8 +191,9 @@ namespace LobbySync.Demo.PartyIsland
                         _captionText.text = capText;
                         _captionText.color = capColor;
                     }
-                    if (_stickerTL != null) _stickerTL.gameObject.SetActive(true);
-                    if (_stickerTR != null) _stickerTR.gameObject.SetActive(true);
+                    bool showTopStickers = !PlatformProfiles.Current.UseTouchControls;
+                    if (_stickerTL != null) _stickerTL.gameObject.SetActive(showTopStickers);
+                    if (_stickerTR != null) _stickerTR.gameObject.SetActive(showTopStickers);
                     if (_stickerL != null) _stickerL.gameObject.SetActive(true);
                     if (_stickerR != null) _stickerR.gameObject.SetActive(true);
                 }

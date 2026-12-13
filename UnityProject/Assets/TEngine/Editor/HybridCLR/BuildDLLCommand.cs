@@ -103,8 +103,8 @@ public static class BuildDLLCommand
 
     public static void CopyAOTHotUpdateDlls(BuildTarget target)
     {
-        CopyAOTAssembliesToAssetPath();
-        CopyHotUpdateAssembliesToAssetPath();
+        CopyAOTAssembliesToAssetPath(target);
+        CopyHotUpdateAssembliesToAssetPath(target);
         
 #if ENABLE_HYBRIDCLR && ENABLE_OBFUZ
         CompileDllCommand.CompileDll(target);
@@ -133,10 +133,11 @@ public static class BuildDLLCommand
         AssetDatabase.Refresh();
     }
 
-    public static void CopyAOTAssembliesToAssetPath()
+    public static void CopyAOTAssembliesToAssetPath() => CopyAOTAssembliesToAssetPath(EditorUserBuildSettings.activeBuildTarget);
+
+    public static void CopyAOTAssembliesToAssetPath(BuildTarget target)
     {
 #if ENABLE_HYBRIDCLR
-        var target = EditorUserBuildSettings.activeBuildTarget;
         string aotAssembliesSrcDir = SettingsUtil.GetAssembliesPostIl2CppStripDir(target);
         string aotAssembliesDstDir = Application.dataPath +"/"+ TEngine.Settings.UpdateSetting.AssemblyTextAssetPath;
 
@@ -155,11 +156,11 @@ public static class BuildDLLCommand
 #endif
     }
 
-    public static void CopyHotUpdateAssembliesToAssetPath()
+    public static void CopyHotUpdateAssembliesToAssetPath() => CopyHotUpdateAssembliesToAssetPath(EditorUserBuildSettings.activeBuildTarget);
+
+    public static void CopyHotUpdateAssembliesToAssetPath(BuildTarget target)
     {
 #if ENABLE_HYBRIDCLR
-        var target = EditorUserBuildSettings.activeBuildTarget;
-
         string hotfixDllSrcDir = SettingsUtil.GetHotUpdateDllsOutputDirByTarget(target);
         string hotfixAssembliesDstDir = Application.dataPath +"/"+ TEngine.Settings.UpdateSetting.AssemblyTextAssetPath;
         foreach (var dll in SettingsUtil.HotUpdateAssemblyFilesExcludePreserved)
