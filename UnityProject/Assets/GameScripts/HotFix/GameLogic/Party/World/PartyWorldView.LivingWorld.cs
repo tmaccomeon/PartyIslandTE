@@ -148,6 +148,7 @@ namespace LobbySync.Demo.PartyIsland
                     flameGo.transform.position = pos + Vector3.up * 0.22f;
                     flameGo.transform.localScale = Vector3.one * 0.92f;
                     foreach (Collider c in flameGo.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
+                    SanitizeCampfireFx(flameGo);
                     flameGo.SetActive(false);
                 }
 
@@ -170,6 +171,46 @@ namespace LobbySync.Demo.PartyIsland
                     AlwaysLit = false
                 });
                 RegisterInteractiveProp(InteractKind.PropToy, "烤烤火", names[i], pos, pit, 2.8f, 1.35f);
+            }
+        }
+
+        void SanitizeCampfireFx(GameObject flameGo)
+        {
+            if (flameGo == null) return;
+            foreach (Transform t in flameGo.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == "Fire_1")
+                    t.localPosition = new Vector3(t.localPosition.x, Mathf.Min(t.localPosition.y, 0.36f), t.localPosition.z);
+            }
+            foreach (ParticleSystem ps in flameGo.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                ParticleSystem.MainModule main = ps.main;
+                main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+                ParticleSystem.CollisionModule col = ps.collision;
+                if (col.enabled && col.type == ParticleSystemCollisionType.World) col.enabled = false;
+                ParticleSystemRenderer r = ps.GetComponent<ParticleSystemRenderer>();
+                if (r != null)
+                {
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    r.receiveShadows = false;
+                    Material sm = r.sharedMaterial;
+                    if (sm != null && sm.HasProperty("_Usedepth") && sm.GetFloat("_Usedepth") > 0f)
+                    {
+                        var clone = new Material(sm);
+                        clone.SetFloat("_Usedepth", 0f);
+                        r.sharedMaterial = clone;
+                    }
+                }
+                if (ps.gameObject.name == "Smoke")
+                {
+                    Material smokeMat = assets.GetMaterial("fx_smoke");
+                    if (r != null && smokeMat != null) r.sharedMaterial = smokeMat;
+                    ParticleSystem.TextureSheetAnimationModule sheet = ps.textureSheetAnimation;
+                    sheet.enabled = false;
+                    main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.58f, 0.54f, 0.52f, 0.34f), new Color(0.48f, 0.46f, 0.45f, 0.22f));
+                    main.startSize = new ParticleSystem.MinMaxCurve(0.40f, 0.78f);
+                    main.startLifetime = new ParticleSystem.MinMaxCurve(1.1f, 1.8f);
+                }
             }
         }
 
@@ -791,8 +832,8 @@ namespace LobbySync.Demo.PartyIsland
             }
 
             // 7. 夜场海岛篝火（黄昏与夜晚自动点燃跳跃火焰并伴随温暖摇曳光效）
-            bool campfireLit = night > 0.22f;
-            float fireStrength = Mathf.InverseLerp(0.22f, 0.65f, night);
+            bool campfireLit = night > 0.22f || Weather.TimeLook.Sunset > 0.35f;
+            float fireStrength = Mathf.Max(Mathf.InverseLerp(0.22f, 0.65f, night), Weather.TimeLook.Sunset * 0.85f);
             for (int i = 0; i < livingCampfires.Count; i++)
             {
                 CampfireSpot cf = livingCampfires[i];

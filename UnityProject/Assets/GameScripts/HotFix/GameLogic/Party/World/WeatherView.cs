@@ -14,13 +14,21 @@ namespace LobbySync.Demo.PartyIsland
     {
         public static int ShotLockOverride = -2;
         public static int LocalWeatherOverride = -2;
+        public static int ServerWeatherOverride = -2;
+        public static bool HasServerEnvironment;
         public static int TimeOverride = -1;
         public static int PreviewFrameOffset;
+
+        public static int EffectiveUiWeather =>
+            ShotLockOverride >= -1 ? ShotLockOverride :
+            (LocalWeatherOverride >= -1 ? LocalWeatherOverride :
+            (HasServerEnvironment ? ServerWeatherOverride : -1));
 
         public static int LockFor(PartySim sim)
         {
             if (ShotLockOverride >= -1) return ShotLockOverride;
             if (LocalWeatherOverride >= -1) return LocalWeatherOverride;
+            if (HasServerEnvironment && ServerWeatherOverride >= -1) return ServerWeatherOverride;
             return sim != null ? sim.WeatherLock : -1;
         }
 
@@ -28,6 +36,8 @@ namespace LobbySync.Demo.PartyIsland
         {
             ShotLockOverride = -2;
             LocalWeatherOverride = -2;
+            ServerWeatherOverride = -2;
+            HasServerEnvironment = false;
             TimeOverride = -1;
             PreviewFrameOffset = 0;
         }
@@ -536,6 +546,13 @@ namespace LobbySync.Demo.PartyIsland
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Box;
             shape.scale = new Vector3(26f, 6f, 26f);
+            ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
+            col.enabled = true;
+            var mistGrad = new Gradient();
+            mistGrad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.22f), new GradientAlphaKey(1f, 0.70f), new GradientAlphaKey(0f, 1f) });
+            col.color = mistGrad;
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -587,6 +604,7 @@ namespace LobbySync.Demo.PartyIsland
             lr.startWidth = 0.72f;
             lr.endWidth = 0.16f;
             lr.material = material;
+            if (lr.material != null && lr.material.HasProperty("_Usedepth")) lr.material.SetFloat("_Usedepth", 0f);
             lr.startColor = new Color(0.82f, 0.92f, 1f, 0.98f);
             lr.endColor = new Color(0.60f, 0.80f, 1f, 0.85f);
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

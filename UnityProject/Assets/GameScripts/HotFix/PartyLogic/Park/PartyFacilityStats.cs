@@ -13,11 +13,11 @@ namespace LobbySync.Demo.PartyIsland
     {
         public static readonly string[] Names =
         {
-            "滑梯", "水滑梯", "秋千", "过山车", "椅子", "蹦床", "游泳", "喷泉", "饮料", "商品", "假山登顶", "推秋千", "收银"
+            "滑梯", "水滑梯", "秋千", "过山车", "椅子", "蹦床", "游泳", "喷泉", "饮料", "商品", "假山登顶", "推秋千", "收银", "摩天轮"
         };
 
         public const int Slide = 0, WaterSlide = 1, Swing = 2, Coaster = 3, Seat = 4, Trampoline = 5, Swim = 6, Fountain = 7,
-            Drink = 8, Goods = 9, RockTop = 10, SwingPush = 11, Checkout = 12;
+            Drink = 8, Goods = 9, RockTop = 10, SwingPush = 11, Checkout = 12, FerrisWheel = 13;
 
         public readonly int[] Counts = new int[Names.Length];
         readonly Dictionary<int, int> lastBounceFrame = new Dictionary<int, int>();
@@ -51,6 +51,7 @@ namespace LobbySync.Demo.PartyIsland
                             case RideKind.Swing: Counts[Swing]++; break;
                             case RideKind.Coaster: Counts[Coaster]++; break;
                             case RideKind.Seat: Counts[Seat]++; break;
+                            case RideKind.FerrisWheel: Counts[FerrisWheel]++; break;
                         }
                         break;
                     case PartyEventKind.Bounce:

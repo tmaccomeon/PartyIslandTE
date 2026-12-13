@@ -9,7 +9,8 @@ namespace LobbySync.Demo.PartyIsland.Rides
         WaterSlide = 2,
         Swing = 3,
         Coaster = 4,
-        Seat = 5
+        Seat = 5,
+        FerrisWheel = 6
     }
 
     /// <summary>玩家身上的通用乘坐状态：坐在哪种设施、第几个、哪个座位。</summary>
@@ -75,7 +76,7 @@ namespace LobbySync.Demo.PartyIsland.Rides
         public static bool AutoBoard(RideKind kind) => kind == RideKind.Slide || kind == RideKind.WaterSlide;
 
         /// <summary>这种设施能不能自己按跳离开（滑梯不能，只能滑到底）。</summary>
-        public static bool JumpLeaves(RideKind kind) => kind == RideKind.Swing || kind == RideKind.Coaster || kind == RideKind.Seat;
+        public static bool JumpLeaves(RideKind kind) => kind == RideKind.Swing || kind == RideKind.Coaster || kind == RideKind.Seat || kind == RideKind.FerrisWheel;
 
         public static bool CanBoard(in RideState current, RideKind kind, in BoardContext context)
         {

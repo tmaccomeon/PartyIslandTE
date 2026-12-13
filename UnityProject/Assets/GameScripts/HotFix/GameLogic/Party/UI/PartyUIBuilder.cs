@@ -356,10 +356,13 @@ namespace LobbySync.Demo.PartyIsland
             statusText.lineSpacing = 1.3f;
             Icon(assets, "m_img_StallDot", status, "round", TR, new Vector2(-18f, -16f), 14f, Good);
             RectTransform weatherBtn = Box("m_btn_WeatherToggle", status, TR, TR, new Vector2(-12f, -48f), new Vector2(114f, 44f));
-            MakeButton(assets, weatherBtn, "button_grey", "", 14, font);
+            MakeButton(assets, weatherBtn, "button", "", 14, font);
             Icon(assets, "m_img_WeatherIcon", weatherBtn, "weather_sunny", CC, new Vector2(-34f, 1f), 24f, Color.white);
-            Text envLbl = LabelAt(font, "m_text_EnvBadge", weatherBtn, CC, CC, new Vector2(14f, 1f), new Vector2(76f, 34f), "晴·白天", 13, TextAnchor.MiddleCenter, Color.white, true);
+            Text envLbl = LabelAt(font, "m_text_EnvBadge", weatherBtn, CC, CC, new Vector2(14f, 1f), new Vector2(76f, 34f), "晴·白天", 13, TextAnchor.MiddleCenter, Color.white, false);
             envLbl.fontStyle = FontStyle.Bold;
+            var envOutline = envLbl.gameObject.AddComponent<Outline>();
+            envOutline.effectColor = new Color(0.05f, 0.11f, 0.24f, 0.88f);
+            envOutline.effectDistance = new Vector2(1.2f, -1.2f);
 
             RectTransform gear = Box("m_btn_Gear", hud, TR, TR, new Vector2(-24f, -24f), new Vector2(72f, 66f));
             MakeButton(assets, gear, "button", "", 20, font);
@@ -391,6 +394,8 @@ namespace LobbySync.Demo.PartyIsland
             Sprite(assets, chat, "panel", Color.white);
             Text chatText = Label(font, "m_text_Chat", chat, "", 20, TextAnchor.LowerLeft, Color.white);
             chatText.rectTransform.offsetMin = new Vector2(18f, 72f);
+            chatText.rectTransform.offsetMax = new Vector2(-18f, -18f);
+            chatText.verticalOverflow = VerticalWrapMode.Truncate;
             MakeInput(assets, font, Box("m_input_Chat", chat, BL, BL, new Vector2(12f, 12f), new Vector2(346f, 50f)), "按回车聊天", 20, 40);
             MakeButton(assets, Box("m_btn_ChatSend", chat, BR, BR, new Vector2(-12f, 10f), new Vector2(104f, 54f)), "button", "发送", 21, font);
 
@@ -443,8 +448,8 @@ namespace LobbySync.Demo.PartyIsland
             MakeButton(assets, photoRestore, "button", "H 显示界面 · V 返回", 16, font);
             photoRestore.gameObject.SetActive(false);
 
-            // 环境控制浮窗（点击左上角天气按钮展开；放在商场/家园按钮右侧不重叠）
-            RectTransform envPanel = Box("m_go_EnvPanel", hud, TL, TL, new Vector2(376f, -140f), new Vector2(384f, 134f));
+            // 环境控制浮窗（点击左上角天气按钮展开；放在左下聊天栏上方、商城/家园下方不与顶部横幅重叠）
+            RectTransform envPanel = Box("m_go_EnvPanel", hud, TL, TL, new Vector2(24f, -372f), new Vector2(384f, 134f));
             Sprite(assets, envPanel, "panel", Color.white);
             LabelAt(font, "m_text_EnvTitle", envPanel, TC, TC, new Vector2(0f, -8f), new Vector2(356f, 22f), "环境调节 · T 切时段 · Y 切天气", 14, TextAnchor.MiddleCenter, Color.white, true);
             string[] timeBtnNames = { "m_btn_TimeAuto", "m_btn_TimeDay", "m_btn_TimeSunset", "m_btn_TimeNight" };
@@ -1161,7 +1166,8 @@ namespace LobbySync.Demo.PartyIsland
             (ParkGroup.Swing, "park_mapicon_swing"),
             (ParkGroup.Coaster, "park_mapicon_coaster"),
             (ParkGroup.WaterPark, "park_mapicon_waterpark"),
-            (ParkGroup.GlassWalk, "park_mapicon_glasswalk")
+            (ParkGroup.GlassWalk, "park_mapicon_glasswalk"),
+            (ParkGroup.FerrisWheel, "park_mapicon_coaster")
         };
 
         /// <summary>角落小地图与 M 键大地图窗口。</summary>
@@ -1236,6 +1242,7 @@ namespace LobbySync.Demo.PartyIsland
                     case ParkGroup.Coaster: dx = 0f; dy = 4f; ldx = 0f; ldy = 10f; labelAbove = true; break;
                     case ParkGroup.WaterPark: dx = 10f; dy = -16f; ldx = 14f; ldy = -36f; labelAbove = false; break;
                     case ParkGroup.GlassWalk: dx = 10f; dy = 12f; ldx = 16f; ldy = 22f; labelAbove = true; break;
+                    case ParkGroup.FerrisWheel: dx = 0f; dy = 4f; ldx = 0f; ldy = 12f; labelAbove = true; break;
                 }
                 Icon(assets, "BigIcon_" + i, bigMap, MinimapIcons[i].sprite, CC, new Vector2(ix + dx, iy + dy), 18f, Color.white);
                 Text lbl = labelAbove

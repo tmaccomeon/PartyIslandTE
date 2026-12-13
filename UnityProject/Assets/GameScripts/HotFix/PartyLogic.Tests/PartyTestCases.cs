@@ -23,7 +23,9 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 new KeyValuePair<string, Action>("派对小岛·配置：登录时校验数值配置哈希，不一致的客户端被拒绝", ConfigHashReject),
                 new KeyValuePair<string, Action>("派对小岛·机器人分散到多座岛屿：西岛、南岛、北岛、家园岛、游乐园均有造访且抢金币可连开多轮", BotsSpreadAcrossIslands),
                 new KeyValuePair<string, Action>("人卡人修复·迎面对走与撞静止角色均平滑错身通过，不互相卡死且保持确定性", CharacterSoftSlideAndDeterminism),
-                new KeyValuePair<string, Action>("局域网联机·跨设备场景服地址重定向、UDP房间广播编解码与回环自动发现", LanSceneHostRedirectAndDiscoveryCodec)
+                new KeyValuePair<string, Action>("局域网联机·跨设备场景服地址重定向、UDP房间广播编解码与回环自动发现", LanSceneHostRedirectAndDiscoveryCodec),
+                new KeyValuePair<string, Action>("新增玩法·二段跳与快照一致、房主天气时段同步、双人同乘海滨摩天轮", DoubleJumpFerrisWheelAndWeatherSync),
+                new KeyValuePair<string, Action>("多人同步·家园沙发坐姿床上卧姿热气球状态、家具布局与泡泡机道具特效广播", MultiplayerInteractionSync)
             };
             cases.AddRange(ParkCases());
             return cases;
@@ -218,22 +220,31 @@ namespace LobbySync.Demo.PartyIsland.Tests
             rig.Set(1, 0, 0, PartyInput.Jump);
             rig.Run(1);
             rig.Set(1, 0, 0);
-            Check(rig.Count(PartyEventKind.Jump) == jumpsBefore + 1, "在空中不能二段跳");
+            Check(rig.Count(PartyEventKind.Jump) == jumpsBefore + 2, "在空中按跳应该能触发一次二段跳");
+            rig.Run(3);
+            rig.Set(1, 0, 0, PartyInput.Jump);
+            rig.Run(1);
+            rig.Set(1, 0, 0);
+            Check(rig.Count(PartyEventKind.Jump) == jumpsBefore + 2, "用完二段跳后在空中不能三段跳");
             guard = 0;
             while (!edge.Grounded && guard++ < 120) rig.Run(1);
             int landed = rig.Count(PartyEventKind.Jump);
             rig.Set(1, 0, 0, PartyInput.Jump);
             rig.Run(1);
             rig.Set(1, 0, 0);
-            Check(rig.Count(PartyEventKind.Jump) == landed + 1, "落地后应该能再跳");
+            rig.Run(4);
+            rig.Set(1, 0, 0, PartyInput.Jump);
+            rig.Run(1);
+            rig.Set(1, 0, 0);
+            Check(rig.Count(PartyEventKind.Jump) == landed + 2, "落地后应该能再跳并使用二段跳");
             guard = 0;
             while (edge.Velocity.Y.Raw >= 0 && guard++ < 60) rig.Run(1);
-            while (edge.Position.Y > F(3, 10) && guard++ < 120) rig.Run(1);
+            while (!edge.Grounded && edge.Position.Y > F(25, 100) && guard++ < 120) rig.Run(1);
             rig.Set(1, 0, 0, PartyInput.Jump);
             rig.Run(1);
             rig.Set(1, 0, 0);
             rig.Run(6);
-            Check(rig.Count(PartyEventKind.Jump) == landed + 2, "落地前一点点按下的跳应该在落地后生效");
+            Check(rig.Count(PartyEventKind.Jump) == landed + 3, "落地前一点点按下的跳应该在落地后生效");
             rig.Run(60);
 
             rig.Teleport(1, F(-6), F(0), F(3));
@@ -867,10 +878,10 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 Check(a.Position == p.Slide.Position(rig.Sim.Park.Slide), "滑的时候身体应该正好在滑道上");
             }
             rig.Set(1, 0, 0);
-            Check(!p.Ride.Riding && ticks >= 40 && ticks <= 150, "滑梯应该 1.3~5 秒滑完，实际 " + ticks + " 帧");
-            Check(Fix64.Abs(a.Position.X - F(38)) < F(1, 10) && a.Position.Z < F(-99, 10) && a.Position.Z > F(-21, 2) && a.Position.Y < F(3, 10),
+            Check(!p.Ride.Riding && ticks >= 16 && ticks <= 120, "滑梯应该 0.5~4 秒滑完，实际 " + ticks + " 帧");
+            Check(Fix64.Abs(a.Position.X - F(38)) < F(1, 10) && a.Position.Z < F(-99, 10) && a.Position.Z > F(-115, 10) && a.Position.Y < F(3, 10),
                 "滑到底应该在 (38, 0, -10) 附近，实际 " + a.Position);
-            Check(top <= F(9) && top > F(3), "途中最快应该在 3~9 米/秒之间，实际 " + top);
+            Check(top <= F(9) && top > F(4), "途中最快应该在 4~9 米/秒之间，实际 " + top);
             Check(a.Velocity.Z < -Fix64.One, "放下时应该带着向南的速度，实际 " + a.Velocity);
             rig.Run(40);
             Check(a.Grounded && a.Position.Y.Raw == 0 && p.State == PartyPlayerState.Normal && !a.NoCollide && a.Position.Z < F(-10),
@@ -885,9 +896,9 @@ namespace LobbySync.Demo.PartyIsland.Tests
             Check(WalkTo(rig, 1, 5825, -660, false, 200, () => p.Ride.Kind == RideKind.WaterSlide), "走进水滑梯入口应该自动开滑");
             ticks = 0;
             while (p.Ride.Riding && ticks < 400) { rig.Run(1); ticks++; }
-            Check(!p.Ride.Riding && ticks >= 40 && ticks <= 200, "水滑梯应该几秒内滑完，实际 " + ticks + " 帧");
+            Check(!p.Ride.Riding && ticks >= 30 && ticks <= 160, "水滑梯应该在 1~5.3 秒内刺激滑完，实际 " + ticks + " 帧");
             Fix64 exitSpeed = Fix64.Sqrt(a.Velocity.X * a.Velocity.X + a.Velocity.Z * a.Velocity.Z);
-            Check(exitSpeed > F(4), "水滑梯终点不减速，实际离开速度 " + exitSpeed);
+            Check(exitSpeed > F(5), "水滑梯终点应保持高速冲出，实际离开速度 " + exitSpeed);
             int wait = 0;
             while (p.Water.State != WaterState.Swimming && wait < 150) { rig.Run(1); wait++; }
             Check(p.Water.State == WaterState.Swimming && p.State == PartyPlayerState.Swimming, "水滑梯滑完应该落进深水区游泳，实际 " + a.Position);
@@ -1037,10 +1048,11 @@ namespace LobbySync.Demo.PartyIsland.Tests
             rig.Set(1, 0, 0);
             int lapTicks = sim.Park.Coaster.LapTicks;
             Check(lap + dwell >= lapTicks && lap <= lapTicks + 2, "一圈帧数应该等于校准值 " + lapTicks + "，实际 " + lap);
-            Check(lapTicks >= 750 && lapTicks <= 900, "一圈应该在 25~30 秒之间，实际 " + lapTicks + " 帧");
+            Check(lapTicks >= 340 && lapTicks <= 520, "双落差刺激过山车一圈应该在 11.3~17.3 秒之间，实际 " + lapTicks + " 帧");
             Check(sim.Coaster.Phase == CoasterPhase.Station && sim.Coaster.Laps == 1 && rig.Count(PartyEventKind.CoasterArrive) == 1, "跑完一圈应该回站");
             Check(sim.Coaster.HeadS == sim.Park.Coaster.StationS, "回站后车头应该正好停在站台位置");
-            Check(highest > F(6), "轨道最高处应该有 7 米左右，乘客最高到 " + highest);
+            Check(highest > F(10), "轨道最高峰应超 10 米，乘客最高到 " + highest);
+            Check(fastest > F(6), "俯冲极速应超 6 米/秒，实际 " + fastest);
 
             rig.Run(3);
             if (sim.GetPlayer(1).Ride.Riding) Press(rig, 1, PartyInput.Jump);
@@ -1079,7 +1091,7 @@ namespace LobbySync.Demo.PartyIsland.Tests
             }
             Check(peaks.Count >= 6, "按着跳应该一直弹，实际弹了 " + peaks.Count + " 次");
             Check(peaks[1] > peaks[0] && peaks[2] > peaks[1], "按着跳应该越弹越高：" + peaks[0] + " → " + peaks[1] + " → " + peaks[2]);
-            Check(highest <= F(6) && highest > F(53, 10), "最高应该接近但不超过 6 米，实际 " + highest);
+            Check(highest <= F(9) && highest > F(78, 10), "最高应该接近但不超过 8.7 米，实际 " + highest);
             Check(peaks[peaks.Count - 1] == peaks[peaks.Count - 2], "到上限后每次一样高");
             string up = peaks[0] + " → " + peaks[1] + " → " + peaks[2] + " → " + peaks[3] + " 米，上限 " + highest + " 米";
 
@@ -1322,7 +1334,7 @@ namespace LobbySync.Demo.PartyIsland.Tests
             var rig = new Rig();
             FixBody a = rig.Join(1);
             rig.Run(20);
-            rig.Teleport(1, C(5000), C(200), C(2500));
+            rig.Teleport(1, C(5000), C(200), C(3500));
             rig.Run(150);
             Check(rig.Count(PartyEventKind.Respawn) == 1 && a.Position.X > F(37) && a.Position.X < F(43) && a.Position.Z > F(6) && a.Position.Z < F(10) && a.Position.Y > -Fix64.One,
                 "在游乐园旁边掉海应该回到游乐园的重生点，实际 " + a.Position);
@@ -2337,6 +2349,291 @@ namespace LobbySync.Demo.PartyIsland.Tests
                         Check(scanner.Rooms[0].InstanceId == "host0002" && scanner.Rooms[0].HostName == "女儿的手机", "环回扫描房间信息不匹配");
                     }
                 }
+            }
+        }
+
+        static void DoubleJumpFerrisWheelAndWeatherSync()
+        {
+            // ---- 1. 二段跳、低矮山洞禁用、蹦床重置与快照一致性 ----
+            var rig = new Rig();
+            var mirror = new LockstepWorld<PartyInput>(new PartySim(), new PartyInputCodec());
+            rig.Mirror = mirror;
+            FixBody p1 = rig.Join(1);
+            rig.Teleport(1, F(0), F(0), F(0));
+            rig.Run(5);
+
+            // 单跳最高点
+            int singleBefore = rig.Count(PartyEventKind.Jump);
+            Press(rig, 1, PartyInput.Jump);
+            Fix64 singlePeak = Fix64.Zero;
+            for (int i = 0; i < 30; i++) { rig.Run(1); if (p1.Position.Y > singlePeak) singlePeak = p1.Position.Y; }
+            Check(rig.Count(PartyEventKind.Jump) == singleBefore + 1, "单次跳跃应只发出 1 次 Jump 事件");
+            while (!p1.Grounded) rig.Run(1);
+
+            // 二段跳高度明显更高，且第 3 次空中按跳不再生效
+            Press(rig, 1, PartyInput.Jump);
+            rig.Run(5);
+            int beforeDouble = rig.Count(PartyEventKind.Jump);
+            Press(rig, 1, PartyInput.Jump);
+            Check(rig.Count(PartyEventKind.Jump) == beforeDouble + 1, "空中首次二段跳必须触发");
+            Check(rig.Sim.GetPlayer(1).AirJumpsUsed == 1, "二段跳后 AirJumpsUsed 应为 1");
+
+            // 空中做快照回放验证（恢复后仍记住 AirJumpsUsed == 1，不能再次三段跳）
+            var snapWriter = new ByteWriter();
+            rig.Sim.Save(snapWriter);
+            var restoredSim = new PartySim();
+            restoredSim.Load(new ByteReader(snapWriter.ToArray()));
+            Check(restoredSim.GetPlayer(1).AirJumpsUsed == 1, "快照恢复后应保留 AirJumpsUsed=1 状态");
+
+            rig.Run(2);
+            int afterDouble = rig.Count(PartyEventKind.Jump);
+            Press(rig, 1, PartyInput.Jump);
+            Check(rig.Count(PartyEventKind.Jump) == afterDouble, "空中用完二段跳后不应允许三段跳");
+            Fix64 doublePeak = Fix64.Zero;
+            for (int i = 0; i < 35; i++) { rig.Run(1); if (p1.Position.Y > doublePeak) doublePeak = p1.Position.Y; }
+            Check(doublePeak > singlePeak + F(1, 2), "二段跳峰值高度应显著高于单跳，single=" + singlePeak + " double=" + doublePeak);
+            while (!p1.Grounded) rig.Run(1);
+
+            // 蹦床弹起会重置二段跳次数
+            FixBox tramp = PartyParkLevel.Trampolines[0];
+            Fix64 tx = (tramp.Min.X + tramp.Max.X) / 2, tz = (tramp.Min.Z + tramp.Max.Z) / 2;
+            rig.Teleport(1, tx, F(1), tz);
+            rig.Run(2);
+            Press(rig, 1, PartyInput.Jump); // 先把空中跳用掉
+            int guard = 0;
+            while (rig.Count(PartyEventKind.Bounce) == 0 && guard++ < 80) rig.Run(1);
+            Check(rig.Count(PartyEventKind.Bounce) >= 1, "落上蹦床应触发弹起");
+            Check(rig.Sim.GetPlayer(1).AirJumpsUsed == 0, "蹦床弹起后应重置 AirJumpsUsed=0");
+            int jumpPreTramp = rig.Count(PartyEventKind.Jump);
+            Press(rig, 1, PartyInput.Jump);
+            Check(rig.Count(PartyEventKind.Jump) == jumpPreTramp + 1, "蹦床弹起重置后在空中应可再次二段跳");
+            rig.Run(40);
+            while (!p1.Grounded) rig.Run(1);
+
+            // 山洞低顶区禁止起跳和二段跳
+            rig.Teleport(1, F(67), F(0), F(12));
+            rig.Run(4);
+            int caveJumps = rig.Count(PartyEventKind.Jump);
+            Press(rig, 1, PartyInput.Jump);
+            Check(rig.Count(PartyEventKind.Jump) == caveJumps, "山洞低矮触发区内不应允许起跳");
+            Check(rig.World.ComputeHash() == mirror.ComputeHash(), "二段跳全流程双端状态哈希必须一致");
+
+            // ---- 2. 房主天气/时段同步（非房主禁止覆盖 + 迟到玩家登录补同步）----
+            var network = new MemoryNetwork { DefaultLatencyMs = 5 };
+            var server = new PartyServer(network.CreateServer(), network.CreateServer(),
+                new PartyServerOptions { BusinessPort = 7892, ScenePort = 7893, AdvertisedScenePort = 7893, Config = PartyConfig.Default });
+            server.Start();
+            PartyClient host = null, guest = null, late = null;
+            try
+            {
+                host = new PartyClient(network.CreateClient(), network.CreateClient(), "房主爸爸");
+                guest = new PartyClient(network.CreateClient(), network.CreateClient(), "女儿小可");
+                host.Start("memory", 7892);
+                guest.Start("memory", 7892);
+                for (int i = 0; i < 80 && (host.PlayerId <= 0 || guest.PlayerId <= 0); i++)
+                {
+                    network.Advance(10); server.Update(0.01); host.Update(0.01); guest.Update(0.01);
+                }
+                Check(host.PlayerId > 0 && guest.PlayerId > 0, "房主与访客应登录成功");
+                server.HostPlayerId = host.PlayerId;
+
+                guest.SendEnvironment(3, 2);
+                for (int i = 0; i < 20; i++)
+                {
+                    network.Advance(10); server.Update(0.01); host.Update(0.01); guest.Update(0.01);
+                }
+                Check(!server.HasServerEnvironment && !host.HasServerEnvironment && !guest.HasServerEnvironment,
+                    "非房主发送环境修改 RPC 必须被服务端忽略");
+
+                host.SendEnvironment(3, 2);
+                for (int i = 0; i < 20; i++)
+                {
+                    network.Advance(10); server.Update(0.01); host.Update(0.01); guest.Update(0.01);
+                }
+                Check(host.HasServerEnvironment && host.ServerWeatherOverride == 3 && host.ServerTimeOverride == 2,
+                    "房主端应确认同步天气=3、时段=2");
+                Check(guest.HasServerEnvironment && guest.ServerWeatherOverride == 3 && guest.ServerTimeOverride == 2,
+                    "已在线客户端必须同步收到房主的天气=3、时段=2");
+
+                late = new PartyClient(network.CreateClient(), network.CreateClient(), "迟到嘉宾");
+                late.Start("memory", 7892);
+                for (int i = 0; i < 80 && (!late.HasServerEnvironment || late.PlayerId <= 0); i++)
+                {
+                    network.Advance(10); server.Update(0.01); host.Update(0.01); guest.Update(0.01); late.Update(0.01);
+                }
+                Check(late.HasServerEnvironment && late.ServerWeatherOverride == 3 && late.ServerTimeOverride == 2,
+                    "房主改完环境后新进房的客户端登录即应同步当前天气=3、时段=2");
+
+                host.SendEnvironment(-1, -1);
+                for (int i = 0; i < 20; i++)
+                {
+                    network.Advance(10); server.Update(0.01); host.Update(0.01); guest.Update(0.01); late.Update(0.01);
+                }
+                Check(host.ServerWeatherOverride == -1 && guest.ServerWeatherOverride == -1 && late.ServerWeatherOverride == -1 && guest.ServerTimeOverride == -1,
+                    "房主切回自动天气与自动昼夜时全体客户端应同步恢复 -1");
+            }
+            finally
+            {
+                late?.Stop();
+                guest?.Stop();
+                host?.Stop();
+                server.Stop();
+            }
+
+            // ---- 3. 海滨摩天轮：双人同舱乘坐、旋转上升、快照校验与安全下车 ----
+            var ferrisRig = new Rig();
+            var ferrisMirror = new LockstepWorld<PartyInput>(new PartySim(), new PartyInputCodec());
+            ferrisRig.Mirror = ferrisMirror;
+            var stats = new PartyFacilityStats();
+            FixBody r1 = ferrisRig.Join(1), r2 = ferrisRig.Join(2);
+            ferrisRig.Teleport(1, F(53), F(0), F(23));
+            ferrisRig.Teleport(2, F(54), F(0), F(23));
+            ferrisRig.Run(3);
+
+            ferrisRig.Set(1, 0, 0, PartyInput.Grab);
+            ferrisRig.Run(1);
+            ferrisRig.Set(1, 0, 0);
+            stats.Observe(ferrisRig.Sim);
+            Check(ferrisRig.Sim.GetPlayer(1).Ride.Kind == RideKind.FerrisWheel, "站在摩天轮入口按互动应成功上车");
+
+            ferrisRig.Set(2, 0, 0, PartyInput.Grab);
+            ferrisRig.Run(1);
+            ferrisRig.Set(2, 0, 0);
+            stats.Observe(ferrisRig.Sim);
+            PartyPlayer rp1 = ferrisRig.Sim.GetPlayer(1), rp2 = ferrisRig.Sim.GetPlayer(2);
+            Check(rp2.Ride.Kind == RideKind.FerrisWheel && (rp1.Ride.Seat / 2) == (rp2.Ride.Seat / 2) && rp1.Ride.Seat != rp2.Ride.Seat,
+                "第 2 位玩家应并排坐在同一只最底端空闲座舱内，seat1=" + rp1.Ride.Seat + " seat2=" + rp2.Ride.Seat);
+            Check(r1.Position.X != r2.Position.X && r1.Position.Y == r2.Position.Y,
+                "同舱双人应左右并排且高度一致");
+
+            for (int t = 0; t < 350; t++) { ferrisRig.Run(1); stats.Observe(ferrisRig.Sim); }
+            Check(ferrisRig.Sim.FerrisWheel.Tick > 300, "摩天轮驱动计数应随帧推进");
+            Check(r1.Position.Y > F(7) && r2.Position.Y == r1.Position.Y,
+                "旋转半圈前双人应随座舱平稳升至高空（>7m），实际 Y=" + r1.Position.Y);
+            Check(ferrisRig.World.ComputeHash() == ferrisMirror.ComputeHash(), "摩天轮运转与乘坐期双端哈希必须一致");
+
+            var ferrisSnap = new ByteWriter();
+            ferrisRig.Sim.Save(ferrisSnap);
+            var ferrisRestored = new PartySim();
+            ferrisRestored.Load(new ByteReader(ferrisSnap.ToArray()));
+            Check(ferrisRestored.FerrisWheel.Tick == ferrisRig.Sim.FerrisWheel.Tick && ferrisRestored.GetPlayer(1).Ride.Kind == RideKind.FerrisWheel,
+                "快照读档后应精确恢复摩天轮转角与乘坐状态");
+
+            ferrisRig.Set(1, 0, 0, PartyInput.Jump);
+            ferrisRig.Set(2, 0, 0, PartyInput.Jump);
+            ferrisRig.Run(1);
+            ferrisRig.Set(1, 0, 0);
+            ferrisRig.Set(2, 0, 0);
+            Check(!ferrisRig.Sim.GetPlayer(1).Ride.Riding && !ferrisRig.Sim.GetPlayer(2).Ride.Riding, "按跳应随时安全离开摩天轮座舱");
+            ferrisRig.Run(20);
+            Check(r1.Grounded && r2.Grounded && r1.Position.Z >= F(20) && r2.Position.Z >= F(20),
+                "下车后双人应稳稳落在海滨栈桥甲板上，pos1=" + r1.Position);
+            Check(stats.Counts[PartyFacilityStats.FerrisWheel] == 2, "设施统计应累计 2 人次乘坐摩天轮");
+            Check(ferrisRig.World.ComputeHash() == ferrisMirror.ComputeHash(), "摩天轮下车落地后双端哈希必须一致");
+        }
+
+        static void MultiplayerInteractionSync()
+        {
+            var network = new MemoryNetwork { DefaultLatencyMs = 5 };
+            var server = new PartyServer(network.CreateServer(), network.CreateServer(),
+                new PartyServerOptions
+                {
+                    BusinessPort = 7894,
+                    ScenePort = 7895,
+                    AdvertisedScenePort = 7895,
+                    Config = PartyConfig.Default,
+                    Rpc = new RpcConfig { SessionTimeoutSeconds = 0.2f }
+                });
+            server.Start();
+            PartyClient host = null, guest = null, late = null;
+            try
+            {
+                void Pump(int ticks)
+                {
+                    for (int i = 0; i < ticks; i++)
+                    {
+                        network.Advance(10);
+                        server.Update(0.01);
+                        host?.Update(0.01);
+                        guest?.Update(0.01);
+                        late?.Update(0.01);
+                    }
+                }
+
+                host = new PartyClient(network.CreateClient(), network.CreateClient(), "房主爸爸");
+                guest = new PartyClient(network.CreateClient(), network.CreateClient(), "女儿小可");
+                host.Start("memory", 7894);
+                guest.Start("memory", 7894);
+                for (int i = 0; i < 80 && (host.PlayerId <= 0 || guest.PlayerId <= 0); i++) Pump(1);
+                Check(host.PlayerId > 0 && guest.PlayerId > 0, "房主与访客应登录成功");
+                server.HostPlayerId = host.PlayerId;
+
+                // 1. 家园沙发坐姿 / 床上卧姿同步（实时 + 迟到补发 + 起身清除 + 断线清除）
+                host.SendPlayerPose(PartyPlayerPoseKind.Sleep, 42100, 450, -37200, 900, 16, 102);
+                Pump(25);
+                Check(guest.Poses.TryGetValue(host.PlayerId, out PartyPlayerPose hp) && hp.Kind == PartyPlayerPoseKind.Sleep && hp.SeatUid == 102 && hp.Xmm == 42100,
+                    "访客应收到房主在家园小床躺下姿态");
+
+                string initialLayout = "v1|1|101|1:11:13:2:1";
+                host.SendHomeLayout(initialLayout);
+                Pump(25);
+                Check(guest.ServerHomeLayout == initialLayout, "访客应收到房主家园家具布局与灯具状态");
+
+                late = new PartyClient(network.CreateClient(), network.CreateClient(), "迟到小伙伴");
+                late.Start("memory", 7894);
+                for (int i = 0; i < 80 && (late.PlayerId <= 0 || string.IsNullOrEmpty(late.ServerHomeLayout)); i++) Pump(1);
+                Check(late.Poses.TryGetValue(host.PlayerId, out PartyPlayerPose latePose) && latePose.Kind == PartyPlayerPoseKind.Sleep && latePose.SeatUid == 102,
+                    "迟到加入的玩家登录即应看到房主当前的床卧姿态");
+                Check(late.ServerHomeLayout == initialLayout, "迟到加入的玩家登录即应收到房主家园最新家具布局");
+
+                host.SendPlayerPose(PartyPlayerPoseKind.None, 0, 0, 0, 0, 0, 0);
+                Pump(25);
+                Check(!guest.Poses.ContainsKey(host.PlayerId) && !late.Poses.ContainsKey(host.PlayerId),
+                    "玩家起身后应清除全体客户端的坐卧姿态缓存");
+
+                guest.SendPlayerPose(PartyPlayerPoseKind.Sit, 47000, 380, -39600, 1800, 16, 205);
+                Pump(25);
+                Check(host.Poses.TryGetValue(guest.PlayerId, out PartyPlayerPose gp) && gp.Kind == PartyPlayerPoseKind.Sit && gp.SeatUid == 205,
+                    "房主应看到访客坐在沙发上");
+
+                int guestId = guest.PlayerId;
+                guest.Stop();
+                guest = null;
+                Pump(35);
+                Check(!host.Poses.ContainsKey(guestId) && !late.Poses.ContainsKey(guestId),
+                    "客户端断线退出后服务端应自动清除其坐卧姿态缓存");
+
+                // 2. 泡泡机玩具 / 路灯 / 场景物件交互动作广播
+                int actionFrom = 0, actionKind = 0, actionParam = 0, ax = 0, az = 0;
+                late.OnWorldAction = (fromId, kind, param, x, y, z) =>
+                {
+                    actionFrom = fromId;
+                    actionKind = kind;
+                    actionParam = param;
+                    ax = x;
+                    az = z;
+                };
+                host.SendWorldAction(PartyWorldActionKind.ShopToy, 6, 1200, 500, 3400);
+                Pump(25);
+                Check(actionFrom == host.PlayerId && actionKind == PartyWorldActionKind.ShopToy && actionParam == 6 && ax == 1200 && az == 3400,
+                    "迟到玩家应收到房主使用彩虹泡泡机 (id=6) 的广播动作");
+
+                host.SendWorldAction(PartyWorldActionKind.LampSet, 1, 33850, 0, 5500);
+                Pump(25);
+                Check(actionKind == PartyWorldActionKind.LampSet && actionParam == 1 && ax == 33850 && az == 5500,
+                    "开闭路灯状态应广播同步给其他在线客户端");
+
+                string updatedLayout = "v1|2|102|1:11:13:2:0;10:15:13:1:1";
+                host.SendHomeLayout(updatedLayout);
+                Pump(25);
+                Check(late.ServerHomeLayout == updatedLayout, "在线更改家园布置与灯具应实时同步给其他客户端");
+            }
+            finally
+            {
+                late?.Stop();
+                guest?.Stop();
+                host?.Stop();
+                server.Stop();
             }
         }
     }

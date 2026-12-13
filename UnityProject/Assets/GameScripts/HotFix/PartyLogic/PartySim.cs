@@ -87,6 +87,8 @@ namespace LobbySync.Demo.PartyIsland
         public int AirTicks;
         /// <summary>跳跃键还被记着多少帧。</summary>
         public int JumpBuffer;
+        /// <summary>当前腾空周期已用空中二段跳次数（0 或 1）。</summary>
+        public int AirJumpsUsed;
         /// <summary>是否在本局小游戏里。</summary>
         public bool InGame;
         /// <summary>本局得分。</summary>
@@ -402,11 +404,13 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     players[i].WasGrounded = false;
                     players[i].AirTicks = Math.Min(players[i].AirTicks + 1, 10000);
+                    players[i].AirJumpsUsed = 0;
                     continue;
                 }
                 if (body.Grounded && !players[i].WasGrounded && body.HeldBy == 0) Emit(PartyEventKind.Land, players[i].Id, 0, body.Position);
                 players[i].WasGrounded = body.Grounded;
                 players[i].AirTicks = body.Grounded ? 0 : Math.Min(players[i].AirTicks + 1, 10000);
+                if (body.Grounded) players[i].AirJumpsUsed = 0;
             }
 
             UpdateGame();
@@ -519,6 +523,7 @@ namespace LobbySync.Demo.PartyIsland
                 player.State = PartyPlayerState.Swimming;
                 player.Emote = 0;
                 player.JumpBuffer = 0;
+                player.AirJumpsUsed = 0;
                 if (body.Carrying != 0) physics.Release(player.Id);
             }
             else if (player.State == PartyPlayerState.Swimming) player.State = PartyPlayerState.Normal;
@@ -543,13 +548,23 @@ namespace LobbySync.Demo.PartyIsland
             // 山洞里顶太低（物理没有天花板），不让起跳。
             if (physics.IsInside(PartyParkLevel.CaveLowCeilingTrigger, player.Id)) player.JumpBuffer = 0;
             bool canJump = !swimming && (body.Grounded || (player.AirTicks <= coyoteTicks && body.Velocity.Y.Raw <= 0));
-            if (player.JumpBuffer > 0 && canJump)
+            bool canDoubleJump = !swimming && !canJump && player.AirJumpsUsed < 1 && player.AirTicks > 0;
+            if (player.JumpBuffer > 0 && (canJump || canDoubleJump))
             {
                 player.JumpBuffer = 0;
                 player.AirTicks = coyoteTicks + 1;
-                body.Velocity.Y = JumpSpeed;
+                if (canDoubleJump)
+                {
+                    player.AirJumpsUsed++;
+                    body.Velocity.Y = JumpSpeed * F(92, 100);
+                    Emit(PartyEventKind.Jump, player.Id, 1, body.Position);
+                }
+                else
+                {
+                    body.Velocity.Y = JumpSpeed;
+                    Emit(PartyEventKind.Jump, player.Id, 0, body.Position);
+                }
                 body.Grounded = false;
-                Emit(PartyEventKind.Jump, player.Id, 0, body.Position);
             }
 
             var forward = new FixVec3(player.FacingX, Fix64.Zero, player.FacingZ);
@@ -570,8 +585,9 @@ namespace LobbySync.Demo.PartyIsland
                 }
                 else
                 {
-                    // 手上拿着饮料或商品时不能再抓别的；身边没有可抓的东西时，抓举键就是互动键。
+                    // 手上拿着饮料或商品时不能再抓别的；在摩天轮登乘区优先上车；身边没有可抓的东西时，抓举键就是互动键。
                     int item = carryables.HeldBy(player.Id);
+                    if (item == 0 && TryBoardFerrisWheel(player, body)) return;
                     int target = item != 0 ? 0 : physics.FindGrabTarget(player.Id, forward, GrabRange);
                     if (target == 0) Interact(player, body, item);
                     else if (physics.Grab(player.Id, target))
@@ -582,6 +598,7 @@ namespace LobbySync.Demo.PartyIsland
                             grabbed.State = PartyPlayerState.Normal;
                             grabbed.Emote = 0;
                             grabbed.HeldTicks = 0;
+                            grabbed.AirJumpsUsed = 0;
                             if (Phase == PartyGamePhase.Playing && CurrentMode == PartyMiniGameMode.CrownHold && CrownHolderId == target)
                             {
                                 if (player.InGame) TransferCrown(player.Id, target, body.Position);
@@ -656,6 +673,8 @@ namespace LobbySync.Demo.PartyIsland
                 if (body == null || body.HeldBy != 0 || body.NoCollide || body.Velocity.Y.Raw > 0) continue;
                 body.Velocity.Y = SpringSpeed;
                 body.Grounded = false;
+                PartyPlayer sprungPlayer = GetPlayer(e.BodyId);
+                if (sprungPlayer != null) sprungPlayer.AirJumpsUsed = 0;
                 Emit(PartyEventKind.Spring, e.BodyId, e.TriggerId - PartyLevel.FirstSpringTrigger, body.Position);
             }
         }
@@ -680,6 +699,7 @@ namespace LobbySync.Demo.PartyIsland
                     player.State = PartyPlayerState.Normal;
                     player.Timer = 0;
                     player.Emote = 0;
+                    player.AirJumpsUsed = 0;
                 }
                 else if (PartyLevel.TryGetProp(body.Id, out PartyPropSpawn prop))
                 {
@@ -976,6 +996,7 @@ namespace LobbySync.Demo.PartyIsland
                 writer.WriteBool(p.WasGrounded);
                 writer.WriteInt(p.AirTicks);
                 writer.WriteInt(p.JumpBuffer);
+                writer.WriteInt(p.AirJumpsUsed);
                 writer.WriteBool(p.InGame);
                 writer.WriteInt(p.Score);
                 writer.WriteInt(p.TotalCoins);
@@ -1031,6 +1052,7 @@ namespace LobbySync.Demo.PartyIsland
                 p.WasGrounded = reader.ReadBool();
                 p.AirTicks = reader.ReadInt();
                 p.JumpBuffer = reader.ReadInt();
+                p.AirJumpsUsed = reader.ReadInt();
                 p.InGame = reader.ReadBool();
                 p.Score = reader.ReadInt();
                 p.TotalCoins = reader.ReadInt();

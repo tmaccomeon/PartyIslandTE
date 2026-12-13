@@ -39,6 +39,12 @@ namespace LobbySync.Demo.PartyIsland
             PartyHud.PlaySound("toast");
         }
 
+        public void Clear()
+        {
+            _toastTime = 0f;
+            if (_toast != null) _toast.SetActive(false);
+        }
+
         protected override void OnUpdate()
         {
             if (!_toast.activeSelf) return;

@@ -112,6 +112,8 @@ def main():
         (41.2, 0.6, 62, 2.4),
         (60.2, 2.4, 62, 12.8),
         (62, -4, 63.6, 0.6),
+        (44.0, 17.2, 60.2, 18.8),
+        (51.4, 17.2, 54.6, 20.0),
     ]
     for r in roads:
         rect(d, r[0], r[1], r[2], r[3], (238, 228, 202, 255))
@@ -150,6 +152,13 @@ def main():
     rect(d, 57, -19, 64, -5, (118, 218, 245, 255))  # Shallow
     rect(d, 64, -19, 73, -5, (72, 172, 232, 255))   # Deep
     rect(d, 54, -12, 73, -10, (198, 242, 255, 225), (130, 190, 225, 255), 2)  # Full Glass walk across pool
+
+    # Ferris Wheel Waterfront Pier (x 45..61, z 20..30)
+    rect(d, 45, 20, 61, 30, (218, 178, 126, 255), (146, 108, 66, 255), 2)
+    fx, fz = w2p(53.0, 25.5)
+    r_px = 5.5 * PIXELS_PER_METER
+    d.ellipse([fx - r_px, fz - r_px * 0.42, fx + r_px, fz + r_px * 0.42], fill=(255, 244, 214, 210), outline=(235, 108, 120, 255), width=3)
+    d.line([(fx - r_px, fz), (fx + r_px, fz)], fill=(214, 152, 64, 255), width=2)
 
     base_path = os.path.join(UI_OUT, "minimap_base.png")
     img.save(base_path)

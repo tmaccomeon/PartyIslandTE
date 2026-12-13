@@ -43,6 +43,8 @@ namespace LobbySync.Demo.PartyIsland
         public static readonly PartyWalletState Wallet = new PartyWalletState();
         public static readonly PartyHomeState Home = new PartyHomeState();
         public static readonly PartyQuestState Quests = new PartyQuestState();
+        static bool usingRemoteHomeLayout;
+        static string personalHomeBackup = "";
 
         static string TodayKey() => DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -82,6 +84,8 @@ namespace LobbySync.Demo.PartyIsland
             ArcadeBestScore = 0;
             QuickUseItemId = 0;
             LastLanHost = "";
+            usingRemoteHomeLayout = false;
+            personalHomeBackup = "";
             Wallet.Reset(PartyShop.DefaultCoins);
             Home.ApplyStarterLayout(false);
             Quests.ResetAll(TodayKey());
@@ -151,12 +155,35 @@ namespace LobbySync.Demo.PartyIsland
             PlayerPrefs.SetString(Prefix + "last_lan_host", LastLanHost ?? "");
             PlayerPrefs.SetInt(Prefix + "coins", Wallet.Coins);
             PlayerPrefs.SetString(Prefix + "bag", Wallet.SerializeBag());
-            PlayerPrefs.SetString(Prefix + "home_data", Home.Serialize());
+            PlayerPrefs.SetString(Prefix + "home_data", usingRemoteHomeLayout ? personalHomeBackup : Home.Serialize());
             PlayerPrefs.SetString(Prefix + "quests", Quests.Serialize());
             PlayerPrefs.Save();
             ApplyToAudioModule();
             Changed?.Invoke();
             GameEvent.Get<ISettingsEvent>()?.OnSettingsChanged();
+        }
+
+        /// <summary>加入他人房间时临时应用房主的家园摆设，不覆盖本地玩家自己的存档。</summary>
+        public static void ApplyRemoteHomeLayout(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return;
+            if (!usingRemoteHomeLayout)
+            {
+                personalHomeBackup = Home.Serialize();
+                usingRemoteHomeLayout = true;
+            }
+            Home.Deserialize(raw);
+            Changed?.Invoke();
+        }
+
+        /// <summary>退回登录页或恢复本地房主身份时还原自己的本地家园存档。</summary>
+        public static void RestorePersonalHomeLayout()
+        {
+            if (!usingRemoteHomeLayout) return;
+            usingRemoteHomeLayout = false;
+            if (!Home.Deserialize(personalHomeBackup)) Home.ApplyStarterLayout(false);
+            personalHomeBackup = "";
+            Changed?.Invoke();
         }
 
         public static void AddWalletCoins(int delta, bool save = true)
@@ -233,8 +260,12 @@ namespace LobbySync.Demo.PartyIsland
                 PlayerPrefs.DeleteKey(Prefix + key);
         }
 
-        /// <summary>把画质设置应用到引擎。</summary>
-        public static void ApplyQuality() => PlatformProfiles.Current.Quality.GetTier(Quality).Apply();
+        /// <summary>把画质设置应用到引擎，并统一关闭软粒子避免贴地特效被深度裁切。</summary>
+        public static void ApplyQuality()
+        {
+            PlatformProfiles.Current.Quality.GetTier(Quality).Apply();
+            QualitySettings.softParticles = false;
+        }
 
         /// <summary>把分辨率和全屏设置应用到窗口。只在玩家主动改设置时调用，启动时不调用（不覆盖命令行指定的窗口大小）。</summary>
         public static void ApplyDisplay()

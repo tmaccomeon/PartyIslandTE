@@ -16,6 +16,7 @@ namespace LobbySync.Demo.PartyIsland
         SwingInput[] swingInputs;
         int[] swingPushers;
         Coaster coaster;
+        FerrisWheel ferrisWheel;
         Seat[] seats;
         readonly Carryables carryables = new Carryables();
         readonly List<RideState> riderScratch = new List<RideState>();
@@ -32,6 +33,8 @@ namespace LobbySync.Demo.PartyIsland
         public IReadOnlyList<Swing> Swings => swings;
         /// <summary>过山车的状态（阶段、剩余帧、车头弧长、速度、圈数）。</summary>
         public Coaster Coaster => coaster;
+        /// <summary>海滨摩天轮的当前转角帧计数。</summary>
+        public FerrisWheel FerrisWheel => ferrisWheel;
         /// <summary>椅子的状态（谁坐着），下标和 Park.Seats 对应。</summary>
         public IReadOnlyList<Seat> Seats => seats;
         /// <summary>饮料和商品。</summary>
@@ -60,6 +63,7 @@ namespace LobbySync.Demo.PartyIsland
             swingInputs = new SwingInput[swings.Length];
             swingPushers = new int[swings.Length];
             coaster.Reset(park.Coaster);
+            ferrisWheel = default(FerrisWheel);
             seats = new Seat[park.Seats.Length];
         }
 
@@ -89,6 +93,7 @@ namespace LobbySync.Demo.PartyIsland
             CoasterResult result = coaster.Step(park.Coaster);
             if (result.Departed) Emit(PartyEventKind.CoasterDepart, 0, 0, CoasterCar(0).Position);
             if (result.Arrived) Emit(PartyEventKind.CoasterArrive, 0, 0, CoasterCar(0).Position);
+            ferrisWheel.Step(park.FerrisWheel);
 
             IReadOnlyList<CarryItem> items = carryables.Items;
             for (int i = 0; i < items.Count; i++)
@@ -121,8 +126,10 @@ namespace LobbySync.Demo.PartyIsland
             if (result.Leaped)
             {
                 player.JumpBuffer = 0;
+                player.AirJumpsUsed = 0;
                 Emit(PartyEventKind.WaterLeap, player.Id, 0, body.Position);
             }
+            if (result.State != WaterState.Land) player.AirJumpsUsed = 0;
             if (before == WaterState.Land && result.State != WaterState.Land)
                 Emit(PartyEventKind.WaterEnter, player.Id, (int)result.State, body.Position, ToMilli(-input.VelocityY));
             else if (before != WaterState.Land && result.State == WaterState.Land)
@@ -136,6 +143,15 @@ namespace LobbySync.Demo.PartyIsland
         static bool PlayerFree(PartyPlayer player, FixBody body) =>
             player.State == PartyPlayerState.Normal && body.HeldBy == 0 && body.Carrying == 0;
 
+        bool TryBoardFerrisWheel(PartyPlayer player, FixBody body)
+        {
+            if (!PlayerFree(player, body) || !physics.IsInside(PartyParkLevel.FerrisBoardTrigger, player.Id)) return false;
+            riderScratch.Clear();
+            for (int i = 0; i < players.Count; i++) riderScratch.Add(players[i].Ride);
+            int seat = ferrisWheel.FindBestBoardSeat(riderScratch, park.FerrisWheel);
+            return seat >= 0 && Board(player, body, RideKind.FerrisWheel, 0, seat, true);
+        }
+
         bool Board(PartyPlayer player, FixBody body, RideKind kind, int rideId, int seat, bool interact)
         {
             var context = new BoardContext { InZone = true, InteractPressed = interact, SeatFree = true, RideOpen = true, PlayerFree = PlayerFree(player, body) };
@@ -144,6 +160,7 @@ namespace LobbySync.Demo.PartyIsland
             player.Timer = 0;
             player.Emote = 0;
             player.JumpBuffer = 0;
+            player.AirJumpsUsed = 0;
             body.NoCollide = true;
             body.Velocity = FixVec3.Zero;
             body.MoveVelocity = FixVec3.Zero;
@@ -162,6 +179,7 @@ namespace LobbySync.Demo.PartyIsland
             player.State = PartyPlayerState.Normal;
             player.AirTicks = coyoteTicks + 1;
             player.JumpBuffer = 0;
+            player.AirJumpsUsed = 0;
             body.NoCollide = false;
             body.Position = position;
             body.Velocity = velocity;
@@ -227,6 +245,8 @@ namespace LobbySync.Demo.PartyIsland
                     return;
                 }
             }
+
+            if (TryBoardFerrisWheel(player, body)) return;
 
             int chair = FindFreeChair(body.Position);
             if (chair >= 0)
@@ -339,6 +359,13 @@ namespace LobbySync.Demo.PartyIsland
                     if (result.StoodUp) Unboard(player, body, park.SeatExits[index], FixVec3.Zero);
                     break;
                 }
+                case RideKind.FerrisWheel:
+                {
+                    var leave = new LeaveContext { JumpPressed = jump, RideAllowsLeave = true };
+                    if (!RideRules.CanLeave(in player.Ride, in leave)) break;
+                    Unboard(player, body, ferrisWheel.ExitPosition(park.FerrisWheel, player.Ride.Seat), FixVec3.Zero);
+                    break;
+                }
             }
         }
 
@@ -396,6 +423,12 @@ namespace LobbySync.Demo.PartyIsland
                         Face(player, config.FacingX, config.FacingZ);
                         break;
                     }
+                    case RideKind.FerrisWheel:
+                    {
+                        body.Position = ferrisWheel.SeatPosition(park.FerrisWheel, player.Ride.Seat);
+                        Face(player, Fix64.Zero, -Fix64.One);
+                        break;
+                    }
                 }
                 body.Velocity = FixVec3.Zero;
                 body.MoveVelocity = FixVec3.Zero;
@@ -437,6 +470,7 @@ namespace LobbySync.Demo.PartyIsland
                         body.Grounded = false;
                         player.JumpBuffer = 0;
                         player.AirTicks = coyoteTicks + 1;
+                        player.AirJumpsUsed = 0;
                         Emit(PartyEventKind.Bounce, player.Id, t, body.Position, ToMilli(speed));
                         break;
                     }
@@ -463,6 +497,7 @@ namespace LobbySync.Demo.PartyIsland
             writer.WriteInt(WeatherLock);
             for (int i = 0; i < swings.Length; i++) swings[i].WriteTo(writer);
             coaster.WriteTo(writer);
+            ferrisWheel.WriteTo(writer);
             for (int i = 0; i < seats.Length; i++) seats[i].WriteTo(writer);
             carryables.WriteTo(writer);
         }
@@ -472,6 +507,7 @@ namespace LobbySync.Demo.PartyIsland
             WeatherLock = reader.ReadInt();
             for (int i = 0; i < swings.Length; i++) swings[i].ReadFrom(reader);
             coaster.ReadFrom(reader);
+            ferrisWheel.ReadFrom(reader);
             for (int i = 0; i < seats.Length; i++) seats[i].ReadFrom(reader);
             carryables.ReadFrom(reader);
         }

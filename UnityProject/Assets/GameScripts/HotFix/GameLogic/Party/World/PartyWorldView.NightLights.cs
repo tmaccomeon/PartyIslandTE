@@ -184,6 +184,40 @@ namespace LobbySync.Demo.PartyIsland
             AddGlowHalo(parent, bulbPos, Mathf.Max(haloSize, 1.15f));
         }
 
+        public void SetLampNear(Vector3 basePos, bool lit)
+        {
+            bool found = false;
+            int state = lit ? 1 : -1;
+            for (int i = 0; i < nightBulbs.Count; i++)
+            {
+                GlowBulb b = nightBulbs[i];
+                if (b.Position.sqrMagnitude < 0.01f) continue;
+                float dx = b.Position.x - basePos.x, dz = b.Position.z - basePos.z;
+                if (dx * dx + dz * dz > 2.6f * 2.6f || Mathf.Abs(b.Position.y - basePos.y) > 4.2f) continue;
+                b.OverrideState = state;
+                nightBulbs[i] = b;
+                found = true;
+            }
+            if (!found && lit && root != null)
+            {
+                Vector3 fallbackPos = basePos + Vector3.up * 2.38f;
+                AddGlowBulbAndHalo(root, "night-lamp-dyn-" + nightBulbs.Count, fallbackPos, 1.45f, 0.48f);
+                int idx = nightBulbs.Count - 1;
+                GlowBulb b = nightBulbs[idx];
+                b.OverrideState = 1;
+                nightBulbs[idx] = b;
+            }
+            for (int i = 0; i < nightHalos.Count; i++)
+            {
+                GlowHalo h = nightHalos[i];
+                if (h.Position.sqrMagnitude < 0.01f) continue;
+                float dx = h.Position.x - basePos.x, dz = h.Position.z - basePos.z;
+                if (dx * dx + dz * dz > 2.6f * 2.6f || Mathf.Abs(h.Position.y - basePos.y) > 4.2f) continue;
+                h.OverrideState = state;
+                nightHalos[i] = h;
+            }
+        }
+
         public bool ToggleLampNear(Vector3 basePos)
         {
             float baseGlow = Weather != null ? Mathf.Clamp01(Weather.TimeLook.LampGlow + Weather.Look.RainAmount * 0.25f + lighthousePulseBoost) : 0f;

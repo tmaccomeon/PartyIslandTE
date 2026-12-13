@@ -4,6 +4,7 @@ using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using YooAsset;
 using YooAsset.Editor;
@@ -723,9 +724,57 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             return path;
         }
 
+        static void EnsureAlwaysIncludedShaders()
+        {
+            Object[] assetsAtPath = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+            if (assetsAtPath == null || assetsAtPath.Length == 0 || assetsAtPath[0] == null) return;
+            var so = new SerializedObject(assetsAtPath[0]);
+            SerializedProperty prop = so.FindProperty("m_AlwaysIncludedShaders");
+            if (prop == null) return;
+
+            var existing = new HashSet<Shader>();
+            for (int i = 0; i < prop.arraySize; i++)
+            {
+                Shader s = prop.GetArrayElementAtIndex(i).objectReferenceValue as Shader;
+                if (s != null) existing.Add(s);
+            }
+
+            string[] required =
+            {
+                "Standard",
+                "Legacy Shaders/Particles/Additive",
+                "Legacy Shaders/Particles/Additive (Soft)",
+                "Legacy Shaders/Particles/Alpha Blended",
+                "Legacy Shaders/Particles/Alpha Blended Premultiply",
+                "Mobile/Particles/Additive",
+                "Mobile/Particles/Alpha Blended",
+                "Particles/Standard Unlit",
+                "Skybox/Panoramic"
+            };
+
+            bool changed = false;
+            foreach (string shaderName in required)
+            {
+                Shader s = Shader.Find(shaderName);
+                if (s == null || existing.Contains(s)) continue;
+                int idx = prop.arraySize;
+                prop.InsertArrayElementAtIndex(idx);
+                prop.GetArrayElementAtIndex(idx).objectReferenceValue = s;
+                existing.Add(s);
+                changed = true;
+            }
+
+            if (changed)
+            {
+                so.ApplyModifiedPropertiesWithoutUndo();
+                AssetDatabase.SaveAssets();
+            }
+        }
+
         [MenuItem("LobbySync/派对小岛/生成资源目录和场景")]
         public static void Build()
         {
+            EnsureAlwaysIncludedShaders();
             Directory.CreateDirectory(Generated + "Materials");
             AssetDatabase.Refresh();
             var catalog = ScriptableObject.CreateInstance<PartyCatalog>();
@@ -1078,13 +1127,13 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 { "fx_star", Particle("fx_star", particles + "star_06.png", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
                 { "fx_spark", Particle("fx_spark", particles + "spark_04.png", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
                 { "fx_circle", Particle("fx_circle", particles + "circle_02.png", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
-                { "fx_water_ring", ParticleAdditive("fx_water_ring", particles + "circle_02.png", new Color(0.55f, 0.64f, 0.70f, 0.65f)) },
-                { "fx_water_drop", ParticleAdditive("fx_water_drop", particles + "circle_05.png", new Color(0.60f, 0.68f, 0.74f, 0.75f)) },
-                { "fx_water_mist", ParticleAdditive("fx_water_mist", particles + "smoke_07.png", new Color(0.48f, 0.54f, 0.58f, 0.50f)) },
+                { "fx_water_ring", ParticleAdditive("fx_water_ring", particles + "circle_02.png", new Color(0.42f, 0.48f, 0.52f, 0.48f)) },
+                { "fx_water_drop", ParticleAdditive("fx_water_drop", particles + "circle_05.png", new Color(0.45f, 0.50f, 0.54f, 0.55f)) },
+                { "fx_water_mist", Particle("fx_water_mist", particles + "smoke_07.png", new Color(0.75f, 0.86f, 0.94f, 0.36f)) },
                 { "fx_magic", Particle("fx_magic", particles + "magic_03.png", new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
                 { "fx_confetti", Particle("fx_confetti", WhiteTexture(), new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
                 { "fx_heart", Particle("fx_heart", EnsureHeartTexture(), new Color(0.5f, 0.5f, 0.5f, 0.5f)) },
-                { "fx_dressup_star", ParticleAdditive("fx_dressup_star", particles + "star_08.png", new Color(1f, 0.92f, 0.55f, 0.9f)) },
+                { "fx_dressup_star", ParticleAdditive("fx_dressup_star", particles + "star_08.png", new Color(0.50f, 0.46f, 0.28f, 0.50f)) },
                 { "night_glow", Save("night_glow", new Material(Shader.Find("PartyIsland/NightGlow"))) },
                 { "light_beam", Save("light_beam", new Material(Shader.Find("PartyIsland/LightBeam"))) },
                 { "post_process", CustomShaderMaterial("post_process", "Hidden/PartyIsland/PostProcess") },
@@ -1093,19 +1142,52 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 { "home_ghost_bad", ParkTransparent("home_ghost_bad", new Color(0.98f, 0.34f, 0.34f), 0.55f, 0.05f, null, false) },
                 { "home_grid_mat", ParkTransparent("home_grid_mat", new Color(1f, 1f, 1f), 0.38f, 0.02f, null, false) }
             };
-            // Hovl Studio 与金币拾取特效材质（直接引用源材质资产，shader/贴图依赖会随 AssetBundle 一起收集）。
-            void AddExternalMaterial(string key, string relative)
+            // 克隆并修正第三方特效材质（保持 ThirdParty/GmsAssets 原文件只读，清除 _Usedepth 隐身缺陷、压低过曝与暗边）。
+            void CloneExternalMaterial(string key, string relative, System.Action<Material> patch)
             {
-                Material material = AssetDatabase.LoadAssetAtPath<Material>(Gms + relative);
-                if (material == null) { Debug.LogError("[派对小岛] 缺少特效材质 " + Gms + relative); missing++; return; }
-                materials[key] = material;
+                Material src = AssetDatabase.LoadAssetAtPath<Material>(Gms + relative);
+                if (src == null) { Debug.LogError("[派对小岛] 缺少特效材质 " + Gms + relative); missing++; return; }
+                var clone = new Material(src);
+                patch?.Invoke(clone);
+                materials[key] = Save(key, clone);
             }
-            AddExternalMaterial("fx_circle_rainbow", "Hovl/Resources/Materials/CircleRainbow15cg.mat");
-            AddExternalMaterial("fx_star_hovl", "Hovl/Resources/Materials/Star12bcg.mat");
-            AddExternalMaterial("fx_flash", "Hovl/Resources/Materials/Flash30bcg.mat");
-            AddExternalMaterial("fx_trail", "Hovl/Resources/Materials/Trail55bcg.mat");
-            AddExternalMaterial("fx_glow", "Hovl/Resources/Materials/Glow1cg.mat");
-            AddExternalMaterial("fx_coin_sparkle", "CoinPickup/Mat_Sparkle.mat");
+            CloneExternalMaterial("fx_circle_rainbow", "Hovl/Resources/Materials/CircleRainbow15cg.mat", m =>
+            {
+                if (m.HasProperty("_Usedepth")) m.SetFloat("_Usedepth", 0f);
+                if (m.HasProperty("_Emission")) m.SetFloat("_Emission", 1.6f);
+            });
+            CloneExternalMaterial("fx_star_hovl", "Hovl/Resources/Materials/Star12bcg.mat", m =>
+            {
+                if (m.HasProperty("_Usedepth")) m.SetFloat("_Usedepth", 0f);
+                if (m.HasProperty("_Emission")) m.SetFloat("_Emission", 1.8f);
+            });
+            CloneExternalMaterial("fx_flash", "Hovl/Resources/Materials/Flash30bcg.mat", m =>
+            {
+                Texture tex = m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null;
+                Shader addCg = Shader.Find("Hovl/Particles/Add_CenterGlow") ?? Shader.Find("Legacy Shaders/Particles/Additive");
+                if (addCg != null) m.shader = addCg;
+                if (tex != null && m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+                if (m.HasProperty("_Usedepth")) m.SetFloat("_Usedepth", 0f);
+                if (m.HasProperty("_Emission")) m.SetFloat("_Emission", 2.0f);
+            });
+            CloneExternalMaterial("fx_trail", "Hovl/Resources/Materials/Trail55bcg.mat", m =>
+            {
+                if (m.HasProperty("_Usedepth")) m.SetFloat("_Usedepth", 0f);
+                if (m.HasProperty("_Emission")) m.SetFloat("_Emission", 1.6f);
+            });
+            CloneExternalMaterial("fx_glow", "Hovl/Resources/Materials/Glow1cg.mat", m =>
+            {
+                if (m.HasProperty("_Usedepth")) m.SetFloat("_Usedepth", 0f);
+                if (m.HasProperty("_Emission")) m.SetFloat("_Emission", 2.0f);
+            });
+            CloneExternalMaterial("fx_coin_sparkle", "CoinPickup/Mat_Sparkle.mat", m =>
+            {
+                Texture tex = m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null;
+                Shader add = Shader.Find("Legacy Shaders/Particles/Additive");
+                if (add != null) m.shader = add;
+                if (tex != null && m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+                if (m.HasProperty("_TintColor")) m.SetColor("_TintColor", new Color(0.50f, 0.44f, 0.24f, 0.55f));
+            });
 
             foreach (string customName in new[] { "post_process", "foliage_wind" })
                 if (!materials.TryGetValue(customName, out Material cm) || cm == null) { Debug.LogError("[派对小岛] 着色器材质缺失 " + customName); missing++; materials.Remove(customName); }

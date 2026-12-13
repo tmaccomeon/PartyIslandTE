@@ -390,7 +390,21 @@ namespace LobbySync.Physics
             {
                 FixBody b = bodies[i];
                 if (b.HeldBy != 0 || b.NoCollide) continue;
-                for (int k = 0; k < boxes.Count; k++) PushOutOfBox(b, boxes[k]);
+                long hxRaw = (b.Shape == FixShape.Box ? b.HalfX : b.Radius).Raw;
+                long hzRaw = (b.Shape == FixShape.Box ? b.HalfZ : b.Radius).Raw;
+                long byMin = b.Position.Y.Raw, byMax = byMin + b.Height.Raw;
+                long bxMin = b.Position.X.Raw - hxRaw, bxMax = b.Position.X.Raw + hxRaw;
+                long bzMin = b.Position.Z.Raw - hzRaw, bzMax = b.Position.Z.Raw + hzRaw;
+                for (int k = 0; k < boxes.Count; k++)
+                {
+                    FixBox box = boxes[k];
+                    if (byMin >= box.Max.Y.Raw || byMax <= box.Min.Y.Raw ||
+                        bxMax <= box.Min.X.Raw || bxMin >= box.Max.X.Raw ||
+                        bzMax <= box.Min.Z.Raw || bzMin >= box.Max.Z.Raw) continue;
+                    PushOutOfBox(b, box);
+                    bxMin = b.Position.X.Raw - hxRaw; bxMax = b.Position.X.Raw + hxRaw;
+                    bzMin = b.Position.Z.Raw - hzRaw; bzMax = b.Position.Z.Raw + hzRaw;
+                }
                 for (int k = 0; k < platforms.Count; k++) PushOutOfBox(b, platforms[k].Box);
                 if (Config.ClampToWorld)
                 {
@@ -437,7 +451,19 @@ namespace LobbySync.Physics
             b.GroundKind = FixGround.None;
             b.GroundIndex = 0;
 
-            for (int k = 0; k < boxes.Count; k++) ResolveBox(b, boxes[k], previousY, boxes[k].Max.Y, FixGround.StaticBox, k);
+            long hxRaw = (b.Shape == FixShape.Box ? b.HalfX : b.Radius).Raw;
+            long hzRaw = (b.Shape == FixShape.Box ? b.HalfZ : b.Radius).Raw;
+            long bxMin = b.Position.X.Raw - hxRaw, bxMax = b.Position.X.Raw + hxRaw;
+            long bzMin = b.Position.Z.Raw - hzRaw, bzMax = b.Position.Z.Raw + hzRaw;
+            for (int k = 0; k < boxes.Count; k++)
+            {
+                FixBox box = boxes[k];
+                if (bxMax <= box.Min.X.Raw || bxMin >= box.Max.X.Raw ||
+                    bzMax <= box.Min.Z.Raw || bzMin >= box.Max.Z.Raw) continue;
+                ResolveBox(b, box, previousY, box.Max.Y, FixGround.StaticBox, k);
+                bxMin = b.Position.X.Raw - hxRaw; bxMax = b.Position.X.Raw + hxRaw;
+                bzMin = b.Position.Z.Raw - hzRaw; bzMax = b.Position.Z.Raw + hzRaw;
+            }
             for (int k = 0; k < platforms.Count; k++)
                 ResolveBox(b, platforms[k].Box, previousY, platforms[k].Previous.Y + platforms[k].Size.Y, FixGround.Platform, k);
 

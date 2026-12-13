@@ -45,7 +45,8 @@ namespace LobbySync.Demo.PartyIsland
         public const int Coaster = 10;
         public const int WaterPark = 11;
         public const int GlassWalk = 12;
-        public const int Count = 13;
+        public const int FerrisWheel = 13;
+        public const int Count = 14;
     }
 
     /// <summary>一块静态地形。Group 是 ParkGroup 里的设施编号（画面层分组、镜头遮挡淡出用）。</summary>
@@ -130,7 +131,8 @@ namespace LobbySync.Demo.PartyIsland
         public const int CaveLowCeilingTrigger = 115;
         public const int ShallowWaterTrigger = 116;
         public const int DeepWaterTrigger = 117;
-        public const int LastTriggerId = 117;
+        public const int FerrisBoardTrigger = 118;
+        public const int LastTriggerId = 118;
 
         // ---- 道具 Id 段（现有道具 1001~1103）----
         public const int FirstDrinkId = 2000;
@@ -230,13 +232,13 @@ namespace LobbySync.Demo.PartyIsland
         public static readonly Fix64 CoasterLength;
         public static readonly int CoasterLengthMm;
 
-        /// <summary>过山车轨道的控制点（厘米，闭合 Catmull-Rom 样条；从站台中点出发先向东）。</summary>
+        /// <summary>过山车轨道的控制点（厘米，闭合 Catmull-Rom 样条；从站台中点出发先向东，含 11.4m 大俯冲 + 7.8m 驼峰飞跃）。</summary>
         static readonly int[,] CoasterControl =
         {
-            { 5100, 60, 550 }, { 5400, 60, 550 }, { 5650, 110, 570 }, { 5830, 230, 700 },
-            { 5900, 380, 950 }, { 5900, 530, 1250 }, { 5800, 650, 1520 }, { 5600, 700, 1670 },
-            { 5350, 700, 1700 }, { 5100, 520, 1700 }, { 4880, 270, 1690 }, { 4660, 130, 1600 },
-            { 4530, 100, 1350 }, { 4500, 180, 1050 }, { 4540, 100, 760 }, { 4650, 65, 590 },
+            { 5100, 60, 550 }, { 5400, 60, 550 }, { 5640, 140, 570 }, { 5820, 420, 720 },
+            { 5910, 820, 900 }, { 5940, 1140, 1180 }, { 5880, 480, 1550 }, { 5720, 140, 1830 },
+            { 5450, 480, 1880 }, { 5200, 800, 1880 }, { 4880, 620, 1860 }, { 4580, 440, 1700 },
+            { 4420, 280, 1340 }, { 4460, 160, 960 }, { 4580, 90, 680 }, { 4740, 65, 565 },
             { 4850, 60, 550 }
         };
 
@@ -259,6 +261,7 @@ namespace LobbySync.Demo.PartyIsland
             BuildCoasterStation(blocks, triggers);
             Waters = BuildWaterPark(blocks, triggers);
             BuildGlassWalk(blocks);
+            BuildFerrisWheel(blocks, triggers);
 
             Blocks = blocks.ToArray();
             Triggers = triggers.ToArray();
@@ -550,6 +553,21 @@ namespace LobbySync.Demo.PartyIsland
             Add(b, ParkBlockKind.Deck, g, 7100, -150, -1300, 7300, 0, -800);
         }
 
+        // ---- 海滨摩天轮栈桥 x 45~61、z 20~30（无缝接东游乐园北岸 z=20）----
+
+        static void BuildFerrisWheel(List<ParkBlock> b, List<ParkTrigger> t)
+        {
+            const int g = ParkGroup.FerrisWheel;
+            // 栈桥平台顶面 Y=0 与游乐园草地齐平，玩家无需跳跃即可直接走上栈桥登乘
+            Add(b, ParkBlockKind.Bridge, g, 4500, -100, 2000, 6100, 0, 3000);
+            // 西/东/北三侧护栏（高 0.45m），合并为 3 根连续碰撞条以减轻物理遍历，南侧 z=20 敞开连接游乐园草地
+            Add(b, ParkBlockKind.Rail, g, 4500, 0, 2980, 6100, 45, 3000);
+            Add(b, ParkBlockKind.Rail, g, 4500, 0, 2000, 4520, 45, 3000);
+            Add(b, ParkBlockKind.Rail, g, 6080, 0, 2000, 6100, 45, 3000);
+            // 登乘触发区：覆盖南侧栈桥登乘区与最底端座舱下方
+            AddTrigger(t, FerrisBoardTrigger, g, Box(4950, 0, 2180, 5650, 260, 2680));
+        }
+
         public static FixPlatform[] CreatePlatforms()
         {
             return new[]
@@ -716,7 +734,7 @@ namespace LobbySync.Demo.PartyIsland
         static readonly string[] FacilityNames =
         {
             "游乐园岛", "大桥", "游乐园大门", "小超市", "小房子", "咖啡厅", "假山",
-            "滑梯", "蹦床", "秋千", "过山车", "水上乐园", "玻璃栈道"
+            "滑梯", "蹦床", "秋千", "过山车", "水上乐园", "玻璃栈道", "摩天轮"
         };
 
         static void Grow(ref FixBox bounds, ref bool any, FixVec3 min, FixVec3 max)
@@ -752,6 +770,7 @@ namespace LobbySync.Demo.PartyIsland
                 if (path != null)
                     for (int i = 0; i < path.Length; i++) Grow(ref bounds, ref any, path[i], path[i]);
                 if (g == ParkGroup.GlassWalk) Grow(ref bounds, ref any, ElevatorFrom, ElevatorTo + ElevatorSize);
+                if (g == ParkGroup.FerrisWheel) Grow(ref bounds, ref any, P(4580, 0, 2400), P(6020, 1720, 2700));
                 if (g == ParkGroup.Ground) Grow(ref bounds, ref any, P(3400, -100, -2000), P(7400, 0, 2000));
                 result[g] = new ParkFacility
                 {

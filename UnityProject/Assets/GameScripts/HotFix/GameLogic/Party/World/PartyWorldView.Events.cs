@@ -32,11 +32,29 @@ namespace LobbySync.Demo.PartyIsland
                 switch (e.Kind)
                 {
                     case PartyEventKind.Jump:
-                        if (actor != null) actor.Squash = -0.25f;
+                        if (actor != null)
+                        {
+                            bool dbl = e.B > 0;
+                            actor.Squash = dbl ? -0.32f : -0.25f;
+                            if (dbl)
+                            {
+                                actor.FlipDuration = 0.42f;
+                                actor.FlipTimer = 0.42f;
+                            }
+                        }
                         Play("jump", at, 0.5f, e.A);
+                        if (e.B > 0)
+                        {
+                            Play("spring", at, 0.35f, e.A + 17);
+                            fx?.DoubleJump(at);
+                        }
                         break;
                     case PartyEventKind.Land:
-                        if (actor != null) actor.Squash = 0.3f;
+                        if (actor != null)
+                        {
+                            actor.Squash = 0.3f;
+                            actor.FlipTimer = 0f;
+                        }
                         fx.Dust(at, 6);
                         Play("land", at, 0.6f, sim.Frame);
                         break;
@@ -54,7 +72,11 @@ namespace LobbySync.Demo.PartyIsland
                             victim.Freeze = 0.09f;
                             victim.Squash = 0.3f;
                             PartyPlayer victimPlayer = sim.GetPlayer(e.B);
-                            if (victimPlayer != null && victimPlayer.State == PartyPlayerState.Stunned) fx.Dizzy(at + Vector3.up * 0.25f);
+                            if (victimPlayer != null && victimPlayer.State == PartyPlayerState.Stunned)
+                            {
+                                if (victim.Root != null) fx.Dizzy(victim.Root);
+                                else fx.Dizzy(at + Vector3.up * 0.25f);
+                            }
                         }
                         Rig.AddShake(Mathf.Clamp01(1.2f - DistanceToLocal(at) / 8f) * 0.7f);
                         break;
@@ -111,11 +133,19 @@ namespace LobbySync.Demo.PartyIsland
                     case PartyEventKind.RideExit:
                     {
                         var kind = (Rides.RideKind)e.B;
-                        if (kind == Rides.RideKind.WaterSlide) fx.WaterSplash(at, 14);
+                        if (kind == Rides.RideKind.WaterSlide)
+                        {
+                            fx.WaterSplash(at, 26);
+                            fx.FountainJet(at + Vector3.up * 0.15f, 12);
+                            Play("park_water_splash", at, 1.0f, e.A);
+                            if (e.A == client.PlayerId) Rig.AddShake(0.30f);
+                        }
                         else if (kind == Rides.RideKind.Slide)
                         {
-                            fx.Dust(at, 6);
-                            Play("park_land_soft", at, 0.7f, e.A);
+                            fx.Confetti(at + Vector3.up * 0.55f);
+                            fx.Dust(at, 10);
+                            Play("park_land_soft", at, 0.85f, e.A);
+                            if (e.A == client.PlayerId) Rig.AddShake(0.12f);
                         }
                         else Play("jump", at, 0.45f, e.A);
                         break;
@@ -124,11 +154,25 @@ namespace LobbySync.Demo.PartyIsland
                         if (e.B >= 0 && e.B < parkTrampolines.Count)
                         {
                             parkTrampolines[e.B].BounceTimer = 0.45f;
-                            parkTrampolines[e.B].BounceStrength = Mathf.Clamp(e.C / 12000f, 0.4f, 1.3f);
+                            parkTrampolines[e.B].BounceStrength = Mathf.Clamp(e.C / 12000f, 0.45f, 1.4f);
                         }
                         fx.Spring(at);
-                        if (actor != null) actor.Squash = -0.35f;
-                        Play("park_trampoline_boing", at, 0.9f, e.B);
+                        if (actor != null)
+                        {
+                            actor.Squash = -0.35f;
+                            if (e.C >= 11500)
+                            {
+                                actor.FlipDuration = 0.55f;
+                                actor.FlipTimer = 0.55f;
+                            }
+                        }
+                        if (e.C >= 11500)
+                        {
+                            fx.DoubleJump(at);
+                            if (e.A == client.PlayerId) Rig.AddShake(0.24f);
+                            Play("spring", at, 0.55f, e.A);
+                        }
+                        Play("park_trampoline_boing", at, Mathf.Clamp(e.C / 13500f, 0.75f, 1.0f), e.B);
                         break;
                     case PartyEventKind.Fountain:
                         fx.FountainJet(at, 8);

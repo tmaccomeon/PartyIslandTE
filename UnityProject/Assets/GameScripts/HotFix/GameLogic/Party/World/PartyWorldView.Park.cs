@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using LobbySync.Demo.PartyIsland.Rides;
 using LobbySync.Physics;
 using LobbySync.Unity;
 using UnityEngine;
@@ -60,6 +61,9 @@ namespace LobbySync.Demo.PartyIsland
         readonly List<TrampolineVisual> parkTrampolines = new List<TrampolineVisual>();
         readonly List<SwingVisual> parkSwings = new List<SwingVisual>();
         readonly List<Transform> parkCoasterCars = new List<Transform>();
+        Transform ferrisRotor;
+        readonly List<Transform> ferrisCabins = new List<Transform>();
+        float prevFerrisDeg, currFerrisDeg;
         readonly List<Transform> parkBuoys = new List<Transform>();
         readonly List<Vector3> parkBuoyOrigins = new List<Vector3>();
         readonly List<Vector3> parkFountains = new List<Vector3>();
@@ -89,12 +93,17 @@ namespace LobbySync.Demo.PartyIsland
 
         GameObject ParkMesh(string name, Mesh mesh, Vector3 pos, string materialName, Transform parent = null, bool shadows = true)
         {
+            Material mat = assets.GetMaterial(materialName);
+            return ParkMeshMat(name, mesh, pos, mat != null ? mat : assets.GetMaterial("white"), parent, shadows);
+        }
+
+        GameObject ParkMeshMat(string name, Mesh mesh, Vector3 pos, Material mat, Transform parent = null, bool shadows = true)
+        {
             var go = new GameObject(name);
             go.transform.SetParent(parent != null ? parent : parkRoot, false);
             go.transform.localPosition = pos;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
-            Material mat = assets.GetMaterial(materialName);
             r.sharedMaterial = mat != null ? mat : assets.GetMaterial("white");
             if (!shadows)
             {
@@ -301,7 +310,7 @@ namespace LobbySync.Demo.PartyIsland
                         ParkMesh("park-glass-frame-" + i, ParkMeshes.GlassFrame(size), center, ParkAssetList.Metal);
                         break;
                     case ParkBlockKind.Rail:
-                        if (b.Group != ParkGroup.Bridge)
+                        if (b.Group != ParkGroup.Bridge && b.Group != ParkGroup.FerrisWheel)
                             ParkMesh("park-rail-" + i, PartyMeshes.Box(size), center, ParkAssetList.Metal);
                         break;
                 }
@@ -540,6 +549,244 @@ namespace LobbySync.Demo.PartyIsland
             Transform rock2 = SpawnFit("opt_rock_pile_02", new Vector3(69.3f, 0f, 5.1f), -35f, new Vector3(1.6f, 1.2f, 1.5f));
             if (rock2 != null) RegisterInteractiveProp(InteractKind.PropHarvestGem, "敲敲", "瀑布晶石", new Vector3(69.3f, 0f, 5.1f), rock2, 2.4f, 1.15f, hasSolidCollider: true);
             parkWaterfalls.Add(new WaterfallSpot { Position = new Vector3(67.2f, 0.08f, 5.1f), Tangent = Vector3.right, HalfWidth = 1.0f });
+            BuildFerrisWheelVisual();
+        }
+
+        void BuildFerrisWheelVisual()
+        {
+            FerrisWheelConfig fc = sim != null ? sim.Park.FerrisWheel : new FerrisWheelConfig();
+            Vector3 c = fc.Center.ToVector3();
+            float r = fc.Radius.ToFloat();
+            int cabinCount = Mathf.Max(1, fc.CabinCount);
+            float rimZ = 0.95f;
+            float legZ = 1.85f;
+            float footSpread = 4.9f;
+
+            Material whiteBase = assets.GetMaterial(ParkAssetList.Trim) ?? assets.GetMaterial("white");
+            Material glowBase = assets.GetMaterial("night_glow") ?? whiteBase;
+
+            // 1. 海滨木质栈桥（x 45..61, z 20..30）+ 水下木桩 + 三面木栏 + 南侧彩门
+            GameObject pierDeck = ParkMesh("ferris-pier-deck", PartyMeshes.Box(new Vector3(16f, 0.72f, 10f), 2f), new Vector3(53f, -0.36f, 25f), "park_bridge_planks");
+            pierDeck.GetComponent<Renderer>().material.mainTextureScale = new Vector2(4f, 4f);
+            var pilingsGeo = new ParkGeo();
+            foreach (float px in new[] { 45.5f, 50.5f, 55.5f, 60.5f })
+                foreach (float pz in new[] { 23.0f, 29.6f })
+                    pilingsGeo.Tube(new Vector3(px, -1.7f, pz), new Vector3(px, -0.05f, pz), 0.24f, 8);
+            ParkMesh("ferris-pier-pilings", pilingsGeo.ToMesh("FerrisPilings"), Vector3.zero, "wood");
+
+            ParkMesh("ferris-rail-n", ParkMeshes.Railing(15.8f, 0.46f, 1.58f), new Vector3(53f, 0f, 29.88f), "wood");
+            GameObject rw = ParkMesh("ferris-rail-w", ParkMeshes.Railing(9.8f, 0.46f, 1.63f), new Vector3(45.12f, 0f, 25.0f), "wood");
+            rw.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            GameObject re = ParkMesh("ferris-rail-e", ParkMeshes.Railing(9.8f, 0.46f, 1.63f), new Vector3(60.88f, 0f, 25.0f), "wood");
+            re.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+
+            // 入口彩门与地面高亮登乘框
+            var archGeo = new ParkGeo();
+            archGeo.Box(new Vector3(50.0f, 1.55f, 20.4f), new Vector3(0.32f, 3.1f, 0.32f));
+            archGeo.Box(new Vector3(56.0f, 1.55f, 20.4f), new Vector3(0.32f, 3.1f, 0.32f));
+            ParkMesh("ferris-arch-posts", archGeo.ToMesh("FerrisArchPosts"), Vector3.zero, ParkAssetList.Trim);
+            ParkMesh("ferris-arch-top", ParkMeshes.RoundedBox(new Vector3(6.6f, 0.94f, 0.46f), 0.08f), new Vector3(53.0f, 3.38f, 20.4f), "coral");
+            ParkMesh("ferris-arch-crest", ParkMeshes.RoundedBox(new Vector3(2.4f, 0.28f, 0.52f), 0.06f), new Vector3(53.0f, 3.96f, 20.4f), "gold");
+            var archPlaque = new GameObject("ferris-arch-plaque").transform;
+            archPlaque.SetParent(parkRoot, false);
+            archPlaque.localPosition = new Vector3(53.0f, 3.38f, 20.4f);
+            AddWorldBoardFace(archPlaque, new Vector3(0f, 0f, -0.26f), Quaternion.identity, 4.6f, 0.86f, "海滨摩天轮", "双人海景座舱", 44, 24, true);
+            AddWorldBoardFace(archPlaque, new Vector3(0f, 0f, 0.26f), Quaternion.Euler(0f, 180f, 0f), 4.6f, 0.86f, "海滨摩天轮", "双人海景座舱", 44, 24, true);
+            ParkMesh("ferris-pier-marquee", ParkMeshes.RoundedBox(new Vector3(4.9f, 0.96f, 0.22f), 0.06f), new Vector3(53.0f, 0.56f, 29.96f), "coral");
+            var northPlaque = new GameObject("ferris-north-plaque").transform;
+            northPlaque.SetParent(parkRoot, false);
+            northPlaque.localPosition = new Vector3(53.0f, 0.56f, 29.96f);
+            AddWorldBoardFace(northPlaque, new Vector3(0f, 0f, 0.13f), Quaternion.Euler(0f, 180f, 0f), 4.6f, 0.84f, "海滨摩天轮", "双人海景座舱", 46, 26, true);
+            ParkMesh("ferris-board-pad", ParkMeshes.RoundedBox(new Vector3(4.8f, 0.04f, 3.2f), 0.12f), new Vector3(53.0f, 0.02f, 24.4f), "stone_top");
+
+            // 2. 双侧钢构 A 字型支撑塔（底座留在 x 48.1 与 57.9，中央 x 48.6..57.4 完全畅通）
+            var frameGeo = new ParkGeo();
+            var accentGeo = new ParkGeo();
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float z = c.z + side * legZ;
+                Vector3 hub = new Vector3(c.x, c.y, z);
+                Vector3 fL = new Vector3(c.x - footSpread, 0.12f, z);
+                Vector3 fR = new Vector3(c.x + footSpread, 0.12f, z);
+                frameGeo.Tube(fL, hub, 0.21f, 0.17f, 10);
+                frameGeo.Tube(fR, hub, 0.21f, 0.17f, 10);
+                Vector3 midL = Vector3.Lerp(fL, hub, 0.68f);
+                Vector3 midR = Vector3.Lerp(fR, hub, 0.68f);
+                frameGeo.Tube(midL, midR, 0.13f, 8);
+                accentGeo.Box(new Vector3(fL.x, 0.16f, z), new Vector3(0.86f, 0.32f, 0.86f));
+                accentGeo.Box(new Vector3(fR.x, 0.16f, z), new Vector3(0.86f, 0.32f, 0.86f));
+            }
+            frameGeo.Tube(new Vector3(c.x - footSpread, 0.16f, c.z - legZ), new Vector3(c.x - footSpread, 0.16f, c.z + legZ), 0.15f, 8);
+            frameGeo.Tube(new Vector3(c.x + footSpread, 0.16f, c.z - legZ), new Vector3(c.x + footSpread, 0.16f, c.z + legZ), 0.15f, 8);
+            ParkMesh("ferris-a-frames", frameGeo.ToMesh("FerrisAFrames"), Vector3.zero, ParkAssetList.Trim);
+            ParkMesh("ferris-footings", accentGeo.ToMesh("FerrisFootings"), Vector3.zero, ParkAssetList.Metal);
+
+            // 主轴与中心装饰徽章
+            var axleGeo = new ParkGeo();
+            axleGeo.Tube(new Vector3(c.x, c.y, c.z - legZ - 0.18f), new Vector3(c.x, c.y, c.z + legZ + 0.18f), 0.32f, 12);
+            ParkMesh("ferris-main-axle", axleGeo.ToMesh("FerrisAxle"), Vector3.zero, ParkAssetList.Metal);
+            ParkMesh("ferris-hub-cap-s", ParkMeshes.Cone(0.92f, 0.22f, 0.92f, 12), new Vector3(c.x, c.y, c.z - legZ - 0.10f), ParkAssetList.Metal).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            ParkMesh("ferris-hub-cap-n", ParkMeshes.Cone(0.92f, 0.22f, 0.92f, 12), new Vector3(c.x, c.y, c.z + legZ + 0.10f), ParkAssetList.Metal).transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            ParkMesh("ferris-hub-core-s", ParkMeshes.Cone(0.56f, 0.30f, 0.44f, 12), new Vector3(c.x, c.y, c.z - legZ - 0.14f), "coral").transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            ParkMesh("ferris-hub-core-n", ParkMeshes.Cone(0.56f, 0.30f, 0.44f, 12), new Vector3(c.x, c.y, c.z + legZ + 0.14f), "coral").transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            var hubMat = new Material(glowBase);
+            Color hubGlowCol = new Color(1.00f, 0.84f, 0.34f);
+            nightBulbs.Add(new GlowBulb { Material = hubMat, OffColor = Color.Lerp(hubGlowCol, new Color(0.95f, 0.92f, 0.85f), 0.35f), OnColor = hubGlowCol, EmissionBoost = 1.35f });
+            foreach (float hz in new[] { c.z - legZ - 0.34f, c.z + legZ + 0.34f })
+            {
+                GameObject hubBulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                Object.Destroy(hubBulb.GetComponent<Collider>());
+                hubBulb.name = "ferris-hub-bulb";
+                hubBulb.transform.SetParent(parkRoot, false);
+                Vector3 hp = new Vector3(c.x, c.y, hz);
+                hubBulb.transform.localPosition = hp;
+                hubBulb.transform.localScale = Vector3.one * 0.34f;
+                var hbr = hubBulb.GetComponent<Renderer>();
+                hbr.sharedMaterial = hubMat;
+                hbr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                AddGlowHalo(parkRoot, hp, 1.1f);
+            }
+
+            // 3. 旋转大轮毂（双层圆环 + 辐条 + 横梁 + 24 颗夜间彩灯）
+            ferrisRotor = new GameObject("ferris-rotor").transform;
+            ferrisRotor.SetParent(parkRoot, false);
+            ferrisRotor.localPosition = c;
+
+            var wheelGeo = new ParkGeo();
+            var spokeGeo = new ParkGeo();
+            const int RimSegs = 36;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float rz = side * rimZ;
+                for (int s = 0; s < RimSegs; s++)
+                {
+                    float a0 = s * Mathf.PI * 2f / RimSegs;
+                    float a1 = (s + 1) * Mathf.PI * 2f / RimSegs;
+                    wheelGeo.Tube(new Vector3(r * Mathf.Cos(a0), r * Mathf.Sin(a0), rz), new Vector3(r * Mathf.Cos(a1), r * Mathf.Sin(a1), rz), 0.11f, 8);
+                    float rIn = 4.6f;
+                    spokeGeo.Tube(new Vector3(rIn * Mathf.Cos(a0), rIn * Mathf.Sin(a0), rz), new Vector3(rIn * Mathf.Cos(a1), rIn * Mathf.Sin(a1), rz), 0.08f, 8);
+                }
+            }
+            for (int k = 0; k < cabinCount; k++)
+            {
+                float a = k * Mathf.PI * 2f / cabinCount - Mathf.PI * 0.5f;
+                Vector3 outer = new Vector3(r * Mathf.Cos(a), r * Mathf.Sin(a), 0f);
+                Vector3 inner = new Vector3(0.45f * Mathf.Cos(a), 0.45f * Mathf.Sin(a), 0f);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector3 zOff = Vector3.forward * (side * rimZ);
+                    spokeGeo.Tube(inner + zOff, outer + zOff, 0.075f, 8);
+                }
+                wheelGeo.Tube(outer + Vector3.forward * -rimZ, outer + Vector3.forward * rimZ, 0.07f, 8);
+            }
+            ParkMesh("ferris-wheel-rims", wheelGeo.ToMesh("FerrisRims"), Vector3.zero, ParkAssetList.Trim, ferrisRotor);
+            ParkMesh("ferris-wheel-spokes", spokeGeo.ToMesh("FerrisSpokes"), Vector3.zero, "gold", ferrisRotor);
+
+            Color[] bulbColors =
+            {
+                new Color(1.00f, 0.78f, 0.22f), new Color(1.00f, 0.86f, 0.36f),
+                new Color(1.00f, 0.48f, 0.36f), new Color(1.00f, 0.64f, 0.24f),
+                new Color(0.98f, 0.44f, 0.64f), new Color(1.00f, 0.90f, 0.50f)
+            };
+            var bulbMats = new Material[bulbColors.Length];
+            for (int m = 0; m < bulbColors.Length; m++)
+            {
+                Color col = bulbColors[m];
+                bulbMats[m] = new Material(glowBase);
+                nightBulbs.Add(new GlowBulb
+                {
+                    Material = bulbMats[m],
+                    OffColor = Color.Lerp(col, new Color(0.95f, 0.92f, 0.85f), 0.35f),
+                    OnColor = col,
+                    EmissionBoost = 1.32f
+                });
+            }
+            const int BulbCount = 24;
+            for (int b = 0; b < BulbCount; b++)
+            {
+                float a = b * Mathf.PI * 2f / BulbCount;
+                float bx = r * Mathf.Cos(a), by = r * Mathf.Sin(a);
+                Material bMat = bulbMats[b % bulbMats.Length];
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    GameObject bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    Object.Destroy(bulb.GetComponent<Collider>());
+                    bulb.name = "ferris-bulb-" + b + (side < 0 ? "-s" : "-n");
+                    bulb.transform.SetParent(ferrisRotor, false);
+                    bulb.transform.localPosition = new Vector3(bx, by, side * (rimZ + 0.16f));
+                    bulb.transform.localScale = Vector3.one * 0.32f;
+                    var br = bulb.GetComponent<Renderer>();
+                    br.sharedMaterial = bMat;
+                    br.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    AddGlowHalo(ferrisRotor, new Vector3(bx, by, side * (rimZ + 0.20f)), 0.92f);
+                }
+            }
+            AddNightPointLight(parkRoot, "ferris-night-light", new Vector3(c.x, c.y, c.z - 2.6f), new Color(1f, 0.86f, 0.60f), 26f, 1.9f);
+            AddNightPointLight(parkRoot, "ferris-night-light-n", new Vector3(c.x, c.y - 2.2f, c.z + 4.8f), new Color(1f, 0.90f, 0.72f), 28f, 1.9f);
+
+            // 4. 8 只垂直保持水平的糖果色座舱（挂点位于 y=0，座面对应 CabinDropY=-1.65m）
+            ferrisCabins.Clear();
+            Color[] cabinPalette =
+            {
+                new Color(1.00f, 0.49f, 0.54f), new Color(1.00f, 0.80f, 0.34f),
+                new Color(0.42f, 0.78f, 0.99f), new Color(0.47f, 0.87f, 0.67f),
+                new Color(0.76f, 0.62f, 0.98f), new Color(1.00f, 0.66f, 0.45f),
+                new Color(0.98f, 0.58f, 0.78f), new Color(0.36f, 0.84f, 0.86f)
+            };
+            Material cushionMat = new Material(whiteBase) { color = new Color(1.00f, 0.95f, 0.84f, 1f) };
+
+            var yokeGeo = new ParkGeo();
+            yokeGeo.Tube(new Vector3(-0.74f, 0f, 0f), new Vector3(-0.74f, -0.54f, 0f), 0.045f, 8);
+            yokeGeo.Tube(new Vector3(0.74f, 0f, 0f), new Vector3(0.74f, -0.54f, 0f), 0.045f, 8);
+            foreach (float mx in new[] { -0.74f, 0.74f })
+                foreach (float mz in new[] { -0.54f, 0.54f })
+                    yokeGeo.Tube(new Vector3(mx, -0.54f, mz), new Vector3(mx, -1.28f, mz), 0.038f, 6);
+            Mesh cabinFrameMesh = yokeGeo.ToMesh("FerrisCabinFrame");
+
+            var bodyGeo = new ParkGeo();
+            bodyGeo.Box(new Vector3(0f, -0.50f, 0f), new Vector3(1.80f, 0.14f, 1.40f));       // 顶棚
+            bodyGeo.Box(new Vector3(0f, -0.39f, 0f), new Vector3(1.24f, 0.10f, 0.98f));       // 顶冠
+            bodyGeo.Box(new Vector3(0f, -1.90f, 0f), new Vector3(1.66f, 0.16f, 1.28f));       // 舱底
+            bodyGeo.Box(new Vector3(0f, -1.55f, -0.59f), new Vector3(1.66f, 0.56f, 0.10f));   // 前低栏
+            bodyGeo.Box(new Vector3(0f, -1.55f, 0.59f), new Vector3(1.66f, 0.56f, 0.10f));    // 后低栏
+            bodyGeo.Box(new Vector3(-0.78f, -1.55f, 0f), new Vector3(0.10f, 0.56f, 1.18f));   // 左壁
+            bodyGeo.Box(new Vector3(0.78f, -1.55f, 0f), new Vector3(0.10f, 0.56f, 1.18f));    // 右壁
+            Mesh cabinBodyMesh = bodyGeo.ToMesh("FerrisCabinBody");
+
+            Mesh seatBenchMesh = ParkMeshes.RoundedBox(new Vector3(1.42f, 0.14f, 0.62f), 0.04f);
+
+            for (int i = 0; i < cabinCount; i++)
+            {
+                var cabin = new GameObject("ferris-cabin-" + i).transform;
+                cabin.SetParent(parkRoot, false);
+                Material candyMat = new Material(whiteBase) { color = cabinPalette[i % cabinPalette.Length] };
+                ParkMesh("frame", cabinFrameMesh, Vector3.zero, ParkAssetList.Trim, cabin);
+                ParkMeshMat("body", cabinBodyMesh, Vector3.zero, candyMat, cabin);
+                ParkMeshMat("seat", seatBenchMesh, new Vector3(0f, -1.72f, 0.14f), cushionMat, cabin);
+                ferrisCabins.Add(cabin);
+            }
+
+            prevFerrisDeg = currFerrisDeg = sim != null
+                ? sim.FerrisWheel.AngleRad(fc).ToFloat() * Mathf.Rad2Deg
+                : 0f;
+            PoseFerrisWheel(currFerrisDeg);
+        }
+
+        void PoseFerrisWheel(float wheelDeg)
+        {
+            if (ferrisRotor != null)
+                ferrisRotor.localRotation = Quaternion.Euler(0f, 0f, wheelDeg);
+            if (ferrisCabins.Count == 0 || sim == null) return;
+            FerrisWheelConfig fc = sim.Park.FerrisWheel;
+            Vector3 c = fc.Center.ToVector3();
+            float r = fc.Radius.ToFloat();
+            int count = ferrisCabins.Count;
+            for (int i = 0; i < count; i++)
+            {
+                float theta = wheelDeg * Mathf.Deg2Rad + i * (Mathf.PI * 2f / count) - Mathf.PI * 0.5f;
+                ferrisCabins[i].localPosition = new Vector3(c.x + r * Mathf.Cos(theta), c.y + r * Mathf.Sin(theta), c.z);
+                ferrisCabins[i].localRotation = Quaternion.identity;
+            }
         }
 
         void BuildParkInteriors()

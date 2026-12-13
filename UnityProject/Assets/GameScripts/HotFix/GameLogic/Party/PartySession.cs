@@ -58,6 +58,9 @@ namespace LobbySync.Demo.PartyIsland
         public string LocalLanIp { get; private set; } = "";
         public string ServerHost => serverHost;
         public bool IsHostingLan => Server != null && transport == PartyTransport.Kcp;
+        public Action<int, int, int, int> OnEnvironmentSynced;
+        public Action<int, int, string> OnHomeLayoutSynced;
+        public Action<int, int, int, int, int, int, int> OnWorldActionSynced;
         public PartyLanScanner LanScanner { get; private set; }
         PartyLanBeacon lanBeacon;
         bool initialBotCountCaptured;
@@ -220,6 +223,7 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     Server = new PartyServer(CreateServerTransport(), CreateServerTransport(), serverOptions);
                     Server.Start();
+                    Server.HostPlayerId = -1;
                 }
                 catch (System.Net.Sockets.SocketException e)
                 {
@@ -229,6 +233,7 @@ namespace LobbySync.Demo.PartyIsland
                         Debug.LogWarning("[PartyIsland] 启动组合服务端监听失败（" + e.Message + "），退回仅开 KCP");
                         Server = new PartyServer(new KcpServerTransport(kcpConfig), new KcpServerTransport(kcpConfig), serverOptions);
                         Server.Start();
+                        Server.HostPlayerId = -1;
                     }
                     else throw;
                 }
@@ -262,6 +267,24 @@ namespace LobbySync.Demo.PartyIsland
             LocalClient.PreferredPetName = PartySettings.PetName;
 
             PartyClient local = LocalClient;
+            local.OnLoggedIn = playerId =>
+            {
+                if (Server != null)
+                {
+                    Server.HostPlayerId = playerId;
+                    local.SendHomeLayout(PartySettings.Home.Serialize());
+                }
+            };
+            local.OnEnvironmentChanged = (fromId, weather, time) =>
+            {
+                PartyWeatherSource.ServerWeatherOverride = weather;
+                PartyWeatherSource.TimeOverride = time;
+                PartyWeatherSource.LocalWeatherOverride = -2;
+                PartyWeatherSource.HasServerEnvironment = true;
+                OnEnvironmentSynced?.Invoke(fromId, local.PlayerId, weather, time);
+            };
+            local.OnHomeLayoutChanged = (fromId, raw) => OnHomeLayoutSynced?.Invoke(fromId, local.PlayerId, raw);
+            local.OnWorldAction = (fromId, actionKind, param, xmm, ymm, zmm) => OnWorldActionSynced?.Invoke(fromId, local.PlayerId, actionKind, param, xmm, ymm, zmm);
             local.OnChat = (from, text) =>
             {
                 GameEvent.Get<INetEvent>()?.OnChatReceived(from, local.NameOf(from), text, local.ColorOf(from));

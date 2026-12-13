@@ -321,10 +321,11 @@ namespace LobbySync.Demo.PartyIsland
             Font font = PartyHud.UIFont;
             bool hasSub = !string.IsNullOrEmpty(subtitle);
             Text titleTxt = PartyUIBuilder.LabelAt(font, "title", rt, PartyUIBuilder.CC, PartyUIBuilder.CC,
-                new Vector2(0f, hasSub ? pxH * 0.16f : 0f), new Vector2(pxW - 18f, hasSub ? pxH * 0.56f : pxH - 10f),
+                new Vector2(0f, hasSub ? pxH * 0.16f : 0f), new Vector2(pxW - 36f, hasSub ? pxH * 0.56f : pxH - 10f),
                 title, titleSize, TextAnchor.MiddleCenter, PartyUIBuilder.Ink);
             titleTxt.fontStyle = FontStyle.Bold;
             titleTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            titleTxt.verticalOverflow = VerticalWrapMode.Overflow;
             titleTxt.resizeTextForBestFit = true;
             titleTxt.resizeTextMinSize = 14;
             titleTxt.resizeTextMaxSize = titleSize;
@@ -332,11 +333,12 @@ namespace LobbySync.Demo.PartyIsland
             if (hasSub)
             {
                 Text subTxt = PartyUIBuilder.LabelAt(font, "sub", rt, PartyUIBuilder.CC, PartyUIBuilder.CC,
-                    new Vector2(0f, -pxH * 0.24f), new Vector2(pxW - 18f, pxH * 0.38f),
-                    subtitle, subSize, TextAnchor.MiddleCenter, PartyUIBuilder.InkSoft);
+                    new Vector2(0f, -pxH * 0.26f), new Vector2(pxW - 32f, pxH * 0.40f),
+                    subtitle, subSize, TextAnchor.MiddleCenter, PartyUIBuilder.Ink);
                 subTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+                subTxt.verticalOverflow = VerticalWrapMode.Overflow;
                 subTxt.resizeTextForBestFit = true;
-                subTxt.resizeTextMinSize = 10;
+                subTxt.resizeTextMinSize = 12;
                 subTxt.resizeTextMaxSize = subSize;
             }
         }

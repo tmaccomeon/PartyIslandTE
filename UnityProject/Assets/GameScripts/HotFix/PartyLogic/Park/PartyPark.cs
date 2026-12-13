@@ -16,6 +16,7 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>秋千座位，和 PartyParkLevel.Swings 一一对应。</summary>
         public readonly SwingConfig[] Swings;
         public readonly CoasterConfig Coaster;
+        public readonly FerrisWheelConfig FerrisWheel;
         public readonly TrampolineConfig Trampoline;
         public readonly WaterConfig Water;
         /// <summary>椅子，和 PartyParkLevel.Seats 一一对应（下标 = ParkSeat.Id - 1）。</summary>
@@ -69,10 +70,23 @@ namespace LobbySync.Demo.PartyIsland
 
         PartyPark(PartyConfig c)
         {
-            Slide = new PathRideConfig(new RidePath(PartyParkLevel.SlidePath)) { MaxSpeed = Milli(c.SlideMaxSpeedMmps) };
-            WaterSlide = new PathRideConfig(new RidePath(PartyParkLevel.WaterSlidePath)) { MaxSpeed = Milli(c.WaterSlideMaxSpeedMmps) };
-            // 水滑梯终点不减速，直接飞进水里。
-            WaterSlide.ExitSpeed = WaterSlide.MaxSpeed;
+            Slide = new PathRideConfig(new RidePath(PartyParkLevel.SlidePath))
+            {
+                Gravity = RideMath.F(15),
+                Friction = RideMath.F(2, 10),
+                EntrySpeed = RideMath.F(28, 10),
+                MaxSpeed = Milli(c.SlideMaxSpeedMmps),
+                ExitSpeed = RideMath.F(48, 10)
+            };
+            WaterSlide = new PathRideConfig(new RidePath(PartyParkLevel.WaterSlidePath))
+            {
+                Gravity = RideMath.F(16),
+                Friction = RideMath.F(15, 100),
+                EntrySpeed = RideMath.F(32, 10),
+                MaxSpeed = Milli(c.WaterSlideMaxSpeedMmps),
+                // 保持刺激冲刺入水，同时留足深水缓冲距离。
+                ExitSpeed = RideMath.F(72, 10)
+            };
 
             Swings = new SwingConfig[PartyParkLevel.Swings.Length];
             for (int i = 0; i < Swings.Length; i++)
@@ -89,20 +103,33 @@ namespace LobbySync.Demo.PartyIsland
                 Swings[i] = swing;
             }
 
+            PartyConfig defaults = PartyConfig.Default;
             Coaster = new CoasterConfig(new RidePath(PartyParkLevel.CoasterTrack, true), PartyParkLevel.CoasterStationS)
             {
                 CarCount = PartyParkLevel.CoasterCars,
                 CarSpacing = PartyParkLevel.CoasterCarSpacing,
                 DwellTicks = c.CoasterDwellFrames,
-                TargetLapTicks = c.CoasterLapFrames
+                TargetLapTicks = c.CoasterLapFrames == defaults.CoasterLapFrames ? System.Math.Max(360, c.CoasterLapFrames / 2) : c.CoasterLapFrames,
+                Gravity = RideMath.F(20),
+                TopSpeed = RideMath.F(2),
+                MinSpeed = RideMath.F(16, 10),
+                MaxSpeed = RideMath.F(135, 10),
+                Accel = RideMath.F(12),
+                BrakeDecel = RideMath.F(8)
             };
             Coaster.Calibrate();
+            FerrisWheel = new FerrisWheelConfig();
 
             Trampoline = new TrampolineConfig
             {
                 Gravity = Milli(c.GravityMmps2),
                 Restitution = Milli(c.TrampolineRestitutionPermil),
-                MaxHeight = Milli(c.TrampolineMaxHeightMm)
+                JumpBoost = RideMath.F(36, 10),
+                MinJumpBounce = RideMath.F(95, 10),
+                PassiveLoss = RideMath.F(28, 10),
+                MaxHeight = c.TrampolineMaxHeightMm == defaults.TrampolineMaxHeightMm
+                    ? Milli(c.TrampolineMaxHeightMm) * RideMath.F(145, 100)
+                    : Milli(c.TrampolineMaxHeightMm)
             };
 
             int parkWaterCount = PartyParkLevel.Waters.Length;

@@ -16,6 +16,41 @@ namespace LobbySync.Demo.PartyIsland
         public const ushort UpdatePet = 7;
         public const ushort PetRoster = 8;
         public const ushort PetAction = 9;
+        public const ushort SetEnvironment = 10;
+        public const ushort EnvironmentBroadcast = 11;
+        public const ushort UpdatePlayerPose = 12;
+        public const ushort PlayerPoseRoster = 13;
+        public const ushort SyncHomeLayout = 14;
+        public const ushort HomeLayoutBroadcast = 15;
+        public const ushort WorldAction = 16;
+        public const ushort WorldActionBroadcast = 17;
+    }
+
+    public static class PartyPlayerPoseKind
+    {
+        public const int None = 0;
+        public const int Sit = 1;
+        public const int Sleep = 2;
+        public const int BalloonRide = 3;
+    }
+
+    public struct PartyPlayerPose
+    {
+        public int Kind;
+        public int Xmm;
+        public int Ymm;
+        public int Zmm;
+        public int YawDeg10;
+        public int FloorYmm;
+        public int SeatUid;
+    }
+
+    public static class PartyWorldActionKind
+    {
+        public const int ShopToy = 1;
+        public const int PropFx = 2;
+        public const int LampSet = 3;
+        public const int PianoFinish = 4;
     }
 
     [Serializable]
@@ -54,7 +89,12 @@ namespace LobbySync.Demo.PartyIsland
         readonly SortedDictionary<int, string> roster = new SortedDictionary<int, string>();
         readonly Dictionary<int, int> looks = new Dictionary<int, int>();
         readonly Dictionary<int, PartyPetInfo> pets = new Dictionary<int, PartyPetInfo>();
+        readonly Dictionary<int, PartyPlayerPose> poses = new Dictionary<int, PartyPlayerPose>();
         int nextPlayerId = 1;
+        int serverWeatherOverride = -2;
+        int serverTimeOverride = -1;
+        bool environmentConfigured;
+        string serverHomeLayout = "";
 
         public PartyServer(IServerTransport businessTransport, IServerTransport sceneTransport, PartyServerOptions options = null)
         {
@@ -106,6 +146,9 @@ namespace LobbySync.Demo.PartyIsland
                 });
                 BroadcastRoster();
                 BroadcastPets();
+                SendPosesTo(session);
+                if (environmentConfigured) SendEnvironmentTo(session);
+                if (!string.IsNullOrEmpty(serverHomeLayout)) SendHomeLayoutTo(session);
             });
 
             Rpc.On(PartyRpc.Chat, (session, args) =>
@@ -131,8 +174,10 @@ namespace LobbySync.Demo.PartyIsland
                 if (session.UserData is Account account && roster.Remove(account.PlayerId))
                 {
                     pets.Remove(account.PlayerId);
+                    poses.Remove(account.PlayerId);
                     BroadcastRoster();
                     BroadcastPets();
+                    BroadcastPoses();
                 }
             };
 
@@ -174,6 +219,69 @@ namespace LobbySync.Demo.PartyIsland
                     });
                 }
             });
+
+            Rpc.On(PartyRpc.SetEnvironment, (session, args) =>
+            {
+                var account = session.UserData as Account;
+                if (account == null) return;
+                if (HostPlayerId < 0 || (HostPlayerId > 0 && account.PlayerId != HostPlayerId)) return;
+                int weather = args.ReadInt();
+                int time = args.ReadInt();
+                SetEnvironmentState(weather, time, account.PlayerId);
+            });
+
+            Rpc.On(PartyRpc.UpdatePlayerPose, (session, args) =>
+            {
+                var account = session.UserData as Account;
+                if (account == null) return;
+                int kind = args.ReadInt();
+                int xmm = args.ReadInt();
+                int ymm = args.ReadInt();
+                int zmm = args.ReadInt();
+                int yawDeg10 = args.ReadInt();
+                int floorYmm = args.ReadInt();
+                int seatUid = args.ReadInt();
+                if (kind <= PartyPlayerPoseKind.None || kind > PartyPlayerPoseKind.BalloonRide)
+                    poses.Remove(account.PlayerId);
+                else
+                    poses[account.PlayerId] = new PartyPlayerPose { Kind = kind, Xmm = xmm, Ymm = ymm, Zmm = zmm, YawDeg10 = yawDeg10, FloorYmm = floorYmm, SeatUid = seatUid };
+                BroadcastPoses();
+            });
+
+            Rpc.On(PartyRpc.SyncHomeLayout, (session, args) =>
+            {
+                var account = session.UserData as Account;
+                if (account == null) return;
+                string raw = args.ReadString() ?? "";
+                if (raw.Length == 0 || raw.Length > 8192 || !raw.StartsWith("v1|", StringComparison.Ordinal)) return;
+                serverHomeLayout = raw;
+                foreach (RpcSession other in Rpc.Sessions)
+                    if (other.UserData != null) SendHomeLayoutTo(other, account.PlayerId);
+            });
+
+            Rpc.On(PartyRpc.WorldAction, (session, args) =>
+            {
+                var account = session.UserData as Account;
+                if (account == null) return;
+                int actionKind = args.ReadInt();
+                int param = args.ReadInt();
+                int xmm = args.ReadInt();
+                int ymm = args.ReadInt();
+                int zmm = args.ReadInt();
+                foreach (RpcSession other in Rpc.Sessions)
+                {
+                    if (other.UserData == null) continue;
+                    other.Call(PartyRpc.WorldActionBroadcast, w =>
+                    {
+                        w.WriteInt(account.PlayerId);
+                        w.WriteInt(actionKind);
+                        w.WriteInt(param);
+                        w.WriteInt(xmm);
+                        w.WriteInt(ymm);
+                        w.WriteInt(zmm);
+                    });
+                }
+            });
         }
 
         public RpcServer Rpc { get; }
@@ -182,6 +290,75 @@ namespace LobbySync.Demo.PartyIsland
         public int OnlineCount => roster.Count;
         public int MaxPlayers => options.Sync.MaxPlayersPerLine;
         public int BusinessPort => options.BusinessPort;
+        /// <summary>有权限同步全房环境的房主玩家号；0 = 开放，&lt;0 = 未就绪拒绝，&gt;0 = 仅该玩家。</summary>
+        public int HostPlayerId { get; set; }
+        public int ServerWeatherOverride => serverWeatherOverride;
+        public int ServerTimeOverride => serverTimeOverride;
+        public bool HasServerEnvironment => environmentConfigured;
+        public string ServerHomeLayout => serverHomeLayout;
+
+        void SendPosesTo(RpcSession session)
+        {
+            if (session == null || session.UserData == null) return;
+            session.Call(PartyRpc.PlayerPoseRoster, w =>
+            {
+                w.WriteInt(poses.Count);
+                foreach (KeyValuePair<int, PartyPlayerPose> pair in poses)
+                {
+                    w.WriteInt(pair.Key);
+                    w.WriteInt(pair.Value.Kind);
+                    w.WriteInt(pair.Value.Xmm);
+                    w.WriteInt(pair.Value.Ymm);
+                    w.WriteInt(pair.Value.Zmm);
+                    w.WriteInt(pair.Value.YawDeg10);
+                    w.WriteInt(pair.Value.FloorYmm);
+                    w.WriteInt(pair.Value.SeatUid);
+                }
+            });
+        }
+
+        void BroadcastPoses()
+        {
+            foreach (RpcSession other in Rpc.Sessions)
+                if (other.UserData != null) SendPosesTo(other);
+        }
+
+        void SendHomeLayoutTo(RpcSession session, int senderId = 0)
+        {
+            if (session == null || session.UserData == null || string.IsNullOrEmpty(serverHomeLayout)) return;
+            int who = senderId > 0 ? senderId : (HostPlayerId > 0 ? HostPlayerId : 0);
+            session.Call(PartyRpc.HomeLayoutBroadcast, w =>
+            {
+                w.WriteInt(who);
+                w.WriteString(serverHomeLayout);
+            });
+        }
+
+        public void SetEnvironmentState(int weather, int time, int actorPlayerId = 0)
+        {
+            serverWeatherOverride = weather >= -1 && weather < PartyWeather.KindCount ? weather : -1;
+            serverTimeOverride = time >= -1 && time <= 3 ? time : -1;
+            environmentConfigured = true;
+            BroadcastEnvironment(actorPlayerId > 0 ? actorPlayerId : HostPlayerId);
+        }
+
+        void SendEnvironmentTo(RpcSession session, int senderId = 0)
+        {
+            if (session == null || session.UserData == null) return;
+            int who = senderId > 0 ? senderId : (HostPlayerId > 0 ? HostPlayerId : 0);
+            session.Call(PartyRpc.EnvironmentBroadcast, w =>
+            {
+                w.WriteInt(who);
+                w.WriteInt(serverWeatherOverride);
+                w.WriteInt(serverTimeOverride);
+            });
+        }
+
+        void BroadcastEnvironment(int senderId)
+        {
+            foreach (RpcSession other in Rpc.Sessions)
+                if (other.UserData != null) SendEnvironmentTo(other, senderId);
+        }
 
         static string Clean(string text, int max)
         {
@@ -294,6 +471,7 @@ namespace LobbySync.Demo.PartyIsland
                     SendAppearance(PreferredAppearance);
                 if (PreferredPetKind > 0)
                     SendPet(PreferredPetKind, PreferredPetColor, PreferredPetName);
+                OnLoggedIn?.Invoke(PlayerId);
                 Sync.Connect(ResolveSceneHost(host, connectedBusinessHost, SceneHostOverride), ScenePortOverride > 0 ? ScenePortOverride : port, ticket);
             });
             Rpc.On(PartyRpc.Roster, (session, args) =>
@@ -341,6 +519,55 @@ namespace LobbySync.Demo.PartyIsland
                 int action = PartyPet.ClampAction(args.ReadInt());
                 OnPetAction?.Invoke(id, action);
             });
+            Rpc.On(PartyRpc.EnvironmentBroadcast, (session, args) =>
+            {
+                int fromId = args.ReadInt();
+                int weather = args.ReadInt();
+                int time = args.ReadInt();
+                ServerWeatherOverride = weather >= -1 && weather < PartyWeather.KindCount ? weather : -1;
+                ServerTimeOverride = time >= -1 && time <= 3 ? time : -1;
+                HasServerEnvironment = true;
+                OnEnvironmentChanged?.Invoke(fromId, ServerWeatherOverride, ServerTimeOverride);
+            });
+            Rpc.On(PartyRpc.PlayerPoseRoster, (session, args) =>
+            {
+                Poses.Clear();
+                int count = args.ReadInt();
+                for (int i = 0; i < count; i++)
+                {
+                    int id = args.ReadInt();
+                    int kind = args.ReadInt();
+                    int xmm = args.ReadInt();
+                    int ymm = args.ReadInt();
+                    int zmm = args.ReadInt();
+                    int yawDeg10 = args.ReadInt();
+                    int floorYmm = args.ReadInt();
+                    int seatUid = args.ReadInt();
+                    if (kind > PartyPlayerPoseKind.None && kind <= PartyPlayerPoseKind.BalloonRide)
+                        Poses[id] = new PartyPlayerPose { Kind = kind, Xmm = xmm, Ymm = ymm, Zmm = zmm, YawDeg10 = yawDeg10, FloorYmm = floorYmm, SeatUid = seatUid };
+                }
+                OnPosesUpdated?.Invoke();
+            });
+            Rpc.On(PartyRpc.HomeLayoutBroadcast, (session, args) =>
+            {
+                int fromId = args.ReadInt();
+                string raw = args.ReadString() ?? "";
+                if (raw.Length > 0 && raw.StartsWith("v1|", StringComparison.Ordinal))
+                {
+                    ServerHomeLayout = raw;
+                    OnHomeLayoutChanged?.Invoke(fromId, raw);
+                }
+            });
+            Rpc.On(PartyRpc.WorldActionBroadcast, (session, args) =>
+            {
+                int fromId = args.ReadInt();
+                int actionKind = args.ReadInt();
+                int param = args.ReadInt();
+                int xmm = args.ReadInt();
+                int ymm = args.ReadInt();
+                int zmm = args.ReadInt();
+                OnWorldAction?.Invoke(fromId, actionKind, param, xmm, ymm, zmm);
+            });
         }
 
         public PartySim Sim { get; }
@@ -353,6 +580,8 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>玩家号到外观的对照表（颜色编号 × 16 + 造型编号），由业务服下发。</summary>
         public Dictionary<int, int> Looks { get; } = new Dictionary<int, int>();
         public Dictionary<int, PartyPetInfo> Pets { get; } = new Dictionary<int, PartyPetInfo>();
+        public Dictionary<int, PartyPlayerPose> Poses { get; } = new Dictionary<int, PartyPlayerPose>();
+        public string ServerHomeLayout { get; private set; } = "";
         /// <summary>登录时想要的颜色（0~7）和造型（0~4）；-1 表示让服务器按玩家号分配。连接前设置。</summary>
         public int PreferredColor = -1, PreferredLook = -1, PreferredAppearance = -1;
         public int PreferredPetKind, PreferredPetColor;
@@ -369,6 +598,14 @@ namespace LobbySync.Demo.PartyIsland
         public Action OnRoster;
         public Action OnPetsUpdated;
         public Action<int, int> OnPetAction;
+        public Action<int> OnLoggedIn;
+        public Action<int, int, int> OnEnvironmentChanged;
+        public Action OnPosesUpdated;
+        public Action<int, string> OnHomeLayoutChanged;
+        public Action<int, int, int, int, int, int> OnWorldAction;
+        public int ServerWeatherOverride { get; private set; } = -2;
+        public int ServerTimeOverride { get; private set; } = -1;
+        public bool HasServerEnvironment { get; private set; }
         /// <summary>登录被服务端拒绝（目前是配置哈希不一致）；参数是给玩家看的提示。</summary>
         public Action<string> OnLoginRejected;
         /// <summary>调试用：不用服务器告知的场景服地址，改连指定地址（例如弱网模拟器）。</summary>
@@ -434,6 +671,70 @@ namespace LobbySync.Demo.PartyIsland
             int action = PartyPet.ClampAction(actionKind);
             if (PlayerId >= 0 && Rpc.Session != null)
                 Rpc.Session.Call(PartyRpc.PetAction, w => w.WriteInt(action));
+        }
+
+        /// <summary>房主切换全房天气或时段，广播给所有在线玩家。</summary>
+        public void SendEnvironment(int weatherOverride, int timeOverride)
+        {
+            int wv = weatherOverride >= -1 && weatherOverride < PartyWeather.KindCount ? weatherOverride : -1;
+            int tv = timeOverride >= -1 && timeOverride <= 3 ? timeOverride : -1;
+            if (PlayerId >= 0 && Rpc.Session != null)
+            {
+                Rpc.Session.Call(PartyRpc.SetEnvironment, w =>
+                {
+                    w.WriteInt(wv);
+                    w.WriteInt(tv);
+                });
+            }
+        }
+
+        /// <summary>同步玩家表现层姿态（沙发/长椅坐姿、床上卧姿、热气球观景），广播给全房所有客户端。</summary>
+        public void SendPlayerPose(int kind, int xmm, int ymm, int zmm, int yawDeg10, int floorYmm, int seatUid)
+        {
+            int clamped = kind > PartyPlayerPoseKind.None && kind <= PartyPlayerPoseKind.BalloonRide ? kind : PartyPlayerPoseKind.None;
+            if (PlayerId >= 0)
+            {
+                if (clamped == PartyPlayerPoseKind.None) Poses.Remove(PlayerId);
+                else Poses[PlayerId] = new PartyPlayerPose { Kind = clamped, Xmm = xmm, Ymm = ymm, Zmm = zmm, YawDeg10 = yawDeg10, FloorYmm = floorYmm, SeatUid = seatUid };
+            }
+            if (PlayerId >= 0 && Rpc.Session != null)
+            {
+                Rpc.Session.Call(PartyRpc.UpdatePlayerPose, w =>
+                {
+                    w.WriteInt(clamped);
+                    w.WriteInt(xmm);
+                    w.WriteInt(ymm);
+                    w.WriteInt(zmm);
+                    w.WriteInt(yawDeg10);
+                    w.WriteInt(floorYmm);
+                    w.WriteInt(seatUid);
+                });
+            }
+        }
+
+        /// <summary>同步梦幻家园家具布局和灯光开关状态到全房。</summary>
+        public void SendHomeLayout(string serialized)
+        {
+            if (string.IsNullOrEmpty(serialized) || serialized.Length > 8192 || !serialized.StartsWith("v1|", StringComparison.Ordinal)) return;
+            ServerHomeLayout = serialized;
+            if (PlayerId >= 0 && Rpc.Session != null)
+                Rpc.Session.Call(PartyRpc.SyncHomeLayout, w => w.WriteString(serialized));
+        }
+
+        /// <summary>同步手持玩具（如彩虹泡泡机）、场景道具互动特效或彩虹钢琴完成庆祝。</summary>
+        public void SendWorldAction(int actionKind, int param, int xmm, int ymm, int zmm)
+        {
+            if (PlayerId >= 0 && Rpc.Session != null)
+            {
+                Rpc.Session.Call(PartyRpc.WorldAction, w =>
+                {
+                    w.WriteInt(actionKind);
+                    w.WriteInt(param);
+                    w.WriteInt(xmm);
+                    w.WriteInt(ymm);
+                    w.WriteInt(zmm);
+                });
+            }
         }
 
         public void Update(double deltaSeconds)

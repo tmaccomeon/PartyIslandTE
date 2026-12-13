@@ -176,7 +176,7 @@ namespace LobbySync.Demo.PartyIsland
             PlacePill("m_btn_Photo", 254f, -274f, 132f, 26, 20);
             PlacePill("m_btn_Aerial", 394f, -274f, 148f, 26, 20);
 
-            Resize(root, "m_go_EnvPanel", new Vector2(552f, -174f), new Vector2(496f, 174f));
+            Resize(root, "m_go_EnvPanel", new Vector2(20f, -374f), new Vector2(496f, 174f));
             Resize(root, "m_go_EnvPanel/m_text_EnvTitle", new Vector2(0f, -10f), new Vector2(468f, 28f));
             SetTextFont(root, "m_go_EnvPanel/m_text_EnvTitle", 20, true, 15);
             string[] timeBtns = { "m_btn_TimeAuto", "m_btn_TimeDay", "m_btn_TimeSunset", "m_btn_TimeNight" };
@@ -200,7 +200,7 @@ namespace LobbySync.Demo.PartyIsland
 
             Resize(root, "m_go_ChatPanel", new Vector2(20f, 286f), new Vector2(520f, 222f));
             SetTextFont(root, "m_go_ChatPanel/m_text_Chat", 20, false, 16, 1.12f);
-            SetRectOffsets(root, "m_go_ChatPanel/m_text_Chat", new Vector2(20f, 74f), new Vector2(-16f, -10f));
+            SetRectOffsets(root, "m_go_ChatPanel/m_text_Chat", new Vector2(20f, 74f), new Vector2(-16f, -18f));
             Resize(root, "m_go_ChatPanel/m_input_Chat", new Vector2(14f, 12f), new Vector2(364f, 56f));
             PadInputField(root, "m_go_ChatPanel/m_input_Chat", 22);
             Resize(root, "m_go_ChatPanel/m_btn_ChatSend", new Vector2(-12f, 10f), new Vector2(124f, 58f));

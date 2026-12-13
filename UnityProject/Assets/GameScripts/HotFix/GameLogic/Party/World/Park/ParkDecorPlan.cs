@@ -46,7 +46,9 @@ namespace LobbySync.Demo.PartyIsland
             { 49.2f, -13f, 50.8f, -12.6f },     // 咖啡厅门口
             { 41.2f, 0.6f, 62f, 2.4f },         // 中间横路：过山车站台南边一路向东
             { 60.2f, 2.4f, 62f, 12.8f },        // 东边竖路：→ 假山山洞口
-            { 62f, -4f, 63.6f, 0.6f }           // → 泳池北沿
+            { 62f, -4f, 63.6f, 0.6f },          // → 泳池北沿
+            { 44.0f, 17.2f, 60.2f, 18.8f },     // 北岸横路：串联东西北侧，绕行过山车高架下方
+            { 51.4f, 17.2f, 54.6f, 20.0f }      // 摩天轮栈桥引导路（过山车高架桥洞下直通海滨栈桥）
         };
 
         static ParkSignSpot Sign(int group, float x, float y, float z, float yaw, bool standing)
@@ -73,9 +75,10 @@ namespace LobbySync.Demo.PartyIsland
 
         public static readonly ParkWaypost[] Wayposts =
         {
-            new ParkWaypost { X = 42.1f, Z = 4.9f, Lines = new[] { "↑ 小超市", "过山车 →", "↓ 滑梯 蹦床" } },
-            new ParkWaypost { X = 41.8f, Z = -10.5f, Lines = new[] { "↓ 小房子", "咖啡厅 →", "↑ 秋千" } },
-            new ParkWaypost { X = 62.7f, Z = 3.1f, Lines = new[] { "↑ 假山", "↓ 水上乐园", "← 玻璃栈道" } }
+            new ParkWaypost { X = 42.1f, Z = 4.9f, Lines = new[] { "↑ 小超市 · 摩天轮", "过山车 →", "↓ 滑梯 蹦床" } },
+            new ParkWaypost { X = 48.2f, Z = -11.0f, Lines = new[] { "← 小房子", "↓ 咖啡厅", "↑ 秋千" } },
+            new ParkWaypost { X = 62.7f, Z = 3.1f, Lines = new[] { "↑ 假山 · 摩天轮", "↓ 水上乐园", "← 玻璃栈道" } },
+            new ParkWaypost { X = 56.5f, Z = 19.6f, Lines = new[] { "海滨摩天轮", "↑ 栈桥登乘区", "双人观景座舱" } }
         };
 
         static ParkDecorItem D(string model, float x, float z, float yaw = 0f) => new ParkDecorItem { Model = model, X = x, Z = z, Yaw = yaw };
@@ -88,8 +91,8 @@ namespace LobbySync.Demo.PartyIsland
             D(ParkAssetList.Lantern, 56.4f, -0.1f), D(ParkAssetList.Lantern, 59.7f, 3.2f), D(ParkAssetList.Lantern, 61f, 14f),
             D(ParkAssetList.Bench, 37.2f, 4.4f, 0f), D(ParkAssetList.Bench, 43f, 11.2f, 180f), D(ParkAssetList.Bench, 45.6f, -0.1f, 0f), D(ParkAssetList.Bench, 64.8f, 3.2f, 0f),
             D(ParkAssetList.Trash, 44.2f, 11.2f), D(ParkAssetList.Trash, 55.2f, 2.9f),
-            D(ParkAssetList.Tree, 35.2f, 2f), D(ParkAssetList.Tree, 45f, 19f),
-            D(ParkAssetList.Tree, 60f, 19f), D(ParkAssetList.Tree, 73.2f, 3f),
+            D(ParkAssetList.Tree, 35.2f, 2f), D(ParkAssetList.Tree, 42.9f, 19.0f),
+            D(ParkAssetList.Tree, 62.5f, 19.0f), D(ParkAssetList.Tree, 73.2f, 3f),
             D(ParkAssetList.Tree, 34.8f, -18.5f), D(ParkAssetList.Tree, 55f, -16f),
             D(ParkAssetList.Palm, 59.5f, -2.6f), D(ParkAssetList.Palm, 66.2f, -2.2f), D(ParkAssetList.Palm, 72.6f, -3.4f),
             D(ParkAssetList.Lounger, 64.0f, -2.8f, 180f), D(ParkAssetList.Lounger, 67.6f, -2.8f, 180f), D(ParkAssetList.Lounger, 69.6f, -2.8f, 180f), D(ParkAssetList.Lounger, 71.2f, -2.8f, 180f),

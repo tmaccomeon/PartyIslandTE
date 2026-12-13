@@ -192,6 +192,21 @@ namespace LobbySync.Demo.PartyIsland
             }
         }
 
+        public void TriggerYardPetBounceNear(Vector3 pos)
+        {
+            int bestIdx = -1;
+            float bestDistSq = 2.8f * 2.8f;
+            for (int i = 0; i < yardPets.Count; i++)
+            {
+                YardPet yp = yardPets[i];
+                if (yp.Root == null || !yp.Root.gameObject.activeInHierarchy) continue;
+                float dSq = (yp.Root.position - pos).sqrMagnitude;
+                if (dSq < bestDistSq) { bestDistSq = dSq; bestIdx = i; }
+            }
+            if (bestIdx >= 0) TriggerYardPetBounce(bestIdx);
+            else fx?.Hearts(pos + Vector3.up * 0.4f, 6);
+        }
+
         static float PetHeadOffset(int kind)
         {
             switch (kind)
@@ -214,12 +229,13 @@ namespace LobbySync.Demo.PartyIsland
             return false;
         }
 
-        public void TriggerHomePetNook(Vector3 nookPos)
+        public void TriggerHomePetNook(Vector3 nookPos, int ownerId = -1)
         {
-            if (!activePets.TryGetValue(client.PlayerId, out PetActor pet) || pet.Root == null) return;
+            int targetId = ownerId >= 0 ? ownerId : client.PlayerId;
+            if (!activePets.TryGetValue(targetId, out PetActor pet) || pet.Root == null) return;
             pet.NookPos = nookPos + new Vector3(0f, 0f, 1.15f);
             pet.NookTimer = 3.2f;
-            TriggerPetActionVisual(client.PlayerId, PartyPet.ActionSpin);
+            TriggerPetActionVisual(targetId, PartyPet.ActionSpin);
         }
 
         void HandleNetworkPetAction(int ownerId, int actionKind)
@@ -498,7 +514,7 @@ namespace LobbySync.Demo.PartyIsland
                 return;
             }
             bool studioPose = owner.Id == client.PlayerId && (WardrobeCameraActive || PetCameraActive || (PhotoCameraActive && PhotoPetJoin));
-            bool sitPose = !studioPose && owner.Id == client.PlayerId && HomeSitActive;
+            bool sitPose = !studioPose && IsActorSittingOrLying(owner.Id);
 
             Vector3 targetPos = studioPose
                 ? (PhotoCameraActive && Camera != null

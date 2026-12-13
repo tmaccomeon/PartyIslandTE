@@ -165,6 +165,7 @@ namespace LobbySync.Demo.PartyIsland
             UpdateAmbientAudio(deltaTime);
             if (OverviewPosition.HasValue)
             {
+                Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, 60f, 1f - Mathf.Exp(-8f * deltaTime));
                 Camera.transform.position = Vector3.Lerp(Camera.transform.position, OverviewPosition.Value, 1f - Mathf.Exp(-4f * deltaTime));
                 Camera.transform.rotation = Quaternion.Slerp(Camera.transform.rotation, Quaternion.LookRotation(OverviewTarget - Camera.transform.position), 1f - Mathf.Exp(-4f * deltaTime));
                 marker.gameObject.SetActive(false);
@@ -172,6 +173,7 @@ namespace LobbySync.Demo.PartyIsland
             }
             if (Aerial.Active)
             {
+                Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, 60f, 1f - Mathf.Exp(-8f * deltaTime));
                 marker.gameObject.SetActive(false);
                 Aerial.UpdateCamera(Camera, InputDevice, CameraInputBlocked, deltaTime);
                 float tAlt = Mathf.InverseLerp(PartyAerialCamera.MinAltitude, PartyAerialCamera.MaxAltitude, Aerial.Altitude);
@@ -190,23 +192,27 @@ namespace LobbySync.Demo.PartyIsland
             }
             if (HomeCameraActive)
             {
+                Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, 60f, 1f - Mathf.Exp(-8f * deltaTime));
                 UpdateHomeCamera(deltaTime);
                 return;
             }
             if (BalloonRideActive)
             {
+                Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, 60f, 1f - Mathf.Exp(-8f * deltaTime));
                 UpdateBalloonScenicRide(deltaTime);
                 return;
             }
             if (!actors.TryGetValue(client.PlayerId, out Actor mine)) return;
             if (PhotoCameraActive)
             {
+                Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, 60f, 1f - Mathf.Exp(-8f * deltaTime));
                 marker.gameObject.SetActive(false);
                 UpdatePhotoCamera(deltaTime);
                 return;
             }
             if (WardrobeCameraActive || PetCameraActive)
             {
+                Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, 60f, 1f - Mathf.Exp(-8f * deltaTime));
                 marker.gameObject.SetActive(false);
                 Vector3 p = mine.Root.position;
                 float yaw = WardrobeCameraActive ? WardrobeTurnYaw : PetTurnYaw;
@@ -240,6 +246,24 @@ namespace LobbySync.Demo.PartyIsland
             }
             Rig.Update(Camera, focus, grounded, deltaTime, ClearDistance);
 
+            float targetFov = 60f;
+            PartyPlayer localCamPlayer = sim.GetPlayer(client.PlayerId);
+            if (localCamPlayer != null && localCamPlayer.State == PartyPlayerState.Riding)
+            {
+                if (localCamPlayer.Ride.Kind == Rides.RideKind.Coaster)
+                {
+                    float cSpd = sim.Coaster.Speed.ToFloat();
+                    targetFov = Mathf.Lerp(60f, 75f, Mathf.InverseLerp(3.2f, 10.2f, cSpd));
+                    if (sim.Coaster.Phase == Rides.CoasterPhase.Running && cSpd > 6.2f && parkCoasterCars.Count > 0 && parkCoasterCars[0].forward.y < -0.35f)
+                        Rig.AddShake(0.045f);
+                }
+                else if (localCamPlayer.Ride.Kind == Rides.RideKind.WaterSlide || localCamPlayer.Ride.Kind == Rides.RideKind.Slide)
+                {
+                    targetFov = Mathf.Lerp(62f, 71f, Mathf.InverseLerp(3.0f, 8.5f, localCamPlayer.Slide.Speed.ToFloat()));
+                }
+            }
+            Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, targetFov, 1f - Mathf.Exp(-7f * deltaTime));
+
             // 挡在镜头和角色之间的树会“蹲下去”，走开后再长回来
             Vector3 eye = Camera.transform.position;
             var a = new Vector2(eye.x, eye.z);
@@ -270,6 +294,7 @@ namespace LobbySync.Demo.PartyIsland
             balloonRideTimer = 0f;
             balloonRideAnchor = anchorPos;
             balloonRideAngle = 0f;
+            SyncLocalPose(PartyPlayerPoseKind.BalloonRide, anchorPos, 0f, anchorPos.y, 0);
             fx?.DressUpMagic(anchorPos + Vector3.up * 1.2f);
         }
 
@@ -277,6 +302,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             if (!BalloonRideActive) return;
             BalloonRideActive = false;
+            SyncLocalPose(PartyPlayerPoseKind.None, Vector3.zero, 0f, 0f, 0);
             Camera.farClipPlane = 650f;
             if (Weather != null) Weather.FogDistanceScale = 1f;
             PartySettings.ApplyQuality();

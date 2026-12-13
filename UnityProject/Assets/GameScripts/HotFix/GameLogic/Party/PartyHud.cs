@@ -71,6 +71,9 @@ namespace LobbySync.Demo.PartyIsland
         public Action<int> OnPetActionRequested;
         public Action OnGoHomeRequested;
         public Action<byte> OnWarpRequested;
+        public Func<bool> IsHostController;
+        public Action<int> OnTimePresetSelected;
+        public Action<int> OnWeatherPresetSelected;
 
         public PartyHud(Font font, PartySession session)
         {
@@ -262,6 +265,7 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>一局开始（世界事件 GameStart）：MiniGameUI 显示“开始！”。</summary>
         public void NotifyGameStart() { if (miniGameUI != null) miniGameUI.GoTimer = 1.1f; }
         public void ClearGoSplashForShot() { if (miniGameUI != null) miniGameUI.GoTimer = 0f; }
+        public void ClearToastForShot() => toastUI?.Clear();
 
         // ---- 开关窗口 -----------------------------------------------------
 

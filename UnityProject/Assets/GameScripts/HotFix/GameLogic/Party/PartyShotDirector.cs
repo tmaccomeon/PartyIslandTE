@@ -101,6 +101,8 @@ namespace LobbySync.Demo.PartyIsland
         public void EnableFix4(string outputFolder) { folder = outputFolder; specialMode = 15; enabledRun = true; Run().Forget(); }
         /// <summary>--shots-lan 目录：局域网联机登录卡片、同 Wi-Fi 弹窗列表与暂停菜单本机 IP 截图。</summary>
         public void EnableLan(string outputFolder) { folder = outputFolder; specialMode = 16; enabledRun = true; Run().Forget(); }
+        /// <summary>--shots-feat3 目录：角色二段跳、房主环境同步面板、海滨摩天轮日/夜全景与乘坐特写和大地图验证。</summary>
+        public void EnableFeat3(string outputFolder) { folder = outputFolder; specialMode = 17; enabledRun = true; Run().Forget(); }
 
         public void EnablePerf() => logPerformance = true;
 
@@ -346,6 +348,7 @@ namespace LobbySync.Demo.PartyIsland
             else if (specialMode == 13) await Quality2Shots();
             else if (specialMode == 14) await AuditShots();
             else if (specialMode == 15) await Fix4Shots();
+            else if (specialMode == 17) await Feat3Shots();
             Debug.Log("[截图] 完成：第 " + client.Sync.World.Frame + " 帧，打完 " + sim.RoundsCompleted + " 局");
             Application.Quit();
         }
@@ -1950,6 +1953,144 @@ namespace LobbySync.Demo.PartyIsland
 
             Debug.Log("[截图] LAN完成：第 " + client.Sync.World.Frame + " 帧，LocalLanIp=" + game.Session.LocalLanIp);
             Application.Quit();
+        }
+
+        async UniTask Feat3Shots()
+        {
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Sunny;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
+            PartyCameraRig rig = game.View.Rig;
+            rig.StopCinematic();
+
+            // 1. 主城广场：连续起跳触发空中二段跳空翻 + 彩色光环特效
+            await WaitRealtime(0.45f);
+            game.Hud.ClearGoSplashForShot();
+            await WalkTo(1.8f, -1.8f, 6f, 0.45f, true);
+            rig.Yaw = 18f;
+            rig.Pitch = 20f;
+            rig.Distance = 5.4f;
+            await WaitRealtime(0.45f);
+            Tap(PartyInput.Jump);
+            await WaitRealtime(0.28f);
+            Tap(PartyInput.Jump);
+            await WaitRealtime(0.18f);
+            await Shot("01_double_jump_midair", 0f);
+            await WaitRealtime(0.85f);
+
+            // 2. 确定性传送到 2 号岛游乐园并拍下海滨摩天轮白日全景
+            emote = 2;
+            Tap(PartyInput.Warp);
+            await WaitRealtime(0.20f);
+            emote = 0;
+            await WaitRealtime(0.45f);
+            game.View.OverviewPosition = new Vector3(49.5f, 7.6f, 47.5f);
+            game.View.OverviewTarget = new Vector3(53.0f, 8.2f, 25.5f);
+            game.View.Camera.transform.position = game.View.OverviewPosition.Value;
+            game.View.Camera.transform.LookAt(game.View.OverviewTarget);
+            await WaitRealtime(0.75f);
+            float waitCd = Time.realtimeSinceStartup + 6.0f;
+            while (sim.Phase == PartyGamePhase.Countdown && Time.realtimeSinceStartup < waitCd) await UniTask.Yield();
+            game.Hud.ClearGoSplashForShot();
+            await Shot("02_ferris_wheel_day_exterior", 0f);
+            game.View.OverviewPosition = null;
+
+            // 3. 走向北岸摩天轮栈桥并上车乘坐，升空后拍乘坐特写与交互提示
+            rig.StopCinematic();
+            await WalkTo(43.2f, 8.5f, 5f, 0.5f, true);
+            await WalkTo(43.2f, 18.0f, 6f, 0.5f, true);
+            await WalkTo(53.0f, 18.0f, 6f, 0.5f, true);
+            await WalkTo(53.0f, 23.6f, 6f, 0.5f, false);
+            await WaitRealtime(0.25f);
+            Tap(PartyInput.Grab);
+            await WaitEvent(PartyEventKind.RideEnter, true, 3.0f);
+            await WaitRealtime(5.6f);
+            rig.Yaw = -22f;
+            rig.Pitch = 12f;
+            rig.Distance = 4.6f;
+            await WaitRealtime(0.45f);
+            await Shot("03_ferris_wheel_riding_closeup", 0f);
+
+            // 4. 下车回到栈桥并切换夜晚检查摩天轮 24 颗暖光彩灯、灯塔式点光源与夜海倒影
+            Tap(PartyInput.Jump);
+            await WaitEvent(PartyEventKind.RideExit, true, 2.5f);
+            await WaitRealtime(0.35f);
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Night;
+            await Look("04_ferris_wheel_night_lights", new Vector3(49.5f, 7.6f, 47.5f), new Vector3(53.0f, 8.2f, 25.5f), 0.75f);
+
+            // 5. 房主环境调节同步面板 + 夜晚/雷雨切换（确认房主同步提示文本与高亮按钮）
+            PartyWeatherSource.ShotLockOverride = -2;
+            game.Hud.OnWeatherPresetSelected?.Invoke((int)WeatherKind.Thunderstorm);
+            game.Hud.OnTimePresetSelected?.Invoke((int)TimeOfDayPreset.Night);
+            game.Hud.SetEnvPanelOpen(true);
+            await WaitRealtime(0.50f);
+            await Shot("05_env_sync_panel", 0.1f);
+            game.Hud.SetEnvPanelOpen(false);
+            await WaitRealtime(0.20f);
+
+            // 6. 切回晴朗白天打开全岛大地图确认“摩天轮”海滨栈桥轮廓、图标与文字不重叠
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
+            await WaitRealtime(0.35f);
+            game.Hud.ClearToastForShot();
+            game.Hud.SetBigMap(true);
+            await Shot("06_bigmap_ferris", 0.55f);
+            game.Hud.SetBigMap(false);
+
+            // 7. 东侧游乐园：体验新版 11.4m 双落差过山车同框与蹦床 8.7m 空中翻滚跃起
+            rig.StopCinematic();
+            await WalkTo(53.0f, 19.0f, 5f, 0.45f, true);
+            await WalkTo(43.2f, 19.0f, 6f, 0.45f, true);
+            await WalkTo(43.2f, 5.0f, 7f, 0.45f, true);
+            await WalkTo(43.0f, -5.8f, 6f, 0.45f, true);
+            await WalkTo(43.0f, -8.0f, 4f, 0.30f, false);
+            game.View.OverviewPosition = new Vector3(39.4f, 3.1f, -12.2f);
+            game.View.OverviewTarget = new Vector3(49.2f, 2.4f, 2.0f);
+            game.View.Camera.transform.position = game.View.OverviewPosition.Value;
+            game.View.Camera.transform.LookAt(game.View.OverviewTarget);
+            holdButtons = PartyInput.Jump;
+            await WaitEvent(PartyEventKind.Bounce, true, 3.5f);
+            await WaitEvent(PartyEventKind.Bounce, true, 3.5f);
+            await WaitRealtime(0.24f);
+            holdButtons = 0;
+            await Shot("07_thrill_coaster_trampoline", 0f);
+            game.View.OverviewPosition = null;
+
+            // 8. 6号梦幻家园庭院黄昏：篝火火焰与自然暖烟（无白方块）+ 手持彩虹泡泡机与天空烟花
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Sunset;
+            Tap(PartyInput.GoHome);
+            await WaitRealtime(0.55f);
+            await WalkTo(32.2f, -43.6f, 8f, 0.45f, true);
+            rig.Yaw = 148f;
+            rig.Pitch = 14f;
+            rig.Distance = 5.6f;
+            await WaitRealtime(0.35f);
+            if (PartyShop.TryGetItem(6, out ShopItemDef bubbleDef))
+                game.View.PlayShopItemWorldEffect(bubbleDef, game.Hud);
+            game.View.Fx.SkyFirework(new Vector3(37.5f, -0.9f, -52.5f));
+            await WaitRealtime(0.34f);
+            await Shot("08_vfx_bubbles_campfire_fixed", 0f);
+
+            // 9. 6号梦幻家园室内沙发互动坐姿 + 金币/弹跳纯净光效（无过曝大黄光与巨型图标）
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            await WalkTo(35.0f, -36.8f, 8f, 0.5f, true);
+            await WalkTo(44.2f, -37.0f, 7f, 0.5f, true);
+            await WalkTo(47.0f, -39.6f, 6f, 0.45f, false);
+            rig.Yaw = 152f;
+            rig.Pitch = 22f;
+            rig.Distance = 5.2f;
+            await WaitRealtime(0.35f);
+            ClickUiButton("m_btn_Interact");
+            await WaitRealtime(0.45f);
+            game.View.Fx.Coin(new Vector3(45.6f, 0.55f, -38.8f));
+            game.View.Fx.Spring(new Vector3(48.4f, 0.20f, -38.8f));
+            await WaitRealtime(0.18f);
+            await Shot("09_home_sit_and_vfx_coin", 0f);
+            game.View.ClearHomeSit();
+
+            PartyWeatherSource.ShotLockOverride = -2;
+            PartyWeatherSource.LocalWeatherOverride = -2;
+            PartyWeatherSource.TimeOverride = -1;
         }
 
         async UniTask Regions()

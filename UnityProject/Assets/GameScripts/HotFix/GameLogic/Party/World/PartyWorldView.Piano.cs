@@ -254,6 +254,7 @@ namespace LobbySync.Demo.PartyIsland
                         Audio?.Play("go", 0.9f);
                         fx?.SkyFirework(k.Center + Vector3.up * 0.6f);
                         fx?.Confetti(k.Center + Vector3.up * 1.1f);
+                        SendWorldAction(PartyWorldActionKind.PianoFinish, 0, k.Center);
                         PartyHud.Current?.SpawnCoinRewardEffect(k.Center + Vector3.up * 0.9f, 15);
                         PartyHud.Current?.Toast("演奏完整首《小星星》♪ 赢得奖励 +15 枚海岛金币！");
                     }

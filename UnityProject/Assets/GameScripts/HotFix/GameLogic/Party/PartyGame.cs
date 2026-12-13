@@ -115,6 +115,33 @@ namespace LobbySync.Demo.PartyIsland
             hud.OnToggleAerial = ToggleAerialMode;
             hud.OnToggleAerialOrbit = () => { if (view != null && view.Aerial.Active) { view.Aerial.AutoOrbit = !view.Aerial.AutoOrbit; view.PlayUi("click"); } };
             hud.OnToggleAerialPhoto = () => { if (view != null && view.Aerial.Active) { view.Aerial.PhotoMode = !view.Aerial.PhotoMode; view.PlayUi("click"); } };
+            hud.IsHostController = IsRoomHost;
+            hud.OnTimePresetSelected = ApplyTimePreset;
+            hud.OnWeatherPresetSelected = ApplyWeatherPreset;
+            session.OnEnvironmentSynced = (fromId, myId, weather, time) =>
+            {
+                if (fromId != myId && hud != null && !hud.LoginVisible)
+                    hud.Toast("已同步房主环境：" + PartyTimeOfDay.PresetName(time) + " · " + WeatherPresetName(weather));
+            };
+            session.OnHomeLayoutSynced = (fromId, myId, raw) =>
+            {
+                if (fromId == myId) return;
+                if (IsRoomHost())
+                {
+                    PartySettings.Home.Deserialize(raw);
+                    PartySettings.Save();
+                }
+                else
+                {
+                    PartySettings.ApplyRemoteHomeLayout(raw);
+                }
+                if (view != null && view.Alive) view.RebuildHomeFurniture(0);
+            };
+            session.OnWorldActionSynced = (fromId, myId, actionKind, param, xmm, ymm, zmm) =>
+            {
+                if (fromId == myId || view == null || !view.Alive) return;
+                view.HandleRemoteWorldAction(fromId, actionKind, param, new Vector3(xmm * 0.001f, ymm * 0.001f, zmm * 0.001f));
+            };
             hud.ShowLogin().Forget();
 
             if (session.BotCount > 0) ShowPreview();
@@ -153,6 +180,7 @@ namespace LobbySync.Demo.PartyIsland
                 else if (args[i] == "--shots-audit" && hasValue) shotDirector.EnableAudit(args[i + 1]);
                 else if (args[i] == "--shots-fix4" && hasValue) shotDirector.EnableFix4(args[i + 1]);
                 else if (args[i] == "--shots-lan" && hasValue) shotDirector.EnableLan(args[i + 1]);
+                else if (args[i] == "--shots-feat3" && hasValue) shotDirector.EnableFeat3(args[i + 1]);
                 else if (args[i] == "--time" && hasValue && int.TryParse(args[i + 1], out int timePreset))
                     PartyWeatherSource.TimeOverride = timePreset;
                 else if (args[i] == "--replay-hash" && hasValue)
@@ -253,6 +281,8 @@ namespace LobbySync.Demo.PartyIsland
             joiningRemote = false;
             remoteConnectTimer = 0f;
             if (view != null) { view.Dispose(); view = null; }
+            PartyWeatherSource.Reset();
+            PartySettings.RestorePersonalHomeLayout();
             hud.ResetToLogin();
             session.RestartAsLocalHost();
             flowIsland?.GoLogin();
@@ -297,25 +327,81 @@ namespace LobbySync.Demo.PartyIsland
             PartyInteractables.Execute(view.CurrentInteract, inputSource, view, hud);
         }
 
+        static string WeatherPresetName(int weatherPreset)
+        {
+            switch (weatherPreset)
+            {
+                case 0: return "晴天";
+                case 1: return "多云";
+                case 2: return "小雨";
+                case 3: return "雷雨";
+                case 4: return "彩虹";
+                default: return "自动循环";
+            }
+        }
+
+        bool IsRoomHost() => session != null && session.Server != null;
+
+        void ApplyTimePreset(int preset)
+        {
+            if (IsRoomHost() && LocalClient != null && LocalClient.PlayerId >= 0)
+            {
+                int curWeather = PartyWeatherSource.HasServerEnvironment
+                    ? PartyWeatherSource.ServerWeatherOverride
+                    : (PartyWeatherSource.LocalWeatherOverride >= -1 ? PartyWeatherSource.LocalWeatherOverride : -1);
+                PartyWeatherSource.TimeOverride = preset;
+                PartyWeatherSource.ServerWeatherOverride = curWeather;
+                PartyWeatherSource.HasServerEnvironment = true;
+                PartyWeatherSource.LocalWeatherOverride = -2;
+                LocalClient.SendEnvironment(curWeather, preset);
+                hud?.Toast("全房时段已同步：" + PartyTimeOfDay.PresetName(preset));
+            }
+            else
+            {
+                PartyWeatherSource.TimeOverride = preset;
+                hud?.Toast(IsRoomHost()
+                    ? "时段已切换：" + PartyTimeOfDay.PresetName(preset)
+                    : "仅房主可同步全房 · 已本地预览：" + PartyTimeOfDay.PresetName(preset));
+            }
+        }
+
+        void ApplyWeatherPreset(int preset)
+        {
+            int normalized = preset >= -1 && preset < PartyWeather.KindCount ? preset : -1;
+            if (IsRoomHost() && LocalClient != null && LocalClient.PlayerId >= 0)
+            {
+                int curTime = PartyWeatherSource.TimeOverride;
+                PartyWeatherSource.ServerWeatherOverride = normalized;
+                PartyWeatherSource.HasServerEnvironment = true;
+                PartyWeatherSource.LocalWeatherOverride = -2;
+                LocalClient.SendEnvironment(normalized, curTime);
+                hud?.Toast("全房天气已同步：" + WeatherPresetName(normalized));
+            }
+            else
+            {
+                PartyWeatherSource.LocalWeatherOverride = normalized == -1 ? (PartyWeatherSource.HasServerEnvironment ? -1 : -2) : normalized;
+                hud?.Toast(IsRoomHost()
+                    ? "天气已切换：" + WeatherPresetName(normalized)
+                    : "仅房主可同步全房 · 已本地预览：" + WeatherPresetName(normalized));
+            }
+        }
+
         void CycleTimePreset()
         {
             int[] order = { (int)TimeOfDayPreset.Auto, (int)TimeOfDayPreset.Day, (int)TimeOfDayPreset.Sunset, (int)TimeOfDayPreset.Night };
             int idx = System.Array.IndexOf(order, PartyWeatherSource.TimeOverride);
             int next = order[(idx + 1) % order.Length];
-            PartyWeatherSource.TimeOverride = next;
             view?.PlayUi("click");
-            hud?.Toast("时段已切换：" + PartyTimeOfDay.PresetName(next));
+            ApplyTimePreset(next);
         }
 
         void CycleWeatherPreset()
         {
-            int[] order = { -2, 0, 1, 2, 3, 4 };
-            string[] names = { "自动循环", "晴天", "多云", "小雨", "雷雨", "彩虹" };
-            int idx = System.Array.IndexOf(order, PartyWeatherSource.LocalWeatherOverride);
-            int nextIdx = (idx + 1) % order.Length;
-            PartyWeatherSource.LocalWeatherOverride = order[nextIdx];
+            int[] order = { -1, 0, 1, 2, 3, 4 };
+            int idx = System.Array.IndexOf(order, PartyWeatherSource.EffectiveUiWeather);
+            int next = order[(idx + 1) % order.Length];
             view?.PlayUi("click");
-            hud?.Toast("天气已切换：" + names[nextIdx]);
+            ApplyWeatherPreset(next);
         }
 
         PartyInput ReadLocalInput()

@@ -62,7 +62,38 @@ namespace LobbySync.Demo.PartyIsland
         Vector3 homeSitPos, homeSitBodyOrigin;
         float homeSitYaw, homeSitFloorY;
         bool homeSitSleep;
-        public void ClearHomeSit() { HomeSitActive = false; homeSitUid = 0; }
+
+        public bool IsActorSittingOrLying(int actorId)
+        {
+            if (client != null && actorId == client.PlayerId) return HomeSitActive;
+            if (client == null || !client.Poses.TryGetValue(actorId, out PartyPlayerPose pose)) return false;
+            return pose.Kind == PartyPlayerPoseKind.Sit || pose.Kind == PartyPlayerPoseKind.Sleep;
+        }
+
+        void SyncLocalPose(int kind, Vector3 pos, float yaw, float floorY, int seatUid)
+        {
+            client?.SendPlayerPose(
+                kind,
+                Mathf.RoundToInt(pos.x * 1000f),
+                Mathf.RoundToInt(pos.y * 1000f),
+                Mathf.RoundToInt(pos.z * 1000f),
+                Mathf.RoundToInt(yaw * 10f),
+                Mathf.RoundToInt(floorY * 1000f),
+                seatUid);
+        }
+
+        void NotifyHomeLayoutChanged()
+        {
+            client?.SendHomeLayout(PartySettings.Home.Serialize());
+        }
+
+        public void ClearHomeSit()
+        {
+            bool wasSitting = HomeSitActive;
+            HomeSitActive = false;
+            homeSitUid = 0;
+            if (wasSitting) SyncLocalPose(PartyPlayerPoseKind.None, Vector3.zero, 0f, 0f, 0);
+        }
         public void ClearWorldSeat() => ClearHomeSit();
 
         public void EnterWorldSeat(int seatKey, Vector3 seatPos, float seatYaw, float floorY, bool lieDown)
@@ -74,6 +105,7 @@ namespace LobbySync.Demo.PartyIsland
             homeSitSleep = lieDown;
             homeSitBodyOrigin = TryGetActorPosition(client.PlayerId, out Vector3 mePos) ? mePos : seatPos;
             HomeSitActive = true;
+            SyncLocalPose(lieDown ? PartyPlayerPoseKind.Sleep : PartyPlayerPoseKind.Sit, seatPos, seatYaw, floorY, seatKey);
             Play("park_sit", seatPos, 0.72f, seatKey);
             if (lieDown) fx?.Hearts(seatPos + Vector3.up * 0.55f, 6);
         }
@@ -1217,6 +1249,7 @@ namespace LobbySync.Demo.PartyIsland
                             HomeMovingUid = 0;
                             HomeSelectedUid = uid;
                             RebuildHomeFurniture(uid);
+                            NotifyHomeLayoutChanged();
                             PartyHomeState.GridToWorldCenter(hoverGridX, hoverGridZ, fw, fd, out float cx, out float cz);
                             fx.DressUpMagic(new Vector3(cx, 0.5f, cz));
                             PlayUi("spring");
@@ -1237,6 +1270,7 @@ namespace LobbySync.Demo.PartyIsland
                             PartySettings.RecordQuestProgress(4, 1);
                             HomeSelectedUid = placed.Uid;
                             RebuildHomeFurniture(placed.Uid);
+                            NotifyHomeLayoutChanged();
                             PartyHomeState.GridToWorldCenter(hoverGridX, hoverGridZ, fw, fd, out float cx, out float cz);
                             fx.DressUpMagic(new Vector3(cx, 0.5f, cz));
                             PlayUi("coin");
@@ -1405,6 +1439,7 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     PartySettings.Save();
                     RebuildHomeFurniture(HomeSelectedUid);
+                    NotifyHomeLayoutChanged();
                     PlayUi("click");
                     OnHomeStateChanged?.Invoke();
                 }
@@ -1444,6 +1479,7 @@ namespace LobbySync.Demo.PartyIsland
                 HomeSelectedUid = 0;
                 HomeMovingUid = 0;
                 RebuildHomeFurniture(0);
+                NotifyHomeLayoutChanged();
                 PlayUi("close");
                 OnHomeToast?.Invoke("已将该家具收进仓库");
                 OnHomeStateChanged?.Invoke();
@@ -1458,6 +1494,7 @@ namespace LobbySync.Demo.PartyIsland
             PartySettings.Home.ApplyStarterLayout(true);
             PartySettings.Save();
             RebuildHomeFurniture(0);
+            NotifyHomeLayoutChanged();
             fx.DressUpMagic(CottageCenter + Vector3.up * 0.8f);
             PlayUi("start");
             OnHomeToast?.Invoke("已恢复温馨默认布置！（已解锁家具全部保留）");
@@ -1472,6 +1509,7 @@ namespace LobbySync.Demo.PartyIsland
             PartySettings.Home.ClearAll();
             PartySettings.Save();
             RebuildHomeFurniture(0);
+            NotifyHomeLayoutChanged();
             PlayUi("close");
             OnHomeToast?.Invoke("已清空小屋与庭院，自由搭建开始吧！");
             OnHomeStateChanged?.Invoke();
@@ -1483,6 +1521,7 @@ namespace LobbySync.Demo.PartyIsland
             PartySettings.Save();
             PartySettings.RecordQuestProgress(4, 1);
             ApplyHomeStyleVisuals();
+            NotifyHomeLayoutChanged();
             fx.DressUpMagic(CottageCenter + Vector3.up * 1.4f);
             PlayUi("spring");
             OnHomeToast?.Invoke("小屋风格已切换为「" + PartyHomeCatalog.GetStyle(styleId).Name + "」！");
@@ -1548,7 +1587,7 @@ namespace LobbySync.Demo.PartyIsland
                     Vector3 sitRight = Quaternion.Euler(0f, rotDeg, 0f) * Vector3.right;
                     if (def.Id == 22)
                     {
-                        homeSitPos = vis.WorldCenter + sitRight * 0.90f + Vector3.up * 0.58f;
+                        homeSitPos = vis.WorldCenter + sitRight * 0.90f + Vector3.up * 0.76f;
                         homeSitYaw = rotDeg - 90f;
                     }
                     else
@@ -1562,28 +1601,28 @@ namespace LobbySync.Demo.PartyIsland
                         }
                         else if (def.Id == 6 || def.Id == 7)
                         {
-                            forwardOffset = 0.08f;
-                            upOffset = 0.38f;
+                            forwardOffset = 0.16f;
+                            upOffset = 0.74f;
                         }
                         else if (def.Id == 9)
                         {
                             forwardOffset = 0.56f;
-                            upOffset = 0.38f;
+                            upOffset = 0.68f;
                         }
                         else if (def.Id == 18)
                         {
                             forwardOffset = 0.62f;
-                            upOffset = 0.38f;
+                            upOffset = 0.68f;
                         }
                         else if (def.Id == 8)
                         {
-                            forwardOffset = 0.06f;
-                            upOffset = 0.36f;
+                            forwardOffset = 0.12f;
+                            upOffset = 0.72f;
                         }
                         else
                         {
-                            forwardOffset = 0.04f;
-                            upOffset = 0.36f;
+                            forwardOffset = 0.06f;
+                            upOffset = 0.68f;
                         }
                         homeSitPos = vis.WorldCenter + sitFwd * forwardOffset + Vector3.up * upOffset;
                         homeSitYaw = rotDeg;
@@ -1593,6 +1632,7 @@ namespace LobbySync.Demo.PartyIsland
                     homeSitFloorY = vis.FloorY;
                     homeSitBodyOrigin = TryGetActorPosition(client.PlayerId, out Vector3 mePos) ? mePos : vis.WorldCenter;
                     HomeSitActive = true;
+                    SyncLocalPose(homeSitSleep ? PartyPlayerPoseKind.Sleep : PartyPlayerPoseKind.Sit, homeSitPos, homeSitYaw, homeSitFloorY, homeSitUid);
                     fx.Hearts(homeSitPos + Vector3.up * 0.65f, 8);
                     hud?.Toast(def.InteractToast);
                     break;
@@ -1603,6 +1643,7 @@ namespace LobbySync.Demo.PartyIsland
                     bool lit = PartySettings.Home.ToggleLit(uid);
                     vis.Lit = lit;
                     PartySettings.Save();
+                    NotifyHomeLayoutChanged();
                     PlayUi("click");
                     fx.Hearts(vis.WorldCenter + Vector3.up * 0.9f, lit ? 5 : 2);
                     string obj = def.Interact == HomeInteractKind.Fireplace ? "壁炉火焰" : def.Name;
@@ -1616,6 +1657,7 @@ namespace LobbySync.Demo.PartyIsland
                 case HomeInteractKind.PetNook:
                     PlayUi("coin");
                     TriggerHomePetNook(vis.WorldCenter);
+                    SendWorldAction(PartyWorldActionKind.PropFx, (int)InteractKind.PropHomeFurniture, vis.WorldCenter);
                     fx.Hearts(vis.WorldCenter + Vector3.up * 0.8f, 10);
                     hud?.Toast(def.InteractToast);
                     break;
@@ -1623,11 +1665,13 @@ namespace LobbySync.Demo.PartyIsland
                     PlayUi("coin");
                     fx.WaterSplash(vis.WorldCenter + Vector3.up * 0.6f, 12);
                     fx.Confetti(vis.WorldCenter + Vector3.up * 0.9f);
+                    SendWorldAction(PartyWorldActionKind.PropFx, (int)InteractKind.PropHomeFurniture, vis.WorldCenter);
                     hud?.Toast(def.InteractToast);
                     break;
                 default:
                     PlayUi("spring");
                     fx.DressUpMagic(vis.WorldCenter + Vector3.up * 0.65f);
+                    SendWorldAction(PartyWorldActionKind.PropFx, (int)InteractKind.PropHomeFurniture, vis.WorldCenter);
                     hud?.Toast(def.InteractToast);
                     break;
             }

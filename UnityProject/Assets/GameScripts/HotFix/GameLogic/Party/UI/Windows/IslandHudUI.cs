@@ -27,7 +27,7 @@ namespace LobbySync.Demo.PartyIsland
         readonly StringBuilder _builder = new StringBuilder();
         string _lastRoster = "";
         readonly List<RectTransform> _layoutPanels = new List<RectTransform>();
-        const string DefaultHint = "WASD 移动 · 空格 跳 · Shift 跑 · V 航拍 · M 地图\n右键拖动转视角 · 滚轮缩放 · 回车聊天 · Esc 菜单";
+        const string DefaultHint = "WASD 移动 · 空格/二段跳 · Shift 跑 · V 航拍 · M 地图\n右键拖动转视角 · 滚轮缩放 · 回车聊天 · Esc 菜单";
         const string SwimHint = "正在游泳 · WASD 划水前进 · 空格 跃出水面/上岸 · V 航拍";
         const string ShallowHint = "涉水漫步 · 继续前进进入深水游泳 · 空格 跳跃 · V 航拍";
 
@@ -42,6 +42,13 @@ namespace LobbySync.Demo.PartyIsland
             _stallDot = FindChildComponent<Image>("m_go_StatusPanel/m_img_StallDot");
             _weatherIcon = FindChildComponent<Image>("m_go_StatusPanel/m_btn_WeatherToggle/m_img_WeatherIcon");
             _envBadgeText = FindChildComponent<Text>("m_go_StatusPanel/m_btn_WeatherToggle/m_text_EnvBadge");
+            if (_envBadgeText != null)
+            {
+                _envBadgeText.color = Color.white;
+                var envOutline = _envBadgeText.GetComponent<Outline>() ?? _envBadgeText.gameObject.AddComponent<Outline>();
+                envOutline.effectColor = new Color(0.05f, 0.11f, 0.24f, 0.88f);
+                envOutline.effectDistance = new Vector2(1.2f, -1.2f);
+            }
             _rosterPanel = (RectTransform)FindChild("m_go_RosterPanel");
             _rosterText = FindChildComponent<Text>("m_go_RosterPanel/m_text_Roster");
             _chatPanel = (RectTransform)FindChild("m_go_ChatPanel");
@@ -148,7 +155,7 @@ namespace LobbySync.Demo.PartyIsland
             PlacePill(_aerialRect, 364f, -244f, "航拍");
 
             if (_envPanel != null && _envPanel.transform is RectTransform envRect)
-                envRect.anchoredPosition = new Vector2(478f, -136f);
+                envRect.anchoredPosition = new Vector2(20f, -374f);
             Text envTitle = FindChildComponent<Text>("m_go_EnvPanel/m_text_EnvTitle");
             if (envTitle != null) envTitle.text = "环境调节 · 自由切换时段与天气";
 
@@ -211,11 +218,16 @@ namespace LobbySync.Demo.PartyIsland
                 _timeBtnImgs[i]?.GetComponent<Button>().onClick.AddListener(() =>
                 {
                     PartyHud.PlaySound("click");
-                    PartyWeatherSource.TimeOverride = preset;
-                    PartyHud.Current?.Toast("时段已切换：" + PartyTimeOfDay.PresetName(preset));
+                    if (PartyHud.Current?.OnTimePresetSelected != null)
+                        PartyHud.Current.OnTimePresetSelected(preset);
+                    else
+                    {
+                        PartyWeatherSource.TimeOverride = preset;
+                        PartyHud.Current?.Toast("时段已切换：" + PartyTimeOfDay.PresetName(preset));
+                    }
                 });
             }
-            int[] weatherPresets = { -2, 0, 1, 2, 3, 4 };
+            int[] weatherPresets = { -1, 0, 1, 2, 3, 4 };
             string[] wNames = { "自动循环", "晴天", "多云", "小雨", "雷雨", "彩虹" };
             for (int i = 0; i < _weatherBtnImgs.Length; i++)
             {
@@ -224,8 +236,13 @@ namespace LobbySync.Demo.PartyIsland
                 _weatherBtnImgs[i]?.GetComponent<Button>().onClick.AddListener(() =>
                 {
                     PartyHud.PlaySound("click");
-                    PartyWeatherSource.LocalWeatherOverride = preset;
-                    PartyHud.Current?.Toast("天气已切换：" + wLabel);
+                    if (PartyHud.Current?.OnWeatherPresetSelected != null)
+                        PartyHud.Current.OnWeatherPresetSelected(preset);
+                    else
+                    {
+                        PartyWeatherSource.LocalWeatherOverride = preset == -1 ? -2 : preset;
+                        PartyHud.Current?.Toast("天气已切换：" + wLabel);
+                    }
                 });
             }
 
@@ -407,14 +424,21 @@ namespace LobbySync.Demo.PartyIsland
 
             if (_envPanel != null && _envPanel.activeSelf)
             {
+                Text envTitle = FindChildComponent<Text>("m_go_EnvPanel/m_text_EnvTitle");
+                if (envTitle != null)
+                {
+                    bool isHost = PartyHud.Current?.IsHostController == null || PartyHud.Current.IsHostController();
+                    envTitle.text = isHost ? "环境调节 · 房主切换将同步给全房成员" : "环境调节 · 由房主同步全房（点击仅本地预览）";
+                }
                 Sprite activeBtn = PartyHud.Catalog?.GetSprite("button_green");
                 Sprite idleBtn = PartyHud.Catalog?.GetSprite("button_grey");
                 int[] tMap = { (int)TimeOfDayPreset.Auto, (int)TimeOfDayPreset.Day, (int)TimeOfDayPreset.Sunset, (int)TimeOfDayPreset.Night };
                 for (int i = 0; i < _timeBtnImgs.Length; i++)
                     if (_timeBtnImgs[i] != null) _timeBtnImgs[i].sprite = PartyWeatherSource.TimeOverride == tMap[i] ? activeBtn : idleBtn;
-                int[] wMap = { -2, 0, 1, 2, 3, 4 };
+                int[] wMap = { -1, 0, 1, 2, 3, 4 };
+                int activeWeather = PartyWeatherSource.EffectiveUiWeather;
                 for (int i = 0; i < _weatherBtnImgs.Length; i++)
-                    if (_weatherBtnImgs[i] != null) _weatherBtnImgs[i].sprite = PartyWeatherSource.LocalWeatherOverride == wMap[i] ? activeBtn : idleBtn;
+                    if (_weatherBtnImgs[i] != null) _weatherBtnImgs[i].sprite = activeWeather == wMap[i] ? activeBtn : idleBtn;
             }
         }
 
@@ -450,7 +474,7 @@ namespace LobbySync.Demo.PartyIsland
             if (_hintText != null && (view == null || !view.Aerial.Active))
             {
                 string shortName = !string.IsNullOrEmpty(opt.TargetName) && opt.TargetName.Length > 8 ? opt.TargetName.Substring(0, 8) + "…" : opt.TargetName;
-                string want = showInteract ? ("发现 [" + shortName + "] · F 使用 · B 装扮 · G 商场 · H 家园")
+                string want = (showInteract && body.Grounded) ? ("发现 [" + shortName + "] · F 使用 · B 装扮 · G 商场 · H 家园")
                     : (me.State == PartyPlayerState.Swimming ? SwimHint
                     : (me.Water.State == WaterState.Shallow ? ShallowHint : DefaultHint));
                 if (_hintText.text != want) _hintText.text = want;
