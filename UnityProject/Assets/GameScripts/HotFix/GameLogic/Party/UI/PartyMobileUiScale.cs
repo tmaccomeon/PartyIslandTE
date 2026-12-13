@@ -56,6 +56,7 @@ namespace LobbySync.Demo.PartyIsland
             else if (IsWindow(root, "MailboxUI")) ApplyMailbox(root);
             else if (IsWindow(root, "SettingsUI")) ApplySettings(root);
             else if (IsWindow(root, "MenuUI")) ApplyMenu(root);
+            else if (IsWindow(root, "OverlayUI")) ApplyOverlay(root);
 
             if (!IsWindow(root, "NameplateLayer"))
                 BoostResidualFonts(root);
@@ -99,11 +100,46 @@ namespace LobbySync.Demo.PartyIsland
                 SetButtonFont(root, p, 24, 19);
             }
 
-            Resize(root, card + "/m_btn_Enter", new Vector2(0f, 74f), new Vector2(820f, 92f));
-            SetButtonFont(root, card + "/m_btn_Enter", 40, 28);
-            Resize(root, card + "/m_text_Tip", new Vector2(0f, 24f), new Vector2(820f, 32f));
-            SetText(root, card + "/m_text_Tip", "点击进入小岛 · 不选颜色和造型就随机分配");
-            SetTextFont(root, card + "/m_text_Tip", 22, true, 16);
+            Resize(root, card + "/m_btn_Enter", new Vector2(-154f, 76f), new Vector2(512f, 92f));
+            SetButtonFont(root, card + "/m_btn_Enter", 36, 24);
+            Resize(root, card + "/m_btn_Lan", new Vector2(262f, 76f), new Vector2(296f, 92f));
+            SetButtonFont(root, card + "/m_btn_Lan", 27, 20);
+            Resize(root, card + "/m_text_Tip", new Vector2(0f, 20f), new Vector2(840f, 32f));
+            SetText(root, card + "/m_text_Tip", "点进入自动建房开玩 · 同 Wi-Fi 加入点右侧联机");
+            SetTextFont(root, card + "/m_text_Tip", 21, true, 16);
+
+            const string lanCard = "m_go_LanPanel/m_rect_LanCard";
+            Resize(root, lanCard, new Vector2(0f, 4f), new Vector2(960f, 690f));
+            Resize(root, lanCard + "/m_text_LanTitle", new Vector2(32f, -18f), new Vector2(680f, 56f));
+            SetTextFont(root, lanCard + "/m_text_LanTitle", 38, true, 28);
+            Resize(root, lanCard + "/m_btn_LanClose", new Vector2(-22f, -20f), new Vector2(58f, 58f));
+            Resize(root, lanCard + "/m_btn_LanClose/m_img_Icon", null, new Vector2(30f, 30f));
+
+            Resize(root, lanCard + "/m_go_LocalIpBar", new Vector2(32f, -84f), new Vector2(896f, 58f));
+            SetTextFont(root, lanCard + "/m_go_LocalIpBar/m_text_LocalIp", 23, true, 18);
+
+            Resize(root, lanCard + "/m_text_RoomsLabel", new Vector2(32f, -154f), new Vector2(660f, 44f));
+            SetTextFont(root, lanCard + "/m_text_RoomsLabel", 23, true, 18);
+            Resize(root, lanCard + "/m_btn_LanRefresh", new Vector2(-32f, -150f), new Vector2(168f, 52f));
+            SetButtonFont(root, lanCard + "/m_btn_LanRefresh", 24, 20);
+
+            Resize(root, lanCard + "/m_go_RoomList", new Vector2(32f, -210f), new Vector2(896f, 286f));
+            SetTextFont(root, lanCard + "/m_go_RoomList/m_text_LanEmpty", 22, true, 18);
+            for (int i = 0; i < 4; i++)
+            {
+                string rp = lanCard + "/m_go_RoomList/m_btn_LanRoom" + i;
+                Resize(root, rp, new Vector2(12f, -12f - i * 68f), new Vector2(872f, 60f));
+                SetButtonFont(root, rp, 24, 20);
+            }
+
+            Resize(root, lanCard + "/m_text_ManualLabel", new Vector2(32f, -510f), new Vector2(896f, 34f));
+            SetTextFont(root, lanCard + "/m_text_ManualLabel", 22, true, 17);
+            Resize(root, lanCard + "/m_input_LanHost", new Vector2(32f, -548f), new Vector2(626f, 66f));
+            PadInputField(root, lanCard + "/m_input_LanHost", 26);
+            Resize(root, lanCard + "/m_btn_LanJoin", new Vector2(-32f, -548f), new Vector2(252f, 66f));
+            SetButtonFont(root, lanCard + "/m_btn_LanJoin", 28, 22);
+            Resize(root, lanCard + "/m_text_LanHint", new Vector2(0f, 16f), new Vector2(896f, 34f));
+            SetTextFont(root, lanCard + "/m_text_LanHint", 21, true, 16);
         }
 
         static void ApplyIslandHud(Transform root)
@@ -771,19 +807,31 @@ namespace LobbySync.Demo.PartyIsland
         static void ApplyMenu(Transform root)
         {
             const string card = "m_rect_Card";
-            Resize(root, card, null, new Vector2(540f, 580f));
+            Resize(root, card, null, new Vector2(560f, 636f));
             Resize(root, card + "/m_text_Title", new Vector2(0f, -24f), new Vector2(480f, 62f));
             SetTextFont(root, card + "/m_text_Title", 44, true, 30);
+            Resize(root, card + "/m_text_LanInfo", new Vector2(0f, -88f), new Vector2(500f, 40f));
+            SetTextFont(root, card + "/m_text_LanInfo", 23, true, 16);
 
             string[] btns = { "m_btn_Resume", "m_btn_Wardrobe", "m_btn_Settings", "m_btn_Quit" };
             for (int i = 0; i < btns.Length; i++)
             {
                 string p = card + "/" + btns[i];
-                Resize(root, p, new Vector2(0f, -104f - i * 98f), new Vector2(400f, 84f));
+                Resize(root, p, new Vector2(0f, -138f - i * 96f), new Vector2(400f, 82f));
                 SetButtonFont(root, p, 32, 24);
             }
             Resize(root, card + "/m_text_Note", new Vector2(0f, 20f), new Vector2(490f, 34f));
             SetTextFont(root, card + "/m_text_Note", 21, true, 16);
+        }
+
+        static void ApplyOverlay(Transform root)
+        {
+            const string card = "m_rect_Card";
+            Resize(root, card, null, new Vector2(740f, 280f));
+            SetRectOffsets(root, card + "/m_text_Overlay", new Vector2(28f, 98f), new Vector2(-28f, -20f));
+            SetTextFont(root, card + "/m_text_Overlay", 30, true, 20);
+            Resize(root, card + "/m_btn_BackLogin", new Vector2(0f, 22f), new Vector2(280f, 68f));
+            SetButtonFont(root, card + "/m_btn_BackLogin", 28, 22);
         }
 
         static void BoostResidualFonts(Transform root)

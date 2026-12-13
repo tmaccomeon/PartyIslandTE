@@ -39,6 +39,7 @@ namespace LobbySync.Demo.PartyIsland
         public static string PetName = "";
         public static int ArcadeBestScore;
         public static int QuickUseItemId;
+        public static string LastLanHost = "";
         public static readonly PartyWalletState Wallet = new PartyWalletState();
         public static readonly PartyHomeState Home = new PartyHomeState();
         public static readonly PartyQuestState Quests = new PartyQuestState();
@@ -80,6 +81,7 @@ namespace LobbySync.Demo.PartyIsland
             PetName = "";
             ArcadeBestScore = 0;
             QuickUseItemId = 0;
+            LastLanHost = "";
             Wallet.Reset(PartyShop.DefaultCoins);
             Home.ApplyStarterLayout(false);
             Quests.ResetAll(TodayKey());
@@ -112,6 +114,7 @@ namespace LobbySync.Demo.PartyIsland
             PetName = PartyPet.SanitizeName(PlayerPrefs.GetString(Prefix + "pet_name", ""), PetKind);
             ArcadeBestScore = Mathf.Max(0, PlayerPrefs.GetInt(Prefix + "arcade_best", 0));
             QuickUseItemId = Mathf.Max(0, PlayerPrefs.GetInt(Prefix + "quick_item", 0));
+            LastLanHost = PlayerPrefs.GetString(Prefix + "last_lan_host", "");
             Wallet.Coins = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "coins", PartyShop.DefaultCoins), 0, 999999);
             Wallet.DeserializeBag(PlayerPrefs.GetString(Prefix + "bag", ""));
             string homeRaw = PlayerPrefs.GetString(Prefix + "home_data", "");
@@ -145,6 +148,7 @@ namespace LobbySync.Demo.PartyIsland
             PlayerPrefs.SetString(Prefix + "pet_name", PetName ?? "");
             PlayerPrefs.SetInt(Prefix + "arcade_best", ArcadeBestScore);
             PlayerPrefs.SetInt(Prefix + "quick_item", QuickUseItemId);
+            PlayerPrefs.SetString(Prefix + "last_lan_host", LastLanHost ?? "");
             PlayerPrefs.SetInt(Prefix + "coins", Wallet.Coins);
             PlayerPrefs.SetString(Prefix + "bag", Wallet.SerializeBag());
             PlayerPrefs.SetString(Prefix + "home_data", Home.Serialize());

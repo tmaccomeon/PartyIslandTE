@@ -61,6 +61,7 @@ namespace LobbySync.Demo.PartyIsland
     {
         GameObject _dim, _card;
         Text _overlayText;
+        Button _backBtn;
 
         protected override void ScriptGenerator()
         {
@@ -68,6 +69,8 @@ namespace LobbySync.Demo.PartyIsland
             _dim = FindChild("m_img_Dim").gameObject;
             _card = FindChild("m_rect_Card").gameObject;
             _overlayText = FindChildComponent<Text>("m_rect_Card/m_text_Overlay");
+            _backBtn = FindChildComponent<Button>("m_rect_Card/m_btn_BackLogin");
+            PartyUIBuilder.AttachButtonFx(rectTransform);
             PartyUIBuilder.AttachPop(rectTransform, "m_rect_Card");
         }
 
@@ -75,19 +78,37 @@ namespace LobbySync.Demo.PartyIsland
         {
             _dim.SetActive(false);
             _card.SetActive(false);
+            if (_backBtn != null) _backBtn.gameObject.SetActive(false);
         }
 
         protected override void RegisterEvent()
         {
-            AddUIEvent<string>(INetEvent_Event.OnJoinRejected, ShowOverlay);
+            AddUIEvent<string>(INetEvent_Event.OnJoinRejected, HandleJoinRejected);
             AddUIEvent<string>(INetEvent_Event.OnConnectionOverlay, ShowOverlay);
+            _backBtn?.onClick.AddListener(() =>
+            {
+                PartyHud.PlaySound("click");
+                ShowOverlay("", false);
+                PartyHud.Current?.RequestReturnToLogin();
+            });
+        }
+
+        void HandleJoinRejected(string message)
+        {
+            PartySession session = PartyHud.Current?.Session;
+            bool allowBack = session != null && (session.JoinedLanRoom || session.JoinedExisting);
+            ShowOverlay(message, allowBack);
         }
 
         /// <summary>传空字符串收起。</summary>
-        public void ShowOverlay(string message)
+        public void ShowOverlay(string message) => ShowOverlay(message, false);
+
+        /// <summary>显示断线/进不去提示，可选显示“返回登录”按钮。</summary>
+        public void ShowOverlay(string message, bool allowReturnToLogin)
         {
             bool show = !string.IsNullOrEmpty(message);
             if (show) _overlayText.text = message;
+            if (_backBtn != null) _backBtn.gameObject.SetActive(show && allowReturnToLogin);
             if (_card.activeSelf != show)
             {
                 _card.SetActive(show);

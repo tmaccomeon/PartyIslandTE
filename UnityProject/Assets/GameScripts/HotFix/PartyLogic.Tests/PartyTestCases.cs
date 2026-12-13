@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
 using LobbySync.Demo.PartyIsland.Rides;
 using LobbySync.Physics;
 
@@ -21,7 +22,8 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 new KeyValuePair<string, Action>("派对小岛·联网（进程内假网络）：登录、名单、聊天、5 个客户端含中途加入逐帧一致并打完一局", () => Console.WriteLine("    " + OverMemory())),
                 new KeyValuePair<string, Action>("派对小岛·配置：登录时校验数值配置哈希，不一致的客户端被拒绝", ConfigHashReject),
                 new KeyValuePair<string, Action>("派对小岛·机器人分散到多座岛屿：西岛、南岛、北岛、家园岛、游乐园均有造访且抢金币可连开多轮", BotsSpreadAcrossIslands),
-                new KeyValuePair<string, Action>("人卡人修复·迎面对走与撞静止角色均平滑错身通过，不互相卡死且保持确定性", CharacterSoftSlideAndDeterminism)
+                new KeyValuePair<string, Action>("人卡人修复·迎面对走与撞静止角色均平滑错身通过，不互相卡死且保持确定性", CharacterSoftSlideAndDeterminism),
+                new KeyValuePair<string, Action>("局域网联机·跨设备场景服地址重定向、UDP房间广播编解码与回环自动发现", LanSceneHostRedirectAndDiscoveryCodec)
             };
             cases.AddRange(ParkCases());
             return cases;
@@ -2285,6 +2287,57 @@ namespace LobbySync.Demo.PartyIsland.Tests
             Check(p1.Position.X > F(1), "面对静止角色时应平滑绕过继续前进，实际 X=" + p1.Position.X);
             Check(Fix64.Abs(p2.Position.X + F(1)) < F(3, 2), "静止角色不应被一路推走过远，实际 X=" + p2.Position.X);
             Check(rigA.World.ComputeHash() == mirror.ComputeHash(), "切向滑动避让后两台世界的状态哈希必须逐位一致");
+        }
+
+        static void LanSceneHostRedirectAndDiscoveryCodec()
+        {
+            Check(PartyClient.ResolveSceneHost("127.0.0.1", "192.168.1.20") == "192.168.1.20", "连接远端房主收到 127.0.0.1 时应重定向到业务服地址");
+            Check(PartyClient.ResolveSceneHost("localhost", "10.0.0.5") == "10.0.0.5", "localhost 也应重定向到业务服地址");
+            Check(PartyClient.ResolveSceneHost("10.0.0.9", "192.168.1.20") == "10.0.0.9", "显式非回环场景服地址应保留原值");
+            Check(PartyClient.ResolveSceneHost("127.0.0.1", "192.168.1.20", "172.16.0.1") == "172.16.0.1", "SceneHostOverride 优先级应最高");
+            Check(PartyClient.ResolveSceneHost("127.0.0.1", "127.0.0.1") == "127.0.0.1", "本机回环应保持 127.0.0.1");
+
+            byte[] pkt = PartyLanDiscovery.EncodeBeacon("host0002", "爸爸|小岛", 7800, 3, 16, "7f35828387ca957e", "手机");
+            Check(PartyLanDiscovery.TryDecodeBeacon(pkt, pkt.Length, "192.168.1.88", out PartyLanRoomInfo decoded), "有效广播包应解码成功");
+            Check(decoded.InstanceId == "host0002", "InstanceId 应匹配");
+            Check(decoded.HostIp == "192.168.1.88", "应采用 UDP 来源 IP 作为 HostIp");
+            Check(decoded.HostName == "爸爸小岛", "房主名里的分隔符 | 应被过滤");
+            Check(decoded.BusinessPort == 7800 && decoded.PlayerCount == 3 && decoded.MaxPlayers == 16, "端口与人数应匹配");
+            Check(decoded.PlatformTag == "手机" && decoded.ConfigHashHex == "7f35828387ca957e", "平台标签与配置哈希应匹配");
+
+            byte[] badPkt = PartyLanDiscovery.EncodeBeacon("bad1", "测试", 99999, 1, 16, "0", "PC");
+            Check(!PartyLanDiscovery.TryDecodeBeacon(badPkt, badPkt.Length, "192.168.1.2", out _), "超出合法端口范围的广播包应被拒绝");
+
+            Check(PartyLanDiscovery.TryParseHostPort("192.168.1.5", 7800, out string h1, out int p1) && h1 == "192.168.1.5" && p1 == 7800, "纯 IP 解析失败");
+            Check(PartyLanDiscovery.TryParseHostPort("192.168.1.5：7900", 7800, out string h2, out int p2) && h2 == "192.168.1.5" && p2 == 7900, "全角冒号与自定义端口解析失败");
+            Check(!PartyLanDiscovery.TryParseHostPort("   ", 7800, out _, out _), "空白输入应判定非法");
+
+            IPAddress bcast = PartyLanDiscovery.ComputeSubnetBroadcast(IPAddress.Parse("192.168.1.42"), IPAddress.Parse("255.255.255.0"));
+            Check(bcast != null && bcast.ToString() == "192.168.1.255", "子网广播地址计算错误：" + bcast);
+
+            const int testPort = 17809;
+            using (var scanner = new PartyLanScanner(testPort, "self0001"))
+            {
+                if (scanner.Bound)
+                {
+                    using (var beaconSelf = new PartyLanBeacon(testPort))
+                    using (var beaconOther = new PartyLanBeacon(testPort))
+                    {
+                        beaconSelf.Configure("self0001", "本机自己", 7800, 16, "7f35828387ca957e", "PC");
+                        beaconOther.Configure("host0002", "女儿的手机", 7800, 16, "7f35828387ca957e", "手机");
+                        IPAddress[] loopTargets = { IPAddress.Loopback };
+                        for (int step = 0; step < 20 && scanner.Rooms.Count == 0; step++)
+                        {
+                            beaconSelf.SendNow(1, loopTargets);
+                            beaconOther.SendNow(2, loopTargets);
+                            System.Threading.Thread.Sleep(10);
+                            scanner.Update(0.05);
+                        }
+                        Check(scanner.Rooms.Count == 1, "环回扫描器应只收录其他实例房间，实际数量=" + scanner.Rooms.Count);
+                        Check(scanner.Rooms[0].InstanceId == "host0002" && scanner.Rooms[0].HostName == "女儿的手机", "环回扫描房间信息不匹配");
+                    }
+                }
+            }
         }
     }
 }

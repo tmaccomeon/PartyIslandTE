@@ -44,9 +44,17 @@ namespace LobbySync.Demo.PartyIsland
         PhotoUI photoUI;
 
         bool chatSubmitGuard, escGuard, wasRunning, lostConnection, gameStarted;
+        int sessionGeneration;
+        string pendingOverlayMessage;
+        bool pendingOverlayReturn;
+        readonly List<string> pendingSystemLines = new List<string>();
 
         /// <summary>点了“进入小岛”：名字、颜色编号（-1 表示随便）、造型编号。</summary>
         public Action<string, int, int> OnLogin;
+        /// <summary>选择加入局域网房间：host, port, name, color, look。</summary>
+        public Action<string, int, string, int, int> OnJoinLanRoom;
+        public Action OnReturnToLogin;
+        public PartySession Session => session;
         public Action<string> OnChatSubmit;
         public Action<byte> OnEmote;
         /// <summary>界面想播一个声音（click、hover、open、close、toast）。</summary>
@@ -182,8 +190,10 @@ namespace LobbySync.Demo.PartyIsland
             PartySettings.Save();
             OnAppearanceSaved?.Invoke(packed);
         }
+        public LoginUI LoginWindow => loginUI;
         public TouchControlsUI TouchControls => touchUI;
         public bool OverlayVisible => overlayUI != null && overlayUI.OverlayVisible;
+        public bool IsConnectingOverlay => !string.IsNullOrEmpty(pendingOverlayMessage) && pendingOverlayMessage.StartsWith("正在连接房主", StringComparison.Ordinal);
         public string TypedName { get => loginUI != null ? loginUI.TypedName : ""; set { if (loginUI != null) loginUI.TypedName = value; } }
         public RectTransform ScoreRect => miniGameUI != null ? miniGameUI.ScoreRect : null;
         public float ScorePunch { set { if (miniGameUI != null) miniGameUI.ScorePunch = value; } }
@@ -213,6 +223,7 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>登岛后：收起登录卡片，开主城界面、小游戏界面、结算、名字牌、小地图、提示条、遮罩，以及触屏控件。</summary>
         public async UniTask ShowGame(TouchInput touchInput = null)
         {
+            int gen = sessionGeneration;
             if (loginUI != null) loginUI.HideLogin();
             hudUI = await GameModule.UI.ShowUIAsyncAwait<IslandHudUI>();
             miniGameUI = await GameModule.UI.ShowUIAsyncAwait<MiniGameUI>();
@@ -227,12 +238,24 @@ namespace LobbySync.Demo.PartyIsland
             }
             toastUI = await GameModule.UI.ShowUIAsyncAwait<ToastUI>();
             overlayUI = await GameModule.UI.ShowUIAsyncAwait<OverlayUI>();
+            if (gen != sessionGeneration)
+            {
+                CloseInGameWindows();
+                return;
+            }
+            for (int i = 0; i < pendingSystemLines.Count; i++)
+                hudUI?.AddSystemLine(pendingSystemLines[i]);
+            pendingSystemLines.Clear();
+            if (!string.IsNullOrEmpty(pendingOverlayMessage))
+                overlayUI?.ShowOverlay(pendingOverlayMessage, pendingOverlayReturn);
             gameStarted = true;
         }
 
         // ---- 窗口回调转发 -------------------------------------------------
 
         public void SubmitLogin(string name, int color, int look) => OnLogin?.Invoke(name, color, look);
+        public void SubmitJoinLan(string host, int port, string name, int color, int look) => OnJoinLanRoom?.Invoke(host, port, name, color, look);
+        public void RequestReturnToLogin() => OnReturnToLogin?.Invoke();
         public void SubmitChat(string text) => OnChatSubmit?.Invoke(text);
         public void SubmitEmote(byte emote) => OnEmote?.Invoke(emote);
         public void RequestQuit() => OnQuit?.Invoke();
@@ -535,10 +558,12 @@ namespace LobbySync.Demo.PartyIsland
         }
 
         /// <summary>显示一条需要玩家知道的提示（断线、进不去）。传空字符串收起。</summary>
-        public void ShowOverlay(string message)
+        public void ShowOverlay(string message, bool allowReturnToLogin = false)
         {
+            pendingOverlayMessage = message;
+            pendingOverlayReturn = allowReturnToLogin;
             GameEvent.Get<INetEvent>()?.OnConnectionOverlay(message);
-            overlayUI?.ShowOverlay(message);
+            overlayUI?.ShowOverlay(message, allowReturnToLogin);
         }
 
         /// <summary>顶部滑出一条提示（有人加入、离开）。</summary>
@@ -552,7 +577,11 @@ namespace LobbySync.Demo.PartyIsland
             nameplates?.AddChatBubble(playerId, text);
         }
 
-        public void AddSystemLine(string text) => hudUI?.AddSystemLine(text);
+        public void AddSystemLine(string text)
+        {
+            if (hudUI != null) hudUI.AddSystemLine(text);
+            else pendingSystemLines.Add(text);
+        }
 
         /// <summary>逻辑里发生的事：捡到金币冒“+1”，做表情时头顶冒一个符号。</summary>
         public void HandleWorldEvent(PartyEvent e, Vector3 at, PartyClient client, PartyWorldView view)
@@ -604,7 +633,12 @@ namespace LobbySync.Demo.PartyIsland
 
             bool enter = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
             if (!enter) { chatSubmitGuard = false; return; }
-            if (LoginVisible) { loginUI.SubmitLogin(); return; }
+            if (LoginVisible)
+            {
+                if (loginUI.LanPanelOpen) return;
+                loginUI.SubmitLogin();
+                return;
+            }
             if (chatSubmitGuard || MenuOpen || hudUI == null) return;
             chatSubmitGuard = true;
             if (hudUI.IsTyping || hudUI.ChatHasText) hudUI.SubmitChat();
@@ -620,8 +654,13 @@ namespace LobbySync.Demo.PartyIsland
 
             // 断线遮罩：曾经连上过、现在不在运行状态
             if (running) wasRunning = true;
-            if (wasRunning && !running && !lostConnection) { lostConnection = true; ShowOverlay("连接中断了，正在重新连接…"); }
-            else if (running && lostConnection) { lostConnection = false; ShowOverlay(""); }
+            if (wasRunning && !running && !lostConnection)
+            {
+                lostConnection = true;
+                bool canBack = session != null && (session.JoinedLanRoom || session.JoinedExisting);
+                ShowOverlay(canBack ? "与房主的连接已断开，可等待重连或返回登录" : "连接中断了，正在重新连接…", canBack);
+            }
+            else if (running && lostConnection) { lostConnection = false; ShowOverlay("", false); }
 
             hudUI?.Refresh(client, view);
             miniGameUI?.RefreshGame(client, view, dt);
@@ -663,10 +702,8 @@ namespace LobbySync.Demo.PartyIsland
             return rects;
         }
 
-        /// <summary>关闭自己开过的所有窗口——UIModule 里窗口是复用的，不关的话下一次开局会拿到隐藏的残留窗口。</summary>
-        public void Dispose()
+        void CloseInGameWindows()
         {
-            GameModule.UI.CloseUI<LoginUI>();
             GameModule.UI.CloseUI<IslandHudUI>();
             GameModule.UI.CloseUI<MiniGameUI>();
             GameModule.UI.CloseUI<ResultUI>();
@@ -684,8 +721,31 @@ namespace LobbySync.Demo.PartyIsland
             GameModule.UI.CloseUI<ArcadeUI>();
             GameModule.UI.CloseUI<MailboxUI>();
             GameModule.UI.CloseUI<PhotoUI>();
-            loginUI = null; hudUI = null; miniGameUI = null; resultUI = null; wardrobeUI = null; petUI = null; shopUI = null; homeUI = null; arcadeUI = null; mailboxUI = null; photoUI = null;
+            hudUI = null; miniGameUI = null; resultUI = null; wardrobeUI = null; petUI = null; shopUI = null; homeUI = null; arcadeUI = null; mailboxUI = null; photoUI = null;
             nameplates = null; minimapUI = null; touchUI = null; toastUI = null; overlayUI = null;
+            SettingsVisible = PauseVisible = WardrobeVisible = PetVisible = ShopVisible = HomeVisible = ArcadeVisible = MailboxVisible = PhotoVisible = false;
+        }
+
+        /// <summary>关闭局内界面并回到登录态。</summary>
+        public void ResetToLogin()
+        {
+            sessionGeneration++;
+            pendingOverlayMessage = null;
+            pendingOverlayReturn = false;
+            pendingSystemLines.Clear();
+            wasRunning = false;
+            lostConnection = false;
+            gameStarted = false;
+            CloseInGameWindows();
+        }
+
+        /// <summary>关闭自己开过的所有窗口——UIModule 里窗口是复用的，不关的话下一次开局会拿到隐藏的残留窗口。</summary>
+        public void Dispose()
+        {
+            sessionGeneration++;
+            GameModule.UI.CloseUI<LoginUI>();
+            CloseInGameWindows();
+            loginUI = null;
             if (Current == this) Current = null;
         }
     }

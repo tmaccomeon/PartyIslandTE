@@ -228,7 +228,10 @@ namespace LobbySync.DemoEditTests
 
             var mob = new MobilePlatformProfile();
             Assert.IsTrue(mob.UseTouchControls);
-            Assert.IsFalse(mob.CanHostLocalServer);
+            Assert.IsTrue(mob.CanHostLocalServer, "移动端现在应支持作为局域网 KCP 房主开房");
+            LobbySync.IServerTransport mobSrv = mob.CreateServerTransport(new PartyTransportSettings { Kind = PartyTransport.Kcp });
+            Assert.IsNotNull(mobSrv);
+            Assert.AreEqual("LobbySync.Kcp.KcpServerTransport", mobSrv.GetType().FullName);
             Assert.AreEqual(PartyAssetDelivery.Offline, mob.Assets.DefaultDelivery);
 
             var web = new WebGLPlatformProfile();
@@ -305,6 +308,70 @@ namespace LobbySync.DemoEditTests
                 {
                     UnityEngine.Object.DestroyImmediate(instance);
                 }
+            }
+        }
+
+        [Test]
+        public void T10_局域网联机UI节点与移动端字号校验()
+        {
+            GameObject loginPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/AssetRaw/UI/LoginUI.prefab");
+            Assert.IsNotNull(loginPrefab, "缺少 LoginUI.prefab");
+            GameObject loginInst = UnityEngine.Object.Instantiate(loginPrefab);
+            try
+            {
+                Transform card = loginInst.transform.Find("m_rect_Card");
+                Assert.IsNotNull(card?.Find("m_btn_Lan"), "LoginUI 缺少 m_btn_Lan");
+                Transform lanPanel = loginInst.transform.Find("m_go_LanPanel");
+                Assert.IsNotNull(lanPanel, "LoginUI 缺少 m_go_LanPanel");
+                Transform lanCard = lanPanel.Find("m_rect_LanCard");
+                Assert.IsNotNull(lanCard?.Find("m_input_LanHost"), "LoginUI 缺少手动 IP 输入框 m_input_LanHost");
+                Assert.IsNotNull(lanCard?.Find("m_btn_LanJoin"), "LoginUI 缺少加入按钮 m_btn_LanJoin");
+                for (int i = 0; i < 4; i++)
+                    Assert.IsNotNull(lanCard.Find("m_go_RoomList/m_btn_LanRoom" + i), "LoginUI 缺少房间槽位 m_btn_LanRoom" + i);
+
+                lanPanel.gameObject.SetActive(true);
+                for (int i = 0; i < 4; i++)
+                    lanCard.Find("m_go_RoomList/m_btn_LanRoom" + i).gameObject.SetActive(true);
+                PartyMobileUiScale.ApplyUnconditional(loginInst.transform);
+
+                foreach (Button btn in loginInst.GetComponentsInChildren<Button>(true))
+                {
+                    if (!btn.gameObject.activeSelf) continue;
+                    foreach (Text t in btn.GetComponentsInChildren<Text>(true))
+                    {
+                        if (!t.gameObject.activeSelf || string.IsNullOrEmpty(t.text)) continue;
+                        if (t.transform.name == "m_text_Label")
+                            Assert.GreaterOrEqual(t.fontSize, 20, "LoginUI/" + btn.name + " 字号过小：" + t.fontSize);
+                        Assert.IsTrue(t.resizeTextForBestFit, "LoginUI/" + btn.name + " 应开启 BestFit");
+                    }
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(loginInst);
+            }
+
+            GameObject menuPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/AssetRaw/UI/MenuUI.prefab");
+            Assert.IsNotNull(menuPrefab, "缺少 MenuUI.prefab");
+            Assert.IsNotNull(menuPrefab.transform.Find("m_rect_Card/m_text_LanInfo"), "MenuUI 缺少 m_text_LanInfo");
+
+            GameObject overlayPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/AssetRaw/UI/OverlayUI.prefab");
+            Assert.IsNotNull(overlayPrefab, "缺少 OverlayUI.prefab");
+            GameObject ovInst = UnityEngine.Object.Instantiate(overlayPrefab);
+            try
+            {
+                Transform backT = ovInst.transform.Find("m_rect_Card/m_btn_BackLogin");
+                Assert.IsNotNull(backT, "OverlayUI 缺少 m_btn_BackLogin");
+                backT.gameObject.SetActive(true);
+                PartyMobileUiScale.ApplyUnconditional(ovInst.transform);
+                Text backLabel = backT.Find("m_text_Label")?.GetComponent<Text>();
+                Assert.IsNotNull(backLabel);
+                Assert.GreaterOrEqual(backLabel.fontSize, 20, "OverlayUI m_btn_BackLogin 字号过小");
+                Assert.IsTrue(backLabel.resizeTextForBestFit);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(ovInst);
             }
         }
     }

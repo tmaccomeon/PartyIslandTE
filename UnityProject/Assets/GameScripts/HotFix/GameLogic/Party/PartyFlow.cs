@@ -67,7 +67,8 @@ namespace LobbySync.Demo.PartyIsland
         protected override void OnEnter(IFsm<PartyGame> fsm)
         {
             _fsm = fsm;
-            fsm.Owner.BeginLogin(System.Environment.GetCommandLineArgs());
+            if (!fsm.Owner.Initialized)
+                fsm.Owner.BeginLogin(System.Environment.GetCommandLineArgs());
         }
 
         /// <summary>登录成功后由 PartyGame 调用，切到已登岛状态。</summary>
@@ -80,5 +81,17 @@ namespace LobbySync.Demo.PartyIsland
     /// <summary>已登岛：正常游玩阶段。游戏循环由 PartyGame.Update 驱动。</summary>
     public sealed class FlowIsland : FsmState<PartyGame>
     {
+        IFsm<PartyGame> _fsm;
+
+        protected override void OnEnter(IFsm<PartyGame> fsm)
+        {
+            _fsm = fsm;
+        }
+
+        /// <summary>断线/连接超时退出房间时，切回登录状态。</summary>
+        public void GoLogin()
+        {
+            if (_fsm != null) ChangeState<FlowLogin>(_fsm);
+        }
     }
 }

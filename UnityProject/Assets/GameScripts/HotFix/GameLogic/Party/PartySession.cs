@@ -53,6 +53,20 @@ namespace LobbySync.Demo.PartyIsland
         public int BotCount => bots.Count;
         public PartyClient GetBotClient(int index) => bots[index].Client;
         public bool JoinedExisting { get; private set; }
+        public bool JoinedLanRoom { get; private set; }
+        public string InstanceId { get; } = Guid.NewGuid().ToString("N").Substring(0, 8);
+        public string LocalLanIp { get; private set; } = "";
+        public string ServerHost => serverHost;
+        public bool IsHostingLan => Server != null && transport == PartyTransport.Kcp;
+        public PartyLanScanner LanScanner { get; private set; }
+        PartyLanBeacon lanBeacon;
+        bool initialBotCountCaptured;
+        int initialBotCount = 7;
+        bool cliConnectRequested;
+        public bool CliConnectRequested => cliConnectRequested;
+#if UNITY_ANDROID && !UNITY_EDITOR
+        AndroidJavaObject androidMulticastLock;
+#endif
         /// <summary>本进程使用的数值配置（从 GameConfig party 表读的；加载失败退回 PartyConfig.Default）。</summary>
         public PartyConfig Config { get; private set; } = PartyConfig.Default;
         bool fastRounds;
@@ -96,7 +110,13 @@ namespace LobbySync.Demo.PartyIsland
             for (int i = 0; i < args.Length; i++)
             {
                 bool hasValue = i + 1 < args.Length;
-                if (args[i] == "--connect" && hasValue) { startLocalServer = false; serverHost = args[i + 1]; }
+                if (args[i] == "--connect" && hasValue)
+                {
+                    startLocalServer = false;
+                    serverHost = args[i + 1];
+                    cliConnectRequested = true;
+                    JoinedLanRoom = serverHost != "127.0.0.1" && serverHost != "localhost";
+                }
                 else if (args[i] == "--port" && hasValue)
                 {
                     serverOptions.BusinessPort = int.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
@@ -171,8 +191,14 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>起服务端（可选）和机器人。</summary>
         public void Start()
         {
+            if (!initialBotCountCaptured)
+            {
+                initialBotCount = botCount;
+                initialBotCountCaptured = true;
+            }
             LoadConfig();
             EnsureSupportedTransport();
+            LocalLanIp = transport == PartyTransport.Memory ? "" : PartyLanDiscovery.GetPrimaryLanIPv4();
             if (startLocalServer && !platform.CanHostLocalServer && transport != PartyTransport.Memory)
             {
                 Debug.LogWarning("[PartyIsland] 当前平台无法监听真实网络端口，单机改用进程内假网络");
@@ -280,11 +306,132 @@ namespace LobbySync.Demo.PartyIsland
 
         public bool HasAutoPilot => autoPilotBrain != null;
 
+        void AcquireMulticastLock()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                if (androidMulticastLock != null) return;
+                using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
+                {
+                    if (activity == null) return;
+                    using (var appContext = activity.Call<AndroidJavaObject>("getApplicationContext"))
+                    using (var wifi = appContext?.Call<AndroidJavaObject>("getSystemService", "wifi"))
+                    {
+                        if (wifi == null) return;
+                        androidMulticastLock = wifi.Call<AndroidJavaObject>("createMulticastLock", "PartyIslandLan");
+                        if (androidMulticastLock != null)
+                        {
+                            androidMulticastLock.Call("setReferenceCounted", false);
+                            androidMulticastLock.Call("acquire");
+                        }
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[PartyIsland] 获取 Wi-Fi 多播锁失败（仍可手动输入 IP 加入）：" + e.Message);
+            }
+#endif
+        }
+
+        void ReleaseMulticastLock()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                if (androidMulticastLock != null)
+                {
+                    androidMulticastLock.Call("release");
+                    androidMulticastLock.Dispose();
+                    androidMulticastLock = null;
+                }
+            }
+            catch
+            {
+                androidMulticastLock = null;
+            }
+#endif
+        }
+
+        /// <summary>在登录界面开启同 Wi-Fi 自动搜房。</summary>
+        public void StartLanDiscovery()
+        {
+            if (transport == PartyTransport.Memory) return;
+            LocalLanIp = PartyLanDiscovery.GetPrimaryLanIPv4();
+            AcquireMulticastLock();
+            if (LanScanner == null) LanScanner = new PartyLanScanner(PartyLanDiscovery.DefaultDiscoveryPort, InstanceId);
+            else LanScanner.Start();
+        }
+
+        /// <summary>停止自动搜房。</summary>
+        public void StopLanDiscovery()
+        {
+            LanScanner?.Dispose();
+            LanScanner = null;
+            if (lanBeacon == null) ReleaseMulticastLock();
+        }
+
+        /// <summary>房主进入小岛后向同 Wi-Fi 广播房间存在。</summary>
+        public void StartLanBroadcast(string hostName)
+        {
+            if (!IsHostingLan) return;
+            LocalLanIp = PartyLanDiscovery.GetPrimaryLanIPv4();
+            AcquireMulticastLock();
+            if (lanBeacon == null) lanBeacon = new PartyLanBeacon(PartyLanDiscovery.DefaultDiscoveryPort);
+            string hashHex = Config != null ? Config.ComputeHash().ToString("x16") : "";
+            string tag = platform.UseTouchControls ? "手机" : "PC";
+            lanBeacon.Configure(InstanceId, hostName, serverOptions.BusinessPort, serverOptions.Sync.MaxPlayersPerLine, hashHex, tag);
+            lanBeacon.SendNow(Math.Max(1, Server.OnlineCount));
+        }
+
+        /// <summary>停掉当前本地房间/预览机器人，切换到指定局域网房主的远端 IP 准备登录。</summary>
+        public void SwitchToRemoteClient(string host, int port)
+        {
+            Stop();
+            startLocalServer = false;
+            botCount = 0;
+            JoinedExisting = false;
+            JoinedLanRoom = true;
+            transport = PartyTransport.Kcp;
+            serverHost = string.IsNullOrEmpty(host) ? "127.0.0.1" : host.Trim();
+            int validPort = port > 0 && port <= 65535 ? port : 7800;
+            serverOptions.BusinessPort = validPort;
+            serverOptions.ScenePort = validPort + 1;
+            serverOptions.AdvertisedScenePort = serverOptions.ScenePort;
+            LoadConfig();
+            LocalLanIp = PartyLanDiscovery.GetPrimaryLanIPv4();
+            PartySettings.LastLanHost = validPort == 7800 ? serverHost : serverHost + ":" + validPort;
+            PartySettings.Save();
+        }
+
+        /// <summary>断线/超时返回登录后恢复默认本地建房状态并重新开启搜房。</summary>
+        public void RestartAsLocalHost()
+        {
+            Stop();
+            startLocalServer = true;
+            serverHost = "127.0.0.1";
+            serverOptions.BusinessPort = 7800;
+            serverOptions.ScenePort = 7801;
+            serverOptions.AdvertisedScenePort = 7801;
+            botCount = initialBotCountCaptured ? initialBotCount : 7;
+            JoinedExisting = false;
+            JoinedLanRoom = false;
+            cliConnectRequested = false;
+            transport = PartyTransport.Kcp;
+            autoPilotBrain = null;
+            Start();
+            StartLanDiscovery();
+        }
+
         /// <summary>每帧泵服务端、机器人和本地客户端。</summary>
         public void Update(double dt)
         {
             memoryNetwork?.AdvanceSeconds(dt);
             Server?.Update(dt);
+            LanScanner?.Update(dt);
+            if (lanBeacon != null && Server != null) lanBeacon.Update(dt, Math.Max(1, Server.OnlineCount));
             for (int i = 0; i < bots.Count; i++)
             {
                 PartyClient client = bots[i].Client;
@@ -296,10 +443,17 @@ namespace LobbySync.Demo.PartyIsland
 
         public void Stop()
         {
+            lanBeacon?.Dispose();
+            lanBeacon = null;
+            LanScanner?.Dispose();
+            LanScanner = null;
+            ReleaseMulticastLock();
             LocalClient?.Stop();
+            LocalClient = null;
             for (int i = 0; i < bots.Count; i++) bots[i].Client.Stop();
             bots.Clear();
             Server?.Stop();
+            Server = null;
         }
     }
 }

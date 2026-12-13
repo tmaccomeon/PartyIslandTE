@@ -188,7 +188,7 @@ namespace LobbySync.Demo.PartyIsland
         public WeatherQuality GetWeatherQuality(int qualityLevel) => WeatherLooks.Quality(qualityLevel);
     }
 
-    /// <summary>移动平台（Android / iOS）：默认触屏、不可本地开服、降档画质。</summary>
+    /// <summary>移动平台（Android / iOS）：默认触屏、支持局域网 KCP 建房、降档画质。</summary>
     public sealed class MobilePlatformProfile : IPlatformProfile
     {
         static readonly PartyTransport[] Transports = { PartyTransport.Kcp, PartyTransport.WebSocket, PartyTransport.Memory };
@@ -206,7 +206,7 @@ namespace LobbySync.Demo.PartyIsland
         public IQualityProfile Quality { get; }
         public IAssetDeliveryProfile Assets { get; }
         public int DefaultQuality => Quality.DefaultTier;
-        public bool CanHostLocalServer => false;
+        public bool CanHostLocalServer => true;
         public PartyTransport[] SupportedTransports => Transports;
 
         public IPartyInput CreateInput() => new TouchInput(new UnityTouchSource(false));
@@ -225,7 +225,7 @@ namespace LobbySync.Demo.PartyIsland
         public IServerTransport CreateServerTransport(PartyTransportSettings settings)
         {
             if (settings.Kind == PartyTransport.Memory) return settings.Memory.CreateServer();
-            throw new NotSupportedException("移动平台不支持在本机启动网络服务端");
+            return new KcpServerTransport(settings.Kcp);
         }
 
         public Font CreateUIFont()

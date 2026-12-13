@@ -179,6 +179,9 @@ namespace LobbySync.Demo.PartyIsland
         public RpcServer Rpc { get; }
         public FrameSyncServer<PartyInput> Sync { get; }
         public int ChatCount { get; private set; }
+        public int OnlineCount => roster.Count;
+        public int MaxPlayers => options.Sync.MaxPlayersPerLine;
+        public int BusinessPort => options.BusinessPort;
 
         static string Clean(string text, int max)
         {
@@ -253,6 +256,7 @@ namespace LobbySync.Demo.PartyIsland
     public sealed class PartyClient
     {
         readonly string playerName;
+        string connectedBusinessHost;
         bool loginSent;
 
         public PartyClient(IClientTransport businessTransport, IClientTransport sceneTransport, string playerName,
@@ -290,7 +294,7 @@ namespace LobbySync.Demo.PartyIsland
                     SendAppearance(PreferredAppearance);
                 if (PreferredPetKind > 0)
                     SendPet(PreferredPetKind, PreferredPetColor, PreferredPetName);
-                Sync.Connect(SceneHostOverride ?? host, ScenePortOverride > 0 ? ScenePortOverride : port, ticket);
+                Sync.Connect(ResolveSceneHost(host, connectedBusinessHost, SceneHostOverride), ScenePortOverride > 0 ? ScenePortOverride : port, ticket);
             });
             Rpc.On(PartyRpc.Roster, (session, args) =>
             {
@@ -373,7 +377,23 @@ namespace LobbySync.Demo.PartyIsland
 
         public string NameOf(int playerId) => Names.TryGetValue(playerId, out string name) ? name : "玩家" + playerId;
 
-        public void Start(string businessHost, int businessPort) => Rpc.Connect(businessHost, businessPort);
+        public static string ResolveSceneHost(string advertisedHost, string businessHost, string overrideHost = null)
+        {
+            if (!string.IsNullOrEmpty(overrideHost)) return overrideHost;
+            bool isLoopback = string.IsNullOrEmpty(advertisedHost)
+                || advertisedHost == "127.0.0.1"
+                || advertisedHost == "localhost"
+                || advertisedHost == "::1"
+                || advertisedHost == "0.0.0.0";
+            if (isLoopback && !string.IsNullOrEmpty(businessHost)) return businessHost;
+            return string.IsNullOrEmpty(advertisedHost) ? "127.0.0.1" : advertisedHost;
+        }
+
+        public void Start(string businessHost, int businessPort)
+        {
+            connectedBusinessHost = businessHost;
+            Rpc.Connect(businessHost, businessPort);
+        }
 
         public void SendChat(string text) => Rpc.Session.Call(PartyRpc.Chat, w => w.WriteString(text));
 

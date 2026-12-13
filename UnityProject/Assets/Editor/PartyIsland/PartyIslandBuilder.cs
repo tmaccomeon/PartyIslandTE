@@ -1349,6 +1349,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             PlayerSettings.Android.renderOutsideSafeArea = true;
             PlayerSettings.Android.maxAspectRatio = 2.5f;
             PlayerSettings.Android.startInFullscreen = true;
+            PlayerSettings.Android.forceInternetPermission = true;
             PlayerSettings.Android.useCustomKeystore = false;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[]

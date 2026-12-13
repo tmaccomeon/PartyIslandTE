@@ -286,8 +286,51 @@ namespace LobbySync.Demo.PartyIsland
                 MakeButton(assets, Box("m_btn_Look" + i, card, TC, CC, new Vector2(-275f + col * 110f, -376f - row * 60f), new Vector2(104f, 50f)), "button_grey", LookNames[i], 17, font);
             }
 
-            MakeButton(assets, Box("m_btn_Enter", card, BC, BC, new Vector2(0f, 62f), new Vector2(648f, 76f)), "button_green", "进入小岛", 32, font);
-            LabelAt(font, "m_text_Tip", card, BC, BC, new Vector2(0f, 20f), new Vector2(620f, 28f), "回车也可以进入 · 不选颜色和造型就随机分配", 18, TextAnchor.MiddleCenter, InkSoft);
+            MakeButton(assets, Box("m_btn_Enter", card, BC, BC, new Vector2(-118f, 68f), new Vector2(412f, 76f)), "button_green", "进入小岛", 32, font);
+            MakeButton(assets, Box("m_btn_Lan", card, BC, BC, new Vector2(212f, 68f), new Vector2(224f, 76f)), "button_yellow", "局域网联机", 23, font);
+            LabelAt(font, "m_text_Tip", card, BC, BC, new Vector2(0f, 16f), new Vector2(648f, 26f), "点「进入小岛」直接游玩并开房 · 同 Wi-Fi 好友点右侧加入", 17, TextAnchor.MiddleCenter, InkSoft);
+
+            // 同 Wi-Fi 局域网联机弹窗（默认收起，点“局域网联机”弹出）
+            RectTransform lanPanel = Stretch("m_go_LanPanel", parent);
+            Image lanShade = lanPanel.gameObject.AddComponent<Image>();
+            lanShade.color = new Color(0.04f, 0.1f, 0.2f, 0.58f);
+            RectTransform lanCard = Box("m_rect_LanCard", lanPanel, CC, CC, new Vector2(0f, 6f), new Vector2(760f, 596f));
+            Sprite(assets, lanCard, "panel_light", Color.white);
+            Attach<PartyPop>(lanCard.gameObject);
+
+            Text lanTitle = LabelAt(font, "m_text_LanTitle", lanCard, TL, TL, new Vector2(28f, -18f), new Vector2(580f, 52f), "同 Wi-Fi 局域网联机", 34, TextAnchor.MiddleLeft, Ink);
+            lanTitle.fontStyle = FontStyle.Bold;
+            RectTransform lanClose = Box("m_btn_LanClose", lanCard, TR, TR, new Vector2(-20f, -18f), new Vector2(48f, 48f));
+            MakeButton(assets, lanClose, "button_red", "", 18, font);
+            Icon(assets, "m_img_Icon", lanClose, "icon_close", CC, new Vector2(0f, 2f), 24f, Color.white);
+
+            RectTransform ipBar = Box("m_go_LocalIpBar", lanCard, TL, TL, new Vector2(28f, -80f), new Vector2(704f, 52f));
+            Sprite(assets, ipBar, "panel_light", new Color(0.90f, 0.95f, 1f, 1f)).raycastTarget = false;
+            Text ipText = Label(font, "m_text_LocalIp", ipBar, "正在检测本机局域网 IP… · 点「进入小岛」即自动建房", 19, TextAnchor.MiddleLeft, new Color(0.08f, 0.32f, 0.68f));
+            ipText.fontStyle = FontStyle.Bold;
+            ipText.resizeTextForBestFit = true;
+            ipText.resizeTextMinSize = 14;
+            ipText.resizeTextMaxSize = 20;
+
+            Text roomsLbl = LabelAt(font, "m_text_RoomsLabel", lanCard, TL, TL, new Vector2(28f, -146f), new Vector2(540f, 40f), "附近同 Wi-Fi 房间（自动搜索）", 20, TextAnchor.MiddleLeft, Ink);
+            roomsLbl.fontStyle = FontStyle.Bold;
+            MakeButton(assets, Box("m_btn_LanRefresh", lanCard, TR, TR, new Vector2(-28f, -144f), new Vector2(130f, 44f)), "button", "刷新搜索", 19, font);
+
+            RectTransform roomBox = Box("m_go_RoomList", lanCard, TL, TL, new Vector2(28f, -196f), new Vector2(704f, 248f));
+            Sprite(assets, roomBox, "panel_light", new Color(0.95f, 0.97f, 1f, 1f)).raycastTarget = false;
+            Label(font, "m_text_LanEmpty", roomBox, "暂未发现同 Wi-Fi 房间\n请让一方先点「进入小岛」建房，或在下方手动输入房主 IP 加入", 19, TextAnchor.MiddleCenter, InkSoft);
+            for (int i = 0; i < 4; i++)
+            {
+                RectTransform rb = Box("m_btn_LanRoom" + i, roomBox, TL, TL, new Vector2(12f, -10f - i * 58f), new Vector2(680f, 52f));
+                MakeButton(assets, rb, "button_green", "加入房间", 20, font);
+                rb.gameObject.SetActive(false);
+            }
+
+            LabelAt(font, "m_text_ManualLabel", lanCard, TL, TL, new Vector2(28f, -456f), new Vector2(704f, 30f), "手动输入房主 IP（若列表没刷出，看对方小岛上的本机 IP）", 18, TextAnchor.MiddleLeft, InkSoft);
+            MakeInput(assets, font, Box("m_input_LanHost", lanCard, TL, TL, new Vector2(28f, -490f), new Vector2(484f, 56f)), "例如 192.168.1.105", 22, 32);
+            MakeButton(assets, Box("m_btn_LanJoin", lanCard, TR, TR, new Vector2(-28f, -490f), new Vector2(204f, 56f)), "button_green", "直接加入", 23, font);
+            LabelAt(font, "m_text_LanHint", lanCard, BC, BC, new Vector2(0f, 14f), new Vector2(704f, 28f), "支持 手机↔手机、手机↔电脑 连同一个 Wi-Fi 一起玩", 17, TextAnchor.MiddleCenter, InkSoft);
+            lanPanel.gameObject.SetActive(false);
 
             // 启动画面最后建：渲染顺序在最上层（登岛前盖住登录卡片，自己淡出）
             RectTransform splashRect = Stretch("m_go_Splash", parent);
@@ -592,12 +635,17 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>暂停菜单窗口。</summary>
         public static void BuildPause(Transform parent, PartyCatalog assets, Font font)
         {
-            RectTransform card = Card(assets, font, parent, new Vector2(460f, 520f), "菜单", true);
-            MakeButton(assets, Box("m_btn_Resume", card, TC, TC, new Vector2(0f, -104f), new Vector2(340f, 74f)), "button_green", "继续游戏", 28, font);
-            MakeButton(assets, Box("m_btn_Wardrobe", card, TC, TC, new Vector2(0f, -192f), new Vector2(340f, 74f)), "button_yellow", "Avatar 装扮", 28, font);
-            MakeButton(assets, Box("m_btn_Settings", card, TC, TC, new Vector2(0f, -280f), new Vector2(340f, 74f)), "button", "设置", 28, font);
-            MakeButton(assets, Box("m_btn_Quit", card, TC, TC, new Vector2(0f, -368f), new Vector2(340f, 74f)), "button_red", "退出游戏", 28, font);
-            LabelAt(font, "m_text_Note", card, BC, BC, new Vector2(0f, 20f), new Vector2(420f, 28f), "打开菜单时游戏不会暂停，其他人还在动", 18, TextAnchor.MiddleCenter, InkSoft);
+            RectTransform card = Card(assets, font, parent, new Vector2(480f, 566f), "菜单", true);
+            Text lanInfo = LabelAt(font, "m_text_LanInfo", card, TC, TC, new Vector2(0f, -84f), new Vector2(436f, 34f), "正在检测本机局域网 IP…", 19, TextAnchor.MiddleCenter, new Color(0.08f, 0.36f, 0.78f));
+            lanInfo.fontStyle = FontStyle.Bold;
+            lanInfo.resizeTextForBestFit = true;
+            lanInfo.resizeTextMinSize = 14;
+            lanInfo.resizeTextMaxSize = 19;
+            MakeButton(assets, Box("m_btn_Resume", card, TC, TC, new Vector2(0f, -130f), new Vector2(340f, 72f)), "button_green", "继续游戏", 28, font);
+            MakeButton(assets, Box("m_btn_Wardrobe", card, TC, TC, new Vector2(0f, -214f), new Vector2(340f, 72f)), "button_yellow", "Avatar 装扮", 28, font);
+            MakeButton(assets, Box("m_btn_Settings", card, TC, TC, new Vector2(0f, -298f), new Vector2(340f, 72f)), "button", "设置", 28, font);
+            MakeButton(assets, Box("m_btn_Quit", card, TC, TC, new Vector2(0f, -382f), new Vector2(340f, 72f)), "button_red", "退出游戏", 28, font);
+            LabelAt(font, "m_text_Note", card, BC, BC, new Vector2(0f, 18f), new Vector2(440f, 28f), "打开菜单时游戏不会暂停，其他人还在动", 18, TextAnchor.MiddleCenter, InkSoft);
         }
 
         /// <summary>Avatar 实时装扮工坊窗口：左侧 3D 实时试穿舞台，右侧多部位分类挑选卡片。</summary>
@@ -1032,7 +1080,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             RectTransform shadeRect = Stretch("m_img_Dim", parent);
             shadeRect.gameObject.AddComponent<Image>().color = new Color(0.04f, 0.1f, 0.2f, 0.62f);
-            RectTransform card = Box("m_rect_Card", parent, CC, CC, new Vector2(0f, 10f), new Vector2(600f, 168f));
+            RectTransform card = Box("m_rect_Card", parent, CC, CC, new Vector2(0f, 10f), new Vector2(640f, 240f));
             Sprite(assets, card, "panel_light", Color.white);
             Attach<PartyPop>(card.gameObject);
             RectTransform fill = Stretch("m_img_CardFill", card);
@@ -1041,7 +1089,15 @@ namespace LobbySync.Demo.PartyIsland
             Image fillImg = fill.gameObject.AddComponent<Image>();
             fillImg.color = new Color(0.97f, 0.985f, 1f, 1f);
             fillImg.raycastTarget = false;
-            Label(font, "m_text_Overlay", card, "", 28, TextAnchor.MiddleCenter, Ink);
+            Text overlayText = Label(font, "m_text_Overlay", card, "", 26, TextAnchor.MiddleCenter, Ink);
+            overlayText.rectTransform.offsetMin = new Vector2(24f, 84f);
+            overlayText.rectTransform.offsetMax = new Vector2(-24f, -18f);
+            overlayText.resizeTextForBestFit = true;
+            overlayText.resizeTextMinSize = 18;
+            overlayText.resizeTextMaxSize = 28;
+            RectTransform backBtn = Box("m_btn_BackLogin", card, BC, BC, new Vector2(0f, 20f), new Vector2(240f, 54f));
+            MakeButton(assets, backBtn, "button_yellow", "返回登录", 23, font);
+            backBtn.gameObject.SetActive(false);
         }
 
         /// <summary>顶部提示条窗口。</summary>

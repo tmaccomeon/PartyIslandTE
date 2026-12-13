@@ -19,6 +19,7 @@ namespace LobbySync.Demo.PartyIsland
         readonly PartySession session = new PartySession();
         IFsm<PartyGame> fsm;
         FlowLogin flowLogin;
+        FlowIsland flowIsland;
         PartyInputSource inputSource;
         IPartyInput inputDevice;
         IPlatformProfile platform;
@@ -36,8 +37,11 @@ namespace LobbySync.Demo.PartyIsland
         bool firstFrameLogged;
         bool perfClock;
         float clockTimer;
+        bool joiningRemote;
+        float remoteConnectTimer;
         PartyInput localInput;
 
+        public bool Initialized => started;
         public PartyClient LocalClient => session.LocalClient;
         public PartyWorldView View => view;
         public PartyHud Hud => hud;
@@ -49,7 +53,8 @@ namespace LobbySync.Demo.PartyIsland
         public void StartFlow()
         {
             flowLogin = new FlowLogin();
-            fsm = GameModule.Fsm.CreateFsm<PartyGame>("Party", this, new FlowLoad(), flowLogin, new FlowIsland());
+            flowIsland = new FlowIsland();
+            fsm = GameModule.Fsm.CreateFsm<PartyGame>("Party", this, new FlowLoad(), flowLogin, flowIsland);
             fsm.Start<FlowLoad>();
         }
 
@@ -79,8 +84,11 @@ namespace LobbySync.Demo.PartyIsland
             ApplyCommandLine(args);      // 含 --weather N（写入服务端 WeatherLock，经快照同步）
 
             session.Start();
+            if (!session.CliConnectRequested) session.StartLanDiscovery();
             hud = new PartyHud(platform.CreateUIFont(), session);
             hud.OnLogin = Login;
+            hud.OnJoinLanRoom = JoinLanRoom;
+            hud.OnReturnToLogin = ReturnToLogin;
             hud.OnChatSubmit = text => LocalClient?.SendChat(text);
             hud.OnEmote = emote => inputSource.QueueEmote(emote);
             hud.OnSound = sound => view?.PlayUi(sound);
@@ -144,6 +152,7 @@ namespace LobbySync.Demo.PartyIsland
                 else if (args[i] == "--shots-quality2" && hasValue) shotDirector.EnableQuality2(args[i + 1]);
                 else if (args[i] == "--shots-audit" && hasValue) shotDirector.EnableAudit(args[i + 1]);
                 else if (args[i] == "--shots-fix4" && hasValue) shotDirector.EnableFix4(args[i + 1]);
+                else if (args[i] == "--shots-lan" && hasValue) shotDirector.EnableLan(args[i + 1]);
                 else if (args[i] == "--time" && hasValue && int.TryParse(args[i + 1], out int timePreset))
                     PartyWeatherSource.TimeOverride = timePreset;
                 else if (args[i] == "--replay-hash" && hasValue)
@@ -200,13 +209,14 @@ namespace LobbySync.Demo.PartyIsland
             if (session.LocalClient != null) return;
             Vector3 fromPosition = new Vector3(2f, 17f, -27f);
             Quaternion fromRotation = Quaternion.LookRotation(new Vector3(0f, -17f, 26f));
+            session.StopLanDiscovery();
             if (view != null)
             {
                 fromPosition = view.Camera.transform.position;
                 fromRotation = view.Camera.transform.rotation;
                 view.Dispose();
             }
-            if (fallbackCamera != null) Destroy(fallbackCamera.gameObject);
+            if (fallbackCamera != null) { Destroy(fallbackCamera.gameObject); fallbackCamera = null; }
 
             PartyClient client = session.Login(playerName, color, look);
             view = new PartyWorldView(client, Catalog) { InputDevice = inputDevice };
@@ -217,8 +227,43 @@ namespace LobbySync.Demo.PartyIsland
             flowLogin.GoIsland();
             hud.ShowGame(inputDevice as TouchInput).Forget();
             if (session.JoinedExisting) hud.AddSystemLine("已加入本机正在运行的小岛（先开的那个窗口是主机，关掉它这边会断线）。");
+            else if (session.JoinedLanRoom) hud.AddSystemLine("正在连接局域网房主 " + session.ServerHost + " …");
+            else if (session.IsHostingLan && !string.IsNullOrEmpty(session.LocalLanIp))
+                hud.AddSystemLine("局域网房间已开启！同 Wi-Fi 好友点登录页「局域网联机」即可自动加入，或输入本机 IP：" + session.LocalLanIp);
+            if (session.IsHostingLan) session.StartLanBroadcast(playerName);
             hud.AddSystemLine("欢迎来到派对小岛！东南角沙地支持“抢金币 / 皇冠争夺 / 彩虹抢地盘”，2 人进场开赛，按 M 或查看告示牌切换玩法！");
             view.PlayUi("start");
+        }
+
+        /// <summary>从登录页局域网弹窗加入同 Wi-Fi 好友或指定 IP 房间。</summary>
+        public void JoinLanRoom(string host, int port, string playerName, int color, int look)
+        {
+            if (session.LocalClient != null) return;
+            if (view != null) { view.Dispose(); view = null; }
+            session.SwitchToRemoteClient(host, port);
+            joiningRemote = true;
+            remoteConnectTimer = 0f;
+            Login(playerName, color, look);
+            hud.ShowOverlay("正在连接房主 " + session.ServerHost + " …", true);
+        }
+
+        /// <summary>连房失败或房主断开时退回登录页并重开本地可玩房间。</summary>
+        public void ReturnToLogin()
+        {
+            joiningRemote = false;
+            remoteConnectTimer = 0f;
+            if (view != null) { view.Dispose(); view = null; }
+            hud.ResetToLogin();
+            session.RestartAsLocalHost();
+            flowIsland?.GoLogin();
+            hud.ShowLogin().Forget();
+            if (session.BotCount > 0) ShowPreview();
+            else if (fallbackCamera == null)
+            {
+                fallbackCamera = new GameObject("Fallback Camera").AddComponent<Camera>();
+                fallbackCamera.clearFlags = CameraClearFlags.SolidColor;
+                fallbackCamera.backgroundColor = new Color(0.36f, 0.66f, 0.97f);
+            }
         }
 
         void ToggleAerialMode()
@@ -370,6 +415,26 @@ namespace LobbySync.Demo.PartyIsland
             PartyClient client = session.LocalClient;
             if (client != null)
             {
+                if (joiningRemote)
+                {
+                    if (client.Sync.State == SyncClientState.Running)
+                    {
+                        joiningRemote = false;
+                        hud.ShowOverlay("", false);
+                        hud.Toast("已成功加入局域网房间：" + session.ServerHost);
+                    }
+                    else
+                    {
+                        float prevTimer = remoteConnectTimer;
+                        remoteConnectTimer += (float)dt;
+                        if (remoteConnectTimer >= 10f && prevTimer < 10f && hud.IsConnectingOverlay)
+                        {
+                            hud.ShowOverlay(
+                                "连接房主 " + session.ServerHost + " 超时\n请确认连在同一 Wi-Fi，且电脑防火墙允许派对小岛联网",
+                                true);
+                        }
+                    }
+                }
                 if (client.Sync.State == SyncClientState.Running)
                 {
                     if (view != null && view.Aerial.Active && client.Sim.Phase == PartyGamePhase.Playing)

@@ -99,6 +99,8 @@ namespace LobbySync.Demo.PartyIsland
         public void EnableAudit(string outputFolder) { folder = outputFolder; specialMode = 14; enabledRun = true; Run().Forget(); }
         /// <summary>--shots-fix4 目录：4 项试玩反馈专检（树木稀疏比例、家园/小屋雨天无室内雨、彩虹钢琴音阶播放）。</summary>
         public void EnableFix4(string outputFolder) { folder = outputFolder; specialMode = 15; enabledRun = true; Run().Forget(); }
+        /// <summary>--shots-lan 目录：局域网联机登录卡片、同 Wi-Fi 弹窗列表与暂停菜单本机 IP 截图。</summary>
+        public void EnableLan(string outputFolder) { folder = outputFolder; specialMode = 16; enabledRun = true; Run().Forget(); }
 
         public void EnablePerf() => logPerformance = true;
 
@@ -225,13 +227,14 @@ namespace LobbySync.Demo.PartyIsland
             if (layoutOnly) prefix = Screen.width + "x" + Screen.height + "_";
             deadline = Time.realtimeSinceStartup + (layoutOnly ? 150f : (specialMode == 4 ? 460f : (specialMode == 14 ? 420f : (specialMode == 10 ? 360f : 330f))));
 
-            if (!layoutOnly)
+            if (!layoutOnly && specialMode != 16)
             {
                 await WaitRealtime(0.35f);
                 await Shot("00_splash");
             }
             await WaitRealtime(layoutOnly ? 4f : 3.5f);
             game.Hud.TypedName = "小明";
+            if (specialMode == 16) { await LanShots(); return; }
             await Shot("01_login");
 
             brain = new PartyBot(97);
@@ -1896,6 +1899,57 @@ namespace LobbySync.Demo.PartyIsland
             PartyWeatherSource.ShotLockOverride = -1;
             PartyWeatherSource.LocalWeatherOverride = -2;
             PartyWeatherSource.TimeOverride = -1;
+        }
+
+        async UniTask LanShots()
+        {
+            game.Session.StartLanDiscovery();
+            if (game.Session.LanScanner != null)
+            {
+                game.Session.LanScanner.InjectMockRoomForShot(new PartyLanRoomInfo
+                {
+                    InstanceId = "mockpc01",
+                    HostIp = "192.168.1.105",
+                    HostName = "爸爸的电脑",
+                    BusinessPort = 7800,
+                    PlayerCount = 2,
+                    MaxPlayers = 40,
+                    ConfigHashHex = game.Session.Config.ComputeHash().ToString("x16"),
+                    PlatformTag = "PC"
+                });
+                game.Session.LanScanner.InjectMockRoomForShot(new PartyLanRoomInfo
+                {
+                    InstanceId = "mockmb02",
+                    HostIp = "192.168.1.108",
+                    HostName = "妈妈的手机",
+                    BusinessPort = 7800,
+                    PlayerCount = 1,
+                    MaxPlayers = 40,
+                    ConfigHashHex = game.Session.Config.ComputeHash().ToString("x16"),
+                    PlatformTag = "手机"
+                });
+            }
+            await WaitRealtime(0.45f);
+            await Shot("01_login_card");
+
+            game.Hud.LoginWindow?.OpenLanPanel(true);
+            await Shot("02_lan_modal", 0.45f);
+            game.Hud.LoginWindow?.OpenLanPanel(false);
+
+            brain = new PartyBot(97);
+            game.InputOverride = Drive;
+            game.Login("小明", 5, 2);
+            client = game.LocalClient;
+            sim = client.Sim;
+            while (client.Sync.State != SyncClientState.Running && Time.realtimeSinceStartup < deadline) await UniTask.Yield();
+            await WaitRealtime(0.6f);
+
+            game.Hud.ShowPause(true);
+            await Shot("03_menu_lan_ip", 0.55f);
+            game.Hud.ShowPause(false);
+
+            Debug.Log("[截图] LAN完成：第 " + client.Sync.World.Frame + " 帧，LocalLanIp=" + game.Session.LocalLanIp);
+            Application.Quit();
         }
 
         async UniTask Regions()
