@@ -182,7 +182,7 @@ namespace LobbySync.Demo.PartyIsland
                 for (int i = 0; i < treeModels.Count; i++)
                 {
                     if (treeModels[i] == null) continue;
-                    Vector3 bs = i < treeBaseScales.Count ? treeBaseScales[i] : Vector3.one * 1.7f;
+                    Vector3 bs = i < treeBaseScales.Count ? treeBaseScales[i] : treeModels[i].localScale;
                     float y = Mathf.Lerp(treeModels[i].localScale.y, bs.y, 1f - Mathf.Exp(-9f * deltaTime));
                     treeModels[i].localScale = new Vector3(bs.x, y, bs.z);
                 }
@@ -249,7 +249,7 @@ namespace LobbySync.Demo.PartyIsland
             for (int i = 0; i < treeModels.Count; i++)
             {
                 if (treeModels[i] == null) continue;
-                Vector3 bs = i < treeBaseScales.Count ? treeBaseScales[i] : Vector3.one * 1.7f;
+                Vector3 bs = i < treeBaseScales.Count ? treeBaseScales[i] : treeModels[i].localScale;
                 var t = new Vector2(treeModels[i].localPosition.x, treeModels[i].localPosition.z);
                 float along = Vector2.Dot(t - a, ab) / length;
                 float side = Mathf.Abs((t.x - a.x) * ab.y - (t.y - a.y) * ab.x) / length;

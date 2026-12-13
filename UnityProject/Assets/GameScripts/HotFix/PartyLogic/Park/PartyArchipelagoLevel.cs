@@ -331,8 +331,8 @@ namespace LobbySync.Demo.PartyIsland
             // 游乐园静态树干/棕榈/长椅/躺椅/路灯/垃圾桶/遮阳伞/奇石/立式招牌（与 Bot 路网和回放路线无冲突）
             int[,] trees =
             {
-                { 3520, 200 }, { 3500, -600 }, { 3520, -1100 }, { 4500, 1900 }, { 5200, 1900 },
-                { 6000, 1900 }, { 7320, 300 }, { 7320, -130 }, { 3480, -1850 }, { 5500, -1600 }
+                { 3520, 200 }, { 4500, 1900 }, { 6000, 1900 },
+                { 7320, 300 }, { 3480, -1850 }, { 5500, -1600 }
             };
             for (int i = 0; i < trees.GetLength(0); i++)
                 Add(list, ArchipelagoBlockKind.PropSolid, trees[i, 0] - 36, 0, trees[i, 1] - 36, trees[i, 0] + 36, 280, trees[i, 1] + 36);
@@ -406,8 +406,8 @@ namespace LobbySync.Demo.PartyIsland
             Add(list, ArchipelagoBlockKind.PropSolid, 3020, 0, -4945, 5650, 105, -4895); // 南彩篱
             Add(list, ArchipelagoBlockKind.PropSolid, 5595, 0, -4920, 5645, 105, -2480); // 东彩篱
 
-            // 四角大树
-            int[,] homeTrees = { { 3040, -2580 }, { 5520, -2580 }, { 5520, -4820 }, { 3040, -4820 } };
+            // 对角外侧两棵疏朗大树
+            int[,] homeTrees = { { 3060, -2580 }, { 5500, -4800 } };
             for (int i = 0; i < homeTrees.GetLength(0); i++)
                 Add(list, ArchipelagoBlockKind.PropSolid, homeTrees[i, 0] - 38, 0, homeTrees[i, 1] - 38, homeTrees[i, 0] + 38, 300, homeTrees[i, 1] + 38);
 

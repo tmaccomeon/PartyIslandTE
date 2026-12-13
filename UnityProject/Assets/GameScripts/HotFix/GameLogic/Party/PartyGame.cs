@@ -143,6 +143,7 @@ namespace LobbySync.Demo.PartyIsland
                 else if (args[i] == "--shots-detail" && hasValue) shotDirector.EnableDetail(args[i + 1]);
                 else if (args[i] == "--shots-quality2" && hasValue) shotDirector.EnableQuality2(args[i + 1]);
                 else if (args[i] == "--shots-audit" && hasValue) shotDirector.EnableAudit(args[i + 1]);
+                else if (args[i] == "--shots-fix4" && hasValue) shotDirector.EnableFix4(args[i + 1]);
                 else if (args[i] == "--time" && hasValue && int.TryParse(args[i + 1], out int timePreset))
                     PartyWeatherSource.TimeOverride = timePreset;
                 else if (args[i] == "--replay-hash" && hasValue)

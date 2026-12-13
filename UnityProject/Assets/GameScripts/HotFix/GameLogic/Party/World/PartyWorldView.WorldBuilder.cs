@@ -438,12 +438,12 @@ namespace LobbySync.Demo.PartyIsland
                     case PartyBlockKind.Tree:
                         {
                             Vector3 tPos = new Vector3((min.x + max.x) * 0.5f, 0f, (min.z + max.z) * 0.5f);
-                            string[] optTrees = { "opt_campustreeb", "opt_pine01", "opt_sm_gentrees_01", "opt_pine02", "opt_tree01" };
-                            Transform treeTr = SpawnFit(optTrees[i % optTrees.Length], tPos, i * 47f, new Vector3(2.8f, 4.1f, 2.8f))
-                                ?? Spawn(i % 2 == 0 ? "tree-pine" : "tree", tPos, i * 47f, 1.7f);
-                            treeModels.Add(treeTr);
+                            string[] optTrees = { "opt_tree01", "opt_campustrees", "opt_sm_gentrees_02", "opt_sm_gentrees_03" };
+                            Transform treeTr = SpawnFit(optTrees[i % optTrees.Length], tPos, i * 47f, new Vector3(2.3f, 3.1f, 2.3f))
+                                ?? Spawn("tree", tPos, i * 47f, 1.35f);
+                            TrackTree(treeTr);
                             ApplyFoliageWind(treeTr, 0.085f, 1.6f);
-                            RegisterInteractiveProp(InteractKind.PropHarvestTree, "摇树", "小岛大树", tPos, null, 2.6f, 2.5f);
+                            RegisterInteractiveProp(InteractKind.PropHarvestTree, "摇树", "小岛大树", tPos, treeTr, 2.6f, 2.4f);
                         }
                         break;
                     case PartyBlockKind.Fence:

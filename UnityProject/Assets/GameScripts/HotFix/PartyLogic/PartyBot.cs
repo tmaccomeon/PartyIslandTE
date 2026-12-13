@@ -33,10 +33,10 @@ namespace LobbySync.Demo.PartyIsland
         uint rng;
         double targetX, targetZ;
         bool hasTarget, sprintThisWalk;
-        int pauseTicks, emoteTicks, avoidTicks, avoidSign = 1, stuckTicks, hopTicks;
+        int pauseTicks, emoteTicks, avoidTicks, avoidSign = 1, stuckTicks, hopTicks, anchorTicks, skipTileIndex = -1, skipTileTicks;
         int dashCooldown, grabCooldown, carryTicks, emoteCooldown;
         byte emote;
-        double lastX, lastZ;
+        double lastX, lastZ, anchorX, anchorZ;
 
         /// <summary>按种子分配性格：使小游戏、游乐园与四方群岛同时各有机器人分布。</summary>
         static readonly PartyBotMood[] MoodBySeed =
@@ -140,6 +140,7 @@ namespace LobbySync.Demo.PartyIsland
             if (dashCooldown > 0) dashCooldown--;
             if (grabCooldown > 0) grabCooldown--;
             if (emoteCooldown > 0) emoteCooldown--;
+            if (skipTileTicks > 0) skipTileTicks--;
 
             // 游乐园与群岛探索行程：这一帧若被远岛行程接管，则直接返回
             if (ParkThink(sim, playerId, me, self, ref input)) return input;
@@ -154,6 +155,7 @@ namespace LobbySync.Demo.PartyIsland
 
             // ---- 决定去哪 ----
             bool hurry = false, mustMove = false;
+            int targetTile = -1;
             if (forcedTarget)
             {
                 // 要去游乐园：先走到主城的桥头
@@ -228,11 +230,13 @@ namespace LobbySync.Demo.PartyIsland
                     if (sim.GetTurfOwner(i) == playerId) continue;
                     PartySim.GetTurfTileCenter(i, out Fix64 cxFix, out Fix64 czFix);
                     double cx = cxFix.ToDouble(), cz = czFix.ToDouble();
-                    double d = (cx - x) * (cx - x) + (cz - z) * (cz - z) + ((i * 7 + seed * 11) % 5) * 0.8;
+                    double penalty = (skipTileTicks > 0 && i == skipTileIndex) ? 8.0 : 0.0;
+                    double d = (cx - x) * (cx - x) + (cz - z) * (cz - z) + ((i * 7 + seed * 11) % 5) * 0.8 + penalty;
                     if (d >= best) continue;
                     best = d;
                     targetX = cx;
                     targetZ = cz;
+                    targetTile = i;
                     found = true;
                 }
                 hasTarget = found;
@@ -313,22 +317,70 @@ namespace LobbySync.Demo.PartyIsland
                     nx = rx;
                     nz = rz;
                 }
+
+                // 主动避让迎面或堵路的其他角色，避免人卡人
+                double bestPeerSqr = 2.40;
+                double peerSide = 0.0, peerSteerWeight = 0.0;
+                int peerId = 0;
+                for (int i = 0; i < sim.Players.Count; i++)
+                {
+                    int oid = sim.Players[i].Id;
+                    if (oid == playerId) continue;
+                    FixBody ob = sim.Physics.GetBody(oid);
+                    if (ob == null || ob.NoCollide || ob.HeldBy != 0) continue;
+                    if (Math.Abs(ob.Position.Y.ToDouble() - y) > 1.1) continue;
+                    double ox = ob.Position.X.ToDouble() - x, oz = ob.Position.Z.ToDouble() - z;
+                    double distSqr = ox * ox + oz * oz;
+                    if (distSqr >= bestPeerSqr) continue;
+                    double along = ox * nx + oz * nz;
+                    if (along <= 0.05) continue;
+                    double side = ox * (-nz) + oz * nx;
+                    if (Math.Abs(side) >= 0.92) continue;
+                    bestPeerSqr = distSqr;
+                    peerSide = side;
+                    peerId = oid;
+                    peerSteerWeight = Math.Max(0.35, 1.0 - Math.Sqrt(distSqr) / 1.55) * 0.95;
+                }
+                if (peerId != 0)
+                {
+                    double steerSign = Math.Abs(peerSide) > 0.12 ? (peerSide > 0 ? -1.0 : 1.0) : (playerId < peerId ? 1.0 : -1.0);
+                    double lx = -nz, lz = nx;
+                    if (!Walkable(x + (nx + lx * steerSign * 0.75) * 0.9, z + (nz + lz * steerSign * 0.75) * 0.9, y) &&
+                        Walkable(x + (nx - lx * steerSign * 0.75) * 0.9, z + (nz - lz * steerSign * 0.75) * 0.9, y))
+                        steerSign = -steerSign;
+                    double sx = nx + lx * steerSign * peerSteerWeight;
+                    double sz = nz + lz * steerSign * peerSteerWeight;
+                    double slen = Math.Sqrt(sx * sx + sz * sz);
+                    if (slen > 1e-4) { nx = sx / slen; nz = sz / slen; }
+                }
+
                 input.X = (sbyte)Math.Round(nx * 127);
                 input.Z = (sbyte)Math.Round(nz * 127);
                 if (hurry || (sprintThisWalk && distance > 5)) input.Buttons |= PartyInput.Sprint;
 
-                // 走不动：换个目标，而不是原地乱跳
+                // 走不动（单帧卡顿或 24 帧净位移不足）：偏转方向并临时换格/换目标
+                if (anchorTicks == 0) { anchorX = x; anchorZ = z; }
+                anchorTicks++;
                 double movedSqr = (x - lastX) * (x - lastX) + (z - lastZ) * (z - lastZ);
                 stuckTicks = movedSqr < 0.0009 ? stuckTicks + 1 : 0;
+                if (anchorTicks >= 24)
+                {
+                    double netSqr = (x - anchorX) * (x - anchorX) + (z - anchorZ) * (z - anchorZ);
+                    anchorX = x; anchorZ = z; anchorTicks = 0;
+                    if (netSqr < 0.20) stuckTicks = 26;
+                }
                 if (stuckTicks > 25)
                 {
                     stuckTicks = 0;
+                    anchorTicks = 0;
+                    anchorX = x; anchorZ = z;
                     avoidSign = -avoidSign;
                     avoidTicks = 30;
+                    if (targetTile >= 0) { skipTileIndex = targetTile; skipTileTicks = 45; }
                     if (!mustMove) PickWanderTarget(x, z);
                 }
             }
-            else stuckTicks = 0;
+            else { stuckTicks = 0; anchorTicks = 0; }
             lastX = x;
             lastZ = z;
 

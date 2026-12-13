@@ -48,6 +48,51 @@ namespace LobbySync.Demo.PartyIsland
         public Func<Vector3, float> GroundHeightAt;
         public float DefaultGroundY = 0f;
 
+        public struct WeatherShelter
+        {
+            public float MinX, MaxX, MinZ, MaxZ, RoofY;
+            public bool ClipAbove;
+        }
+        public readonly List<WeatherShelter> Shelters = new List<WeatherShelter>();
+
+        public static bool IsPointInShelters(IReadOnlyList<WeatherShelter> shelters, Vector3 p, float roofMargin = 0.45f, float xzMargin = 0f)
+        {
+            if (shelters == null) return false;
+            for (int i = 0; i < shelters.Count; i++)
+            {
+                WeatherShelter s = shelters[i];
+                if (p.x >= s.MinX - xzMargin && p.x <= s.MaxX + xzMargin &&
+                    p.z >= s.MinZ - xzMargin && p.z <= s.MaxZ + xzMargin &&
+                    (s.ClipAbove || p.y <= s.RoofY + roofMargin))
+                    return true;
+            }
+            return false;
+        }
+
+        public bool IsPointSheltered(Vector3 p, float roofMargin = 0.45f, float xzMargin = 0f) =>
+            IsPointInShelters(Shelters, p, roofMargin, xzMargin);
+
+        public bool IsCutawayShelteredXZ(float x, float z, float xzMargin = 0f)
+        {
+            for (int i = 0; i < Shelters.Count; i++)
+            {
+                WeatherShelter s = Shelters[i];
+                if (s.ClipAbove && x >= s.MinX - xzMargin && x <= s.MaxX + xzMargin && z >= s.MinZ - xzMargin && z <= s.MaxZ + xzMargin)
+                    return true;
+            }
+            return false;
+        }
+
+        public bool IsShelteredXZ(float x, float z)
+        {
+            for (int i = 0; i < Shelters.Count; i++)
+            {
+                WeatherShelter s = Shelters[i];
+                if (x >= s.MinX && x <= s.MaxX && z >= s.MinZ && z <= s.MaxZ) return true;
+            }
+            return false;
+        }
+
         public WeatherLook Look { get; private set; }
         public WeatherSample Sample { get; private set; }
         public TimeOfDayLook TimeLook { get; private set; }
@@ -135,7 +180,8 @@ namespace LobbySync.Demo.PartyIsland
         int lastFrame = int.MinValue;
         int appliedQuality = -1;
         WeatherQuality quality;
-        float flashTimer = 99f, flashStrength, splashDebt, boltTimer = 99f;
+        float flashTimer = 99f, flashStrength, splashDebt, farRainDebt, nearRainDebt, mistDebt, boltTimer = 99f;
+        ParticleSystem.Particle[] particleScratch = new ParticleSystem.Particle[3600];
         bool disposed;
 
         public WeatherView(Transform parent, PartyCatalog assets, Light sun, PartyAudio audio)
@@ -446,8 +492,7 @@ namespace LobbySync.Demo.PartyIsland
             main.gravityModifier = 0f;
             main.maxParticles = maxParticles;
             ParticleSystem.EmissionModule emission = ps.emission;
-            emission.enabled = true;
-            emission.rateOverTime = 0f;
+            emission.enabled = false;
             ParticleSystem.ShapeModule shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Box;
@@ -486,8 +531,7 @@ namespace LobbySync.Demo.PartyIsland
             main.gravityModifier = -0.02f;
             main.maxParticles = 48;
             ParticleSystem.EmissionModule emission = ps.emission;
-            emission.enabled = true;
-            emission.rateOverTime = 0f;
+            emission.enabled = false;
             ParticleSystem.ShapeModule shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Box;
@@ -588,6 +632,59 @@ namespace LobbySync.Demo.PartyIsland
             if (boltTimer <= 0f) bolt.enabled = false;
         }
 
+        void ClipShelteredParticles(ParticleSystem ps, float roofMargin, float xzMargin = 0f)
+        {
+            if (ps == null || Shelters.Count == 0) return;
+            int cap = Mathf.Max(particleScratch.Length, ps.main.maxParticles);
+            if (particleScratch.Length < cap) particleScratch = new ParticleSystem.Particle[cap];
+            int count = ps.GetParticles(particleScratch);
+            if (count <= 0) return;
+            int alive = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (IsPointSheltered(particleScratch[i].position, roofMargin, xzMargin)) continue;
+                particleScratch[alive++] = particleScratch[i];
+            }
+            if (alive != count) ps.SetParticles(particleScratch, alive);
+        }
+
+        void DriveRainSystem(ParticleSystem ps, Vector3 pos, float halfExtent, float rate, ref float debt, float life, float wx, float wz, float dt, bool isMist = false)
+        {
+            if (ps == null) return;
+            ps.transform.position = pos;
+            ParticleSystem.MainModule m = ps.main;
+            if (!isMist) m.startLifetime = life;
+            if (!isMist)
+            {
+                ParticleSystem.VelocityOverLifetimeModule v = ps.velocityOverLifetime;
+                v.x = wx;
+                v.y = -RainFallSpeed;
+                v.z = wz;
+            }
+            ClipShelteredParticles(ps, isMist ? 1.4f : 0.55f, isMist ? 2.6f : 0f);
+            if (rate <= 0.01f) { debt = 0f; return; }
+            debt += rate * Mathf.Min(dt, 0.1f);
+            int maxBurst = isMist ? 8 : 300;
+            int count = Mathf.Min((int)debt, maxBurst);
+            debt -= (int)debt;
+            float roofMargin = isMist ? 1.4f : 0.55f;
+            float xzMargin = isMist ? 2.6f : 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float rx = UnityEngine.Random.Range(-halfExtent, halfExtent);
+                float rz = UnityEngine.Random.Range(-halfExtent, halfExtent);
+                float py = isMist ? pos.y + UnityEngine.Random.Range(-1.8f, 1.8f) : pos.y - UnityEngine.Random.Range(0f, 1.4f);
+                var p = new Vector3(pos.x + rx, py, pos.z + rz);
+                if (Shelters.Count > 0)
+                {
+                    if (IsPointSheltered(p, roofMargin, xzMargin) || IsCutawayShelteredXZ(p.x, p.z, xzMargin)) continue;
+                    if (!isMist && IsCutawayShelteredXZ(p.x + wx * life * 0.45f, p.z + wz * life * 0.45f, 0f)) continue;
+                }
+                var emit = new ParticleSystem.EmitParams { position = p, applyShapeToPosition = false };
+                ps.Emit(emit, 1);
+            }
+        }
+
         void UpdateRain(WeatherLook look, Camera camera, float dt)
         {
             if (camera == null) return;
@@ -602,29 +699,9 @@ namespace LobbySync.Demo.PartyIsland
             float wx = windFactor * 11.2f * 0.62f;
             float wz = windFactor * 11.2f * -0.78f;
 
-            void DriveRainSystem(ParticleSystem ps, Vector3 pos, float rate)
-            {
-                if (ps == null) return;
-                ps.transform.position = pos;
-                ParticleSystem.MainModule m = ps.main;
-                m.startLifetime = life;
-                ParticleSystem.EmissionModule e = ps.emission;
-                e.rateOverTime = rate;
-                ParticleSystem.VelocityOverLifetimeModule v = ps.velocityOverLifetime;
-                v.x = wx;
-                v.y = -RainFallSpeed;
-                v.z = wz;
-            }
-
-            DriveRainSystem(rain, new Vector3(center.x, top, center.z), quality.RainRate * look.RainAmount);
-            DriveRainSystem(nearRain, new Vector3(cam.position.x + forward.x * 10.5f, cam.position.y + 9.5f, cam.position.z + forward.z * 10.5f), quality.RainRate * 0.55f * look.RainAmount);
-
-            if (rainMist != null)
-            {
-                rainMist.transform.position = new Vector3(center.x, Mathf.Max(DefaultGroundY + 2.4f, cam.position.y - 1.5f), center.z);
-                ParticleSystem.EmissionModule e = rainMist.emission;
-                e.rateOverTime = look.RainAmount > 0.25f ? 14f * look.RainAmount : 0f;
-            }
+            DriveRainSystem(rain, new Vector3(center.x, top, center.z), quality.RainBoxRadius, quality.RainRate * look.RainAmount, ref farRainDebt, life, wx, wz, dt);
+            DriveRainSystem(nearRain, new Vector3(cam.position.x + forward.x * 10.5f, cam.position.y + 9.5f, cam.position.z + forward.z * 10.5f), 6f, quality.RainRate * 0.55f * look.RainAmount, ref nearRainDebt, life, wx, wz, dt);
+            DriveRainSystem(rainMist, new Vector3(center.x, Mathf.Max(DefaultGroundY + 2.4f, cam.position.y - 1.5f), center.z), 13f, look.RainAmount > 0.25f ? 14f * look.RainAmount : 0f, ref mistDebt, 1.8f, wx, wz, dt, true);
 
             if (splash != null && quality.Splash && look.SplashAmount > 0.01f)
             {
@@ -636,6 +713,7 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     Vector2 offset = UnityEngine.Random.insideUnitCircle * radius;
                     Vector3 p = new Vector3(center.x + offset.x, 0f, center.z + offset.y);
+                    if (IsShelteredXZ(p.x, p.z)) continue;
                     p.y = (GroundHeightAt != null ? GroundHeightAt(p) : DefaultGroundY) + 0.05f;
                     var emit = new ParticleSystem.EmitParams
                     {

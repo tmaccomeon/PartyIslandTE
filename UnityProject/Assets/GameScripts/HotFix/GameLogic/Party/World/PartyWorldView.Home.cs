@@ -49,6 +49,7 @@ namespace LobbySync.Demo.PartyIsland
         }
 
         public bool HomeCameraActive { get; set; }
+        public bool IsHomeIndoorCutaway => HomeCameraActive || (homeRoofParts.Count > 0 && homeRoofParts[0].Alpha < 0.7f);
         public int HomeBrushItemId { get; private set; }
         public int HomeBrushRotSteps { get; set; }
         public int HomeSelectedUid { get; private set; }
@@ -190,6 +191,9 @@ namespace LobbySync.Demo.PartyIsland
             homeWallMat = CloneHomeSurfaceMat("white", "white", 0.08f, Vector2.one);
             homeTrimMat = CloneHomeSurfaceMat("white", "white", 0.12f, Vector2.one);
             homeTrimMat.color = new Color(0.99f, 0.97f, 0.94f, 1f);
+            if (homeFloorMat.HasProperty("_WetScale")) homeFloorMat.SetFloat("_WetScale", 0f);
+            if (homeWallMat.HasProperty("_WetScale")) homeWallMat.SetFloat("_WetScale", 0f);
+            if (homeTrimMat.HasProperty("_WetScale")) homeTrimMat.SetFloat("_WetScale", 0f);
 
             // 6 号岛主体地形（x 29..57, z -50..-24）：顶面与 y=0.00 齐平，四岸缓坡+岩石基座
             HomeMesh("home-lawn-top", PartyMeshes.Box(new Vector3(28.5f, 0.36f, 26.5f), 3f), new Vector3(43f, -0.18f, -37f), homeLawnMat);
@@ -364,12 +368,12 @@ namespace LobbySync.Demo.PartyIsland
 
         void BuildHomeCourtyardDecor()
         {
-            // 四角庭院景观树（落在 DIY 网格外圈 x=30.5/55.2, z=-25.8/-48.2）
-            Vector2[] trees = { new Vector2(30.4f, -25.8f), new Vector2(55.2f, -25.8f), new Vector2(55.2f, -48.2f), new Vector2(30.4f, -48.2f) };
+            // 对角外侧两棵疏朗景观树（落在 DIY 网格外圈，留出通透庭院视野）
+            Vector2[] trees = { new Vector2(30.6f, -25.8f), new Vector2(55.0f, -48.0f) };
             for (int i = 0; i < trees.Length; i++)
             {
                 var tp = new Vector3(trees[i].x, 0f, trees[i].y);
-                Transform t = SpawnFit(i % 2 == 0 ? "opt_campustreeb" : "opt_tree01", tp, i * 65f, new Vector3(3.1f, 4.4f, 3.1f));
+                Transform t = SpawnFit(i % 2 == 0 ? "opt_tree01" : "opt_campustrees", tp, i * 65f, new Vector3(2.3f, 3.1f, 2.3f));
                 if (t != null)
                 {
                     TrackTree(t);

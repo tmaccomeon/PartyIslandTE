@@ -20,7 +20,8 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 new KeyValuePair<string, Action>("派对小岛·机器人节奏：速度、冲刺占比、冲撞和抓举频率在像人的范围内", BotPacing),
                 new KeyValuePair<string, Action>("派对小岛·联网（进程内假网络）：登录、名单、聊天、5 个客户端含中途加入逐帧一致并打完一局", () => Console.WriteLine("    " + OverMemory())),
                 new KeyValuePair<string, Action>("派对小岛·配置：登录时校验数值配置哈希，不一致的客户端被拒绝", ConfigHashReject),
-                new KeyValuePair<string, Action>("派对小岛·机器人分散到多座岛屿：西岛、南岛、北岛、家园岛、游乐园均有造访且抢金币可连开多轮", BotsSpreadAcrossIslands)
+                new KeyValuePair<string, Action>("派对小岛·机器人分散到多座岛屿：西岛、南岛、北岛、家园岛、游乐园均有造访且抢金币可连开多轮", BotsSpreadAcrossIslands),
+                new KeyValuePair<string, Action>("人卡人修复·迎面对走与撞静止角色均平滑错身通过，不互相卡死且保持确定性", CharacterSoftSlideAndDeterminism)
             };
             cases.AddRange(ParkCases());
             return cases;
@@ -2256,6 +2257,34 @@ namespace LobbySync.Demo.PartyIsland.Tests
             rig.Run(76);
             Check(rig.Sim.Phase == PartyGamePhase.Idle && rig.Sim.CurrentMode == PartyMiniGameMode.CrownHold,
                 "开启 RotateModes=true 后本轮结束应自动轮换到下一玩法，实际 Phase=" + rig.Sim.Phase + " Mode=" + rig.Sim.CurrentMode);
+        }
+
+        static void CharacterSoftSlideAndDeterminism()
+        {
+            var rigA = new Rig();
+            var mirror = new LockstepWorld<PartyInput>(new PartySim(), new PartyInputCodec());
+            rigA.Mirror = mirror;
+            FixBody p1 = rigA.Join(1), p2 = rigA.Join(2);
+            rigA.Run(5);
+
+            // 1. 两人迎面同一直线对走：应柔和切向错身通过，不在原地互相卡死
+            rigA.Teleport(1, F(-4), F(0), F(0));
+            rigA.Teleport(2, F(0), F(0), F(0));
+            rigA.Set(1, 127, 0);
+            rigA.Set(2, -127, 0);
+            rigA.Run(60);
+            Check(p1.Position.X > F(1, 2), "迎面对走时玩家1应顺利错身走过中点，实际 X=" + p1.Position.X);
+            Check(p2.Position.X < F(-9, 2), "迎面对走时玩家2应顺利错身走过中点，实际 X=" + p2.Position.X);
+
+            // 2. 撞向完全静止的角色：移动方绕过对方通过，静止方只被轻推不会大距离滑走或堵路
+            rigA.Teleport(1, F(-4), F(0), F(0));
+            rigA.Teleport(2, F(-1), F(0), F(0));
+            rigA.Set(1, 127, 0);
+            rigA.Set(2, 0, 0);
+            rigA.Run(60);
+            Check(p1.Position.X > F(1), "面对静止角色时应平滑绕过继续前进，实际 X=" + p1.Position.X);
+            Check(Fix64.Abs(p2.Position.X + F(1)) < F(3, 2), "静止角色不应被一路推走过远，实际 X=" + p2.Position.X);
+            Check(rigA.World.ComputeHash() == mirror.ComputeHash(), "切向滑动避让后两台世界的状态哈希必须逐位一致");
         }
     }
 }

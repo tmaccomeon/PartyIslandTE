@@ -211,7 +211,7 @@ namespace LobbySync.Demo.PartyIsland
             UpdatePianoGuideRings(0f);
         }
 
-        public void TriggerPianoKeyVisual(int keyIndex, bool fromLocalPlayer = true)
+        public void TriggerPianoKeyVisual(int keyIndex, bool fromLocalPlayer = true, float audioVolume = 1.0f)
         {
             if (keyIndex < 0 || keyIndex >= pianoKeys.Count) return;
             PianoKeyView k = pianoKeys[keyIndex];
@@ -220,10 +220,10 @@ namespace LobbySync.Demo.PartyIsland
             if (!MuteWorld)
             {
                 float now = Time.time;
-                if (now - keyLastAudioTime[keyIndex] >= 0.14f)
+                if (now - keyLastAudioTime[keyIndex] >= 0.10f)
                 {
                     keyLastAudioTime[keyIndex] = now;
-                    Audio?.PlayPianoNote(keyIndex);
+                    Audio?.PlayPianoNote(keyIndex, audioVolume);
                     fx?.MusicNote(k.Center + Vector3.up * 0.25f, k.BaseColor);
                 }
                 if (now - keyLastPopupTime[keyIndex] >= 0.48f)
@@ -292,7 +292,7 @@ namespace LobbySync.Demo.PartyIsland
                     if (!hadPrev || (hitKey != prevKey && !cooling))
                     {
                         actorLastPianoKey[actor.Id] = hitKey;
-                        actorPianoCooldown[actor.Id] = 0.24f;
+                        actorPianoCooldown[actor.Id] = 0.06f;
                         TriggerPianoKeyVisual(hitKey, actor.Id == client.PlayerId);
                     }
                 }
@@ -314,7 +314,7 @@ namespace LobbySync.Demo.PartyIsland
                     {
                         actorLastPianoKey[keyId] = hitKey;
                         actorPianoCooldown[keyId] = 0.42f;
-                        TriggerPianoKeyVisual(hitKey, false);
+                        TriggerPianoKeyVisual(hitKey, false, 0.55f);
                     }
                 }
                 else

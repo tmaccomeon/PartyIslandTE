@@ -366,5 +366,39 @@ namespace LobbySync.DemoEditTests
             Check(skip.Current == WeatherKind.Sunny && skip.Next == WeatherKind.LightRain && skip.BlendPermil == 500, "没跳过时长为 0 的段");
             Check(PartyWeather.WeatherAt(100, cases[8], -1).Current == WeatherKind.LightRain, "没跳过时长为 0 的段");
         }
+
+        [Test]
+        public void T10_室内避雨遮挡与钢琴音频资产_屋内无雨屋外正常且八音阶波形饱满()
+        {
+            var shelters = new List<WeatherView.WeatherShelter>
+            {
+                new WeatherView.WeatherShelter { MinX = 40.75f, MaxX = 53.25f, MinZ = -43.25f, MaxZ = -30.75f, RoofY = 3.65f, ClipAbove = false },
+                new WeatherView.WeatherShelter { MinX = 35.85f, MaxX = 44.15f, MinZ = -20.15f, MaxZ = -12.85f, RoofY = 3.05f, ClipAbove = false }
+            };
+            // 1. 屋内地面/半空应全程判定避雨；屋外庭院不被避雨
+            Check(WeatherView.IsPointInShelters(shelters, new UnityEngine.Vector3(47f, 0.5f, -37f)), "6号岛小屋室内应避雨");
+            Check(WeatherView.IsPointInShelters(shelters, new UnityEngine.Vector3(40f, 1.0f, -16.5f)), "游乐园小房子室内应避雨");
+            Check(!WeatherView.IsPointInShelters(shelters, new UnityEngine.Vector3(35f, 0.5f, -37f)), "家园屋外庭院不应被判成避雨");
+            Check(!WeatherView.IsPointInShelters(shelters, new UnityEngine.Vector3(47f, 8.0f, -37f)), "屋顶关闭时屋顶上方雨丝应能落到屋顶表面");
+
+            // 2. DIY / 屋顶切开模式下（ClipAbove=true），室内正上方空中雨丝一并清除
+            WeatherView.WeatherShelter diyHome = shelters[0];
+            diyHome.ClipAbove = true;
+            shelters[0] = diyHome;
+            Check(WeatherView.IsPointInShelters(shelters, new UnityEngine.Vector3(47f, 8.0f, -37f)), "家园DIY透视模式下屋顶上方雨丝也应清除");
+
+            // 3. 彩虹钢琴 8 键音阶独立 WAV 资产应存在且有饱满波形
+            float[] buf = new float[2048];
+            for (int i = 0; i < 8; i++)
+            {
+                var clip = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.AudioClip>("Assets/AssetRaw/Audios/piano_note_" + i + ".wav");
+                Assert.IsNotNull(clip, "缺少钢琴按键音频 Assets/AssetRaw/Audios/piano_note_" + i + ".wav");
+                Assert.GreaterOrEqual(clip.length, 0.7f, "钢琴音频时长太短：" + clip.name);
+                clip.GetData(buf, 0);
+                float peak = 0f;
+                for (int s = 0; s < buf.Length; s++) peak = Math.Max(peak, Math.Abs(buf[s]));
+                Assert.Greater(peak, 0.45f, "钢琴音频峰值过低或静音：" + clip.name);
+            }
+        }
     }
 }

@@ -153,6 +153,16 @@ namespace LobbySync.Demo.PartyIsland
             });
         }
 
+        bool IsParkRoofFaded(int group)
+        {
+            for (int i = 0; i < parkFadeTargets.Count; i++)
+            {
+                FadeTarget ft = parkFadeTargets[i];
+                if (ft.IsRoof && ft.Group == group && ft.Alpha < 0.7f) return true;
+            }
+            return false;
+        }
+
         Transform SpawnParkModel(string modelName, Vector3 bottomCenter, float yaw, Vector3? fitSize, float uniformScale = 1f, Transform parent = null)
         {
             var holder = new GameObject(modelName).transform;
@@ -595,12 +605,20 @@ namespace LobbySync.Demo.PartyIsland
 
         void BuildParkDecor()
         {
+            string[] parkTreeOpts = { "opt_tree01", "opt_campustrees", "opt_sm_gentrees_02" };
+            int parkTreeIdx = 0;
             foreach (ParkDecorItem d in ParkDecorPlan.Decor)
             {
                 ParkModelAsset meta = FindModelMeta(d.Model);
                 float scale = meta != null && !meta.Fit ? meta.Scale : 1.5f;
                 Vector3 pos = new Vector3(d.X, 0f, d.Z);
-                Transform decorTr = SpawnParkModel(d.Model, pos, d.Yaw, null, scale);
+                Transform decorTr = null;
+                if (d.Model == ParkAssetList.Tree)
+                {
+                    decorTr = SpawnFit(parkTreeOpts[parkTreeIdx++ % parkTreeOpts.Length], pos, d.Yaw, new Vector3(2.2f, 3.0f, 2.2f));
+                    if (decorTr != null) decorTr.SetParent(parkRoot, true);
+                }
+                if (decorTr == null) decorTr = SpawnParkModel(d.Model, pos, d.Yaw, null, scale);
                 if (d.Model == ParkAssetList.Lantern)
                     RegisterInteractiveProp(InteractKind.PropLamp, "开关灯", "乐园路灯", pos, decorTr, 2.3f, 2.72f);
                 else if (d.Model == ParkAssetList.Bench)
@@ -609,6 +627,7 @@ namespace LobbySync.Demo.PartyIsland
                     RegisterInteractiveProp(InteractKind.PropBeachTowel, "躺下", "泳池躺椅", pos, decorTr, 2.4f, 1.0f, 2, false, d.Yaw);
                 else if (d.Model == ParkAssetList.Tree || d.Model == ParkAssetList.Palm)
                 {
+                    if (d.Model == ParkAssetList.Tree) TrackTree(decorTr);
                     ApplyFoliageWind(decorTr, 0.08f, 1.55f);
                     RegisterInteractiveProp(InteractKind.PropHarvestTree, "摇树", d.Model == ParkAssetList.Palm ? "泳池棕榈" : "乐园大树", pos, decorTr, 2.5f, 2.3f);
                 }

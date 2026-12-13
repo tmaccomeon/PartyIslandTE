@@ -97,6 +97,8 @@ namespace LobbySync.Demo.PartyIsland
         public void EnableQuality2(string outputFolder) { folder = outputFolder; specialMode = 13; enabledRun = true; Run().Forget(); }
         /// <summary>--shots-audit 目录：滑梯/水滑梯坐姿与穿模修复、床卧姿、六岛碰撞体与摆件审计、皇冠争夺战与彩虹抢地盘专项截图。</summary>
         public void EnableAudit(string outputFolder) { folder = outputFolder; specialMode = 14; enabledRun = true; Run().Forget(); }
+        /// <summary>--shots-fix4 目录：4 项试玩反馈专检（树木稀疏比例、家园/小屋雨天无室内雨、彩虹钢琴音阶播放）。</summary>
+        public void EnableFix4(string outputFolder) { folder = outputFolder; specialMode = 15; enabledRun = true; Run().Forget(); }
 
         public void EnablePerf() => logPerformance = true;
 
@@ -340,6 +342,7 @@ namespace LobbySync.Demo.PartyIsland
             else if (specialMode == 12) await DetailShots();
             else if (specialMode == 13) await Quality2Shots();
             else if (specialMode == 14) await AuditShots();
+            else if (specialMode == 15) await Fix4Shots();
             Debug.Log("[截图] 完成：第 " + client.Sync.World.Frame + " 帧，打完 " + sim.RoundsCompleted + " 局");
             Application.Quit();
         }
@@ -1830,6 +1833,65 @@ namespace LobbySync.Demo.PartyIsland
             rig.Distance = 13.5f;
             await WaitRealtime(0.35f);
             await Shot("11_minigame_colorturf", 0.1f);
+
+            PartyWeatherSource.ShotLockOverride = -1;
+            PartyWeatherSource.LocalWeatherOverride = -2;
+            PartyWeatherSource.TimeOverride = -1;
+        }
+
+        async UniTask Fix4Shots()
+        {
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Sunny;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
+            PartyCameraRig rig = game.View.Rig;
+            rig.StopCinematic();
+
+            // 1. 全岛航拍：检查树木数量精简、统一缩放比例与视野通透度
+            await WaitRealtime(0.45f);
+            game.Hud.ClearGoSplashForShot();
+            game.View.SetAerialMode(true);
+            game.View.Aerial.SuppressRestoreHint = true;
+            game.View.Aerial.SetPreset(new Vector3(4f, 0f, -6f), 96f, 2f, 52f, false, true);
+            await Shot("01_aerial_trees", 0.7f);
+            game.View.SetAerialMode(false);
+            await WaitRealtime(0.3f);
+
+            // 2. 6 号岛家园 DIY 模式下的雷暴雨：室内地板干爽、零雨丝、零水花，屋外庭院可见暴雨湿地
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Thunderstorm;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Thunderstorm;
+            await WarpToIslandForShot(6);
+            game.Hud.OpenHome();
+            await WaitRealtime(2.0f);
+            await Shot("02_home_diy_rainstorm", 0.1f);
+            ClickUiButton("m_btn_GoHome", "HomeUI");
+            await WaitRealtime(0.35f);
+
+            // 3. 游乐园小房子室内雷暴雨：屋顶切开透视下室内同样零雨丝、零水洼
+            await WarpToIslandForShot(2);
+            await WalkTo(40.0f, -11.8f, 10f, 0.5f, true);
+            await WalkTo(40.0f, -16.5f, 8f, 0.5f, true);
+            rig.Yaw = 28f;
+            rig.Pitch = 34f;
+            rig.Distance = 9.0f;
+            await WaitRealtime(1.6f);
+            await Shot("03_park_house_rainstorm", 0.1f);
+
+            // 4. 主城晴天彩虹钢琴踩奏：确认琴键高亮、飘字与 Audio.PlayedCount 正常递增
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Sunny;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
+            await WarpToIslandForShot(1);
+            int playedBefore = game.View.Audio.PlayedCount;
+            await WalkTo(12.2f, 1.4f, 8f, 0.45f, false);
+            await WalkTo(12.2f, 6.2f, 8f, 0.42f, true);
+            int playedAfter = game.View.Audio.PlayedCount;
+            Debug.Log("[Fix4] Piano Audio.PlayedCount before=" + playedBefore + " after=" + playedAfter + " delta=" + (playedAfter - playedBefore));
+            rig.Yaw = 42f;
+            rig.Pitch = 24f;
+            rig.Distance = 7.4f;
+            await WaitRealtime(0.15f);
+            await Shot("04_rainbow_piano_and_plaza", 0.1f);
 
             PartyWeatherSource.ShotLockOverride = -1;
             PartyWeatherSource.LocalWeatherOverride = -2;

@@ -141,6 +141,8 @@ namespace LobbySync.Physics
         public Fix64 BounceMinSpeed = Fix64.FromInt(2);
         /// <summary>相向速度超过这个值才记录为一次碰撞事件。</summary>
         public Fix64 ContactMinSpeed = Fix64.FromInt(1);
+        /// <summary>角色之间开启柔和切向滑动错身，避免迎面顶牛或被静止角色卡死。</summary>
+        public bool SoftCharacterSeparation = false;
     }
 
     /// <summary>
@@ -611,16 +613,53 @@ namespace LobbySync.Physics
             Fix64 invB = b.Mass.Raw > 0 ? Fix64.One / b.Mass : Fix64.Zero;
             Fix64 invSum = invA + invB;
             if (invSum.Raw == 0) return;
-            Fix64 shareA = invA / invSum;
-            Fix64 shareB = Fix64.One - shareA;
-            a.Position.X -= nx * depth * shareA;
-            a.Position.Z -= nz * depth * shareA;
-            b.Position.X += nx * depth * shareB;
-            b.Position.Z += nz * depth * shareB;
 
             Fix64 vax = a.Velocity.X + a.MoveVelocity.X, vaz = a.Velocity.Z + a.MoveVelocity.Z;
             Fix64 vbx = b.Velocity.X + b.MoveVelocity.X, vbz = b.Velocity.Z + b.MoveVelocity.Z;
             Fix64 approach = (vax - vbx) * nx + (vaz - vbz) * nz;
+
+            if (Config.SoftCharacterSeparation && !a.Dynamic && !b.Dynamic && a.Shape == FixShape.Cylinder && b.Shape == FixShape.Cylinder)
+            {
+                if (firstIteration && approach >= Config.ContactMinSpeed)
+                    contacts.Add(new FixContact { BodyA = a.Id, BodyB = b.Id, Speed = approach });
+
+                bool aMoving = a.MoveVelocity.X.Raw != 0 || a.MoveVelocity.Z.Raw != 0;
+                bool bMoving = b.MoveVelocity.X.Raw != 0 || b.MoveVelocity.Z.Raw != 0;
+                Fix64 shareA = invA / invSum;
+                if (aMoving && !bMoving) shareA = Fix64.FromRatio(78, 100);
+                else if (!aMoving && bMoving) shareA = Fix64.FromRatio(22, 100);
+                Fix64 shareB = Fix64.One - shareA;
+
+                Fix64 normalFactor = depth > Fix64.FromRatio(45, 100) ? Fix64.FromRatio(72, 100) : Fix64.FromRatio(36, 100);
+                Fix64 push = depth * normalFactor;
+                a.Position.X -= nx * push * shareA;
+                a.Position.Z -= nz * push * shareA;
+                b.Position.X += nx * push * shareB;
+                b.Position.Z += nz * push * shareB;
+
+                if (firstIteration && (approach.Raw > 0 || depth > Fix64.FromRatio(15, 100)))
+                {
+                    Fix64 tx = -nz, tz = nx;
+                    Fix64 relTan = (vax - vbx) * tx + (vaz - vbz) * tz;
+                    Fix64 sign = Fix64.Abs(relTan) > Fix64.FromRatio(1, 5)
+                        ? (relTan.Raw > 0 ? Fix64.One : -Fix64.One)
+                        : (a.Id < b.Id ? Fix64.One : -Fix64.One);
+                    Fix64 slide = Fix64.Min(depth * Fix64.FromRatio(70, 100) + Fix64.FromRatio(3, 100), Fix64.FromRatio(11, 100));
+                    a.Position.X += tx * sign * slide * shareA;
+                    a.Position.Z += tz * sign * slide * shareA;
+                    b.Position.X -= tx * sign * slide * shareB;
+                    b.Position.Z -= tz * sign * slide * shareB;
+                }
+                return;
+            }
+
+            Fix64 shareA2 = invA / invSum;
+            Fix64 shareB2 = Fix64.One - shareA2;
+            a.Position.X -= nx * depth * shareA2;
+            a.Position.Z -= nz * depth * shareA2;
+            b.Position.X += nx * depth * shareB2;
+            b.Position.Z += nz * depth * shareB2;
+
             if (approach.Raw <= 0) return;
 
             if (firstIteration && approach >= Config.ContactMinSpeed)
@@ -637,13 +676,13 @@ namespace LobbySync.Physics
             }
             else if (b.Dynamic)
             {
-                Fix64 gain = approach * (Fix64.One + b.Bounce) * Fix64.Min(Fix64.One, shareB * 2);
+                Fix64 gain = approach * (Fix64.One + b.Bounce) * Fix64.Min(Fix64.One, shareB2 * 2);
                 b.Velocity.X += nx * gain;
                 b.Velocity.Z += nz * gain;
             }
             else if (a.Dynamic)
             {
-                Fix64 gain = approach * (Fix64.One + a.Bounce) * Fix64.Min(Fix64.One, shareA * 2);
+                Fix64 gain = approach * (Fix64.One + a.Bounce) * Fix64.Min(Fix64.One, shareA2 * 2);
                 a.Velocity.X -= nx * gain;
                 a.Velocity.Z -= nz * gain;
             }

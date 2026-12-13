@@ -183,7 +183,7 @@ Shader "PartyIsland/WorldStylized"
             sampler2D _MainTex;
             float4 _MainTex_ST;
             fixed4 _Color;
-            half _Glossiness;
+            half _Glossiness, _WetScale;
             float _PartyWetness;
 
             struct v2fAdd
@@ -220,7 +220,7 @@ Shader "PartyIsland/WorldStylized"
                 half ndl = smoothstep(-0.12h, 0.82h, dot(N, L));
                 half3 col = albedo * _LightColor0.rgb * (ndl * atten * 0.90h);
                 half3 H = normalize(L + V);
-                half wet = saturate(_PartyWetness);
+                half wet = saturate(_PartyWetness * _WetScale);
                 half spec = pow(saturate(dot(N, H)), lerp(14.0h, 64.0h, max(_Glossiness, wet * 0.88h))) * (_Glossiness * 0.25h + 0.05h + wet * 0.75h) * atten;
                 col += _LightColor0.rgb * spec;
 

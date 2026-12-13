@@ -48,8 +48,8 @@ namespace LobbySync.Demo.PartyIsland
 
         public static readonly FixBox ArenaArea = new FixBox(V(4, 0, -12), V(14, 4, -2));
 
-        /// <summary>树的位置（每棵树有一个细柱子碰撞体）。</summary>
-        public static readonly int[,] Trees = { { -7, 10 }, { 7, 10 }, { 14, 10 }, { -15, 1 }, { 15, 4 }, { -4, -10 }, { 1, -10 }, { 28, 3 }, { 25, -3 } };
+        /// <summary>树的位置（仅保留外围 5 棵景观树，每棵树有一个细柱子碰撞体，避开广场/钢琴/通道）。</summary>
+        public static readonly int[,] Trees = { { -9, 10 }, { 14, 10 }, { -15, 11 }, { -6, -11 }, { 29, -3 } };
 
         public static readonly PartyBlock[] Blocks = BuildBlocks();
 
@@ -128,7 +128,8 @@ namespace LobbySync.Demo.PartyIsland
             {
                 GroundEnabled = false,
                 ClampToWorld = false,
-                Gravity = Fix64.FromRatio(config.GravityMmps2, 1000)
+                Gravity = Fix64.FromRatio(config.GravityMmps2, 1000),
+                SoftCharacterSeparation = true
             });
             Fix64 beltSpeed = Fix64.FromRatio(config.ConveyorSpeedMmps, 1000);
             for (int i = 0; i < Blocks.Length; i++)

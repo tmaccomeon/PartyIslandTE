@@ -53,12 +53,12 @@ namespace LobbySync.Demo.PartyIsland
         float rainLightTarget, rainHeavyTarget, birdsTarget, windTarget, rainDuck;
         float fountainTarget, waterslideTarget, coasterRollTarget, coasterChainTarget, swingCreakTarget, swimTarget, beachWavesTarget, campfireTarget;
         readonly AudioSource[] voices = new AudioSource[10];
-        readonly AudioSource[] pianoVoices = new AudioSource[4];
+        readonly AudioSource[] pianoVoices = new AudioSource[8];
         readonly Dictionary<string, float> lastPlayed = new Dictionary<string, float>();
         AudioClip pianoClip, shutterClip;
         int activeMusic = -1, nextVoice, nextPianoVoice, playedThisFrame, frame = -1;
         string currentTrack = "";
-        float musicPitch = 1f, beltTarget;
+        float musicPitch = 1f, beltTarget, pianoDuckTimer;
 
         static readonly float[] MajorScaleSemitones = { 0f, 2f, 4f, 5f, 7f, 9f, 11f, 12f };
 
@@ -171,19 +171,28 @@ namespace LobbySync.Demo.PartyIsland
         public void SetBeachWaves(float target) => beachWavesTarget = Mathf.Clamp01(target);
         public void SetCampfire(float target) => campfireTarget = Mathf.Clamp01(target);
 
-        public void PlayPianoNote(int keyIndex, float volume = 0.88f)
+        public void PlayPianoNote(int keyIndex, float volume = 1.0f)
         {
             float sfx = GameModule.Audio.SoundVolume * Master;
             if (sfx <= 0.001f) return;
-            if (pianoClip == null) pianoClip = BuildPianoNoteClip();
             int idx = Mathf.Clamp(keyIndex, 0, MajorScaleSemitones.Length - 1);
             AudioSource src = pianoVoices[nextPianoVoice];
             nextPianoVoice = (nextPianoVoice + 1) % pianoVoices.Length;
-            src.Stop();
-            src.clip = pianoClip;
-            src.pitch = Mathf.Pow(2f, MajorScaleSemitones[idx] / 12f);
-            src.volume = Mathf.Clamp01(volume) * sfx * GroupGain[(int)PartySfxGroup.Game];
-            src.Play();
+            AudioClip clip = assets.GetSound("piano_note", idx);
+            float gain = Mathf.Clamp01(volume) * sfx * GroupGain[(int)PartySfxGroup.Game];
+            src.volume = 1f;
+            if (clip != null)
+            {
+                src.pitch = 1f;
+                src.PlayOneShot(clip, gain);
+            }
+            else
+            {
+                if (pianoClip == null) pianoClip = BuildPianoNoteClip();
+                src.pitch = Mathf.Pow(2f, MajorScaleSemitones[idx] / 12f);
+                src.PlayOneShot(pianoClip, gain);
+            }
+            pianoDuckTimer = 1.35f;
             PlayedCount++;
         }
 
@@ -203,18 +212,21 @@ namespace LobbySync.Demo.PartyIsland
         static AudioClip BuildPianoNoteClip()
         {
             const int sampleRate = 44100;
-            int len = (int)(sampleRate * 0.65f);
+            const float dur = 0.85f;
+            int len = (int)(sampleRate * dur);
             float[] data = new float[len];
             const float f0 = 523.251f; // C5
             for (int i = 0; i < len; i++)
             {
                 float t = (float)i / sampleRate;
-                float attack = Mathf.Clamp01(t / 0.006f);
-                float env = attack * Mathf.Exp(-t * 6.2f);
-                float wave = Mathf.Sin(2f * Mathf.PI * f0 * t) * 0.72f
-                           + Mathf.Sin(2f * Mathf.PI * (f0 * 2f) * t) * 0.20f * Mathf.Exp(-t * 9f)
-                           + Mathf.Sin(2f * Mathf.PI * (f0 * 3f) * t) * 0.08f * Mathf.Exp(-t * 14f);
-                data[i] = wave * env * 0.52f;
+                float attack = Mathf.Clamp01(t / 0.004f);
+                float tail = t < dur - 0.015f ? 1f : Mathf.Clamp01((dur - t) / 0.015f);
+                float wave = Mathf.Sin(2f * Mathf.PI * (f0 * 0.5f) * t) * 0.16f * Mathf.Exp(-t * 3.4f)
+                           + Mathf.Sin(2f * Mathf.PI * f0 * t) * 0.78f * Mathf.Exp(-t * 2.8f)
+                           + Mathf.Sin(2f * Mathf.PI * (f0 * 2f) * t) * 0.34f * Mathf.Exp(-t * 4.6f)
+                           + Mathf.Sin(2f * Mathf.PI * (f0 * 3f) * t) * 0.18f * Mathf.Exp(-t * 6.8f)
+                           + Mathf.Sin(2f * Mathf.PI * (f0 * 4f) * t) * 0.09f * Mathf.Exp(-t * 9.5f);
+                data[i] = wave * attack * tail * 0.82f;
             }
             AudioClip clip = AudioClip.Create("party_piano_c5", len, 1, sampleRate, false);
             clip.SetData(data, 0);
@@ -271,7 +283,9 @@ namespace LobbySync.Demo.PartyIsland
         {
             bool muted = PartySettings.MuteOnFocusLoss && !Application.isFocused;
             AudioListener.volume = muted ? 0f : 1f;
-            float musicVolume = GameModule.Audio.MusicVolume * Master * 0.55f;
+            if (pianoDuckTimer > 0f) pianoDuckTimer = Mathf.Max(0f, pianoDuckTimer - deltaTime);
+            float pianoDuck = pianoDuckTimer > 0f ? Mathf.Lerp(1f, 0.52f, Mathf.Clamp01(pianoDuckTimer * 2.5f)) : 1f;
+            float musicVolume = GameModule.Audio.MusicVolume * Master * 0.55f * pianoDuck;
             for (int i = 0; i < music.Length; i++)
             {
                 float target = i == activeMusic ? musicVolume : 0f;

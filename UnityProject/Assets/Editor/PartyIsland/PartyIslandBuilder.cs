@@ -330,12 +330,13 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             return Save(name, material);
         }
 
-        static Material StylizedSolid(string name, Color color, float smoothness = 0.08f, float macroStrength = 0.06f, float rimStrength = 0.16f)
+        static Material StylizedSolid(string name, Color color, float smoothness = 0.08f, float macroStrength = 0.06f, float rimStrength = 0.16f, float wetScale = 1f)
         {
             var material = new Material(WorldStylizedShader()) { color = color };
             if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", smoothness);
             if (material.HasProperty("_MacroStrength")) material.SetFloat("_MacroStrength", macroStrength);
             if (material.HasProperty("_RimStrength")) material.SetFloat("_RimStrength", rimStrength);
+            if (material.HasProperty("_WetScale")) material.SetFloat("_WetScale", wetScale);
             return Save(name, material);
         }
 
@@ -349,12 +350,13 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             return Save(name, material);
         }
 
-        static Material StylizedParkTiled(string name, string texture, Color tint, float smoothness = 0.06f, float macroStrength = 0.08f)
+        static Material StylizedParkTiled(string name, string texture, Color tint, float smoothness = 0.06f, float macroStrength = 0.08f, float wetScale = 1f)
         {
             var material = new Material(WorldStylizedShader()) { color = tint };
             material.mainTexture = ParkTexture(texture, true, true, false, 512);
             if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", smoothness);
             if (material.HasProperty("_MacroStrength")) material.SetFloat("_MacroStrength", macroStrength);
+            if (material.HasProperty("_WetScale")) material.SetFloat("_WetScale", wetScale);
             return Save(name, material);
         }
 
@@ -909,6 +911,15 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             }
             if (glassSteps.Count > 0) catalog.sounds.Add(new PartyCatalog.Sound { name = "park_glass_step", clips = glassSteps.ToArray() });
 
+            var pianoNotes = new List<AudioClip>(8);
+            for (int pIdx = 0; pIdx < 8; pIdx++)
+            {
+                AudioClip clip = LoadParkAudio("piano_note_" + pIdx, AudioClipLoadType.DecompressOnLoad, AudioCompressionFormat.ADPCM, 0.7f);
+                if (clip == null) missing++;
+                else pianoNotes.Add(clip);
+            }
+            if (pianoNotes.Count > 0) PutSound(catalog, "piano_note", pianoNotes);
+
             for (int i = 0; i < Sprites.GetLength(0); i++)
             {
                 string path = Kenney + Sprites[i, 1] + ".png";
@@ -1184,12 +1195,12 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             wfFoamMat.SetFloat("_EdgeSoftness", 0.22f);
             wfFoamMat.SetFloat("_FoamBias", 0.34f);
             materials["park_waterfall_foam"] = Save("park_waterfall_foam", wfFoamMat);
-            materials[ParkAssetList.FloorWood] = StylizedParkTiled(ParkAssetList.FloorWood, "park_floor_wood", Color.white, 0.06f, 0.05f);
+            materials[ParkAssetList.FloorWood] = StylizedParkTiled(ParkAssetList.FloorWood, "park_floor_wood", Color.white, 0.06f, 0.05f, 0f);
             materials[ParkAssetList.PoolTile] = StylizedParkTiled(ParkAssetList.PoolTile, "park_pool_tile", Color.white, 0.15f, 0.04f);
             materials["park_bridge_planks"] = StylizedParkTiled("park_bridge_planks", "park_bridge_planks", Color.white, 0.06f, 0.06f);
             materials["park_soft_mat"] = StylizedParkTiled("park_soft_mat", "park_soft_mat", Color.white, 0.05f, 0.05f);
             materials["park_rock"] = StylizedParkTiled("park_rock", "park_rock", Color.white, 0.05f, 0.11f);
-            materials[ParkAssetList.FloorTile] = StylizedSolid(ParkAssetList.FloorTile, HexRgb("F2F6FA"), 0.15f, 0.04f, 0.14f);
+            materials[ParkAssetList.FloorTile] = StylizedSolid(ParkAssetList.FloorTile, HexRgb("F2F6FA"), 0.15f, 0.04f, 0.14f, 0f);
             materials[ParkAssetList.PoolEdge] = StylizedSolid(ParkAssetList.PoolEdge, HexRgb("F4FBFF"), 0.15f, 0.04f, 0.14f);
             materials[ParkAssetList.Metal] = Solid(ParkAssetList.Metal, HexRgb("AEB9CC"), 0.5f);
             materials[ParkAssetList.Rope] = Solid(ParkAssetList.Rope, HexRgb("C9A56B"), 0.08f);
