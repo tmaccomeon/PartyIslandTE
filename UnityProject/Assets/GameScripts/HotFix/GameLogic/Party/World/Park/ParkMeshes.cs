@@ -428,7 +428,7 @@ namespace LobbySync.Demo.PartyIsland
         }
 
         /// <summary>秋千座板。原点在座板顶面中心（就是 Swing.SeatPosition 的位置），宽沿 X。</summary>
-        public static Mesh SwingSeat(float width = 0.62f, float depth = 0.3f, float thickness = 0.07f)
+        public static Mesh SwingSeat(float width = 0.80f, float depth = 0.34f, float thickness = 0.07f)
         {
             var geo = new ParkGeo();
             AddRoundedBox(geo, new Vector3(0f, -thickness * 0.5f, 0f), new Vector3(width, thickness, depth), 0.025f);

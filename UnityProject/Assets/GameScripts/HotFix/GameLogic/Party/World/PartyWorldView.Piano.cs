@@ -73,14 +73,14 @@ namespace LobbySync.Demo.PartyIsland
             float bedLength = (keyCount - 1) * PianoStepZ + 1.12f;
             float bedCenterZ = PianoStartZ + (keyCount - 1) * PianoStepZ * 0.5f;
 
-            // 奶油浅木边框底座（薄地垫不阻挡通行）
-            GameObject bed = MeshObject("piano-bed", ParkMeshes.RoundedBox(new Vector3(1.86f, 0.045f, bedLength), 0.04f),
-                new Vector3(PianoX, 0.022f, bedCenterZ), "path", false);
+            // 奶油浅木边框底座（贴地薄垫防止玩家脚踝与钢琴键穿模）
+            GameObject bed = MeshObject("piano-bed", ParkMeshes.RoundedBox(new Vector3(1.86f, 0.020f, bedLength), 0.04f),
+                new Vector3(PianoX, 0.010f, bedCenterZ), "path", false);
             bed.transform.SetParent(pianoRoot, false);
 
             Material glowSrc = assets.GetMaterial("night_glow") ?? assets.GetMaterial("white");
             Material beamSrc = assets.GetMaterial("light_beam");
-            Mesh keyMesh = ParkMeshes.RoundedBox(new Vector3(1.54f, 0.075f, 0.68f), 0.03f);
+            Mesh keyMesh = ParkMeshes.RoundedBox(new Vector3(1.54f, 0.032f, 0.68f), 0.025f);
             pianoBeamMesh = CreateBeamCone(0.30f, 0.48f, 2.85f, 18);
             pianoOrbMesh = ParkMeshes.Ball(0.18f, 4, 2);
             Mesh ringMesh = PartyMeshes.Ring(0.26f, 0.38f, 20);
@@ -92,7 +92,7 @@ namespace LobbySync.Demo.PartyIsland
 
                 var keyGo = new GameObject("piano-key-" + i);
                 keyGo.transform.SetParent(pianoRoot, false);
-                keyGo.transform.localPosition = new Vector3(PianoX, 0.072f, z);
+                keyGo.transform.localPosition = new Vector3(PianoX, 0.032f, z);
                 keyGo.AddComponent<MeshFilter>().sharedMesh = keyMesh;
                 var kr = keyGo.AddComponent<MeshRenderer>();
                 var keyMat = new Material(glowSrc);
@@ -171,8 +171,8 @@ namespace LobbySync.Demo.PartyIsland
                     BeamMat = beamMat,
                     OrbMat = orbMat,
                     BaseColor = c,
-                    Center = new Vector3(PianoX, 0.08f, z),
-                    BaseY = 0.072f
+                    Center = new Vector3(PianoX, 0.045f, z),
+                    BaseY = 0.032f
                 });
             }
 

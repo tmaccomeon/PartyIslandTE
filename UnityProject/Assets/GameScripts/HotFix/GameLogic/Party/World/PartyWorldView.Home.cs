@@ -110,8 +110,8 @@ namespace LobbySync.Demo.PartyIsland
         Vector2 homePinchPrevMid;
 
         static readonly Vector3 CottageCenter = new Vector3(47f, 0f, -37f);
-        const float IndoorFloorY = 0.044f;
-        const float CourtyardFloorY = 0.002f;
+        const float IndoorFloorY = 0.016f;
+        const float CourtyardFloorY = 0.012f;
 
         void BuildHomeIsland()
         {
@@ -196,9 +196,9 @@ namespace LobbySync.Demo.PartyIsland
             HomeMesh("home-cliff", PartyMeshes.Frustum(new Vector3(28.1f, 2.5f, 26.1f), new Vector2(0.90f, 0.86f)), new Vector3(43f, -1.6f, -37f), assets.GetMaterial("dirt"));
             HomeMesh("home-root", PartyMeshes.Frustum(new Vector3(25.0f, 2.4f, 22.8f), new Vector2(0.56f, 0.52f)), new Vector3(43f, -4.1f, -37f), assets.GetMaterial("stone"));
 
-            // 园路与迎宾石板（严格错开 y=0.014，与室内 y=0.044 地板及彼此边界留 4cm 间隙，零闪烁）
-            Decal("home-welcome-pad", 29.05f, -36.5f, 34.48f, -31.5f, "stone_top", 0.014f);
-            Decal("home-door-path", 34.52f, -38.6f, 40.96f, -35.4f, "path", 0.014f);
+            // 园路与迎宾石板（严格错开高度并与草地/地板保持间隙，零共面闪烁）
+            Decal("home-welcome-pad", 29.05f, -36.5f, 34.48f, -31.5f, "stone_top", 0.010f);
+            Decal("home-door-path", 34.52f, -38.6f, 40.96f, -35.4f, "path", 0.010f);
 
             // 桥梁西/东两侧可爱花盆饰柱
             Vector3[] bridgePosts =
@@ -212,11 +212,11 @@ namespace LobbySync.Demo.PartyIsland
                 HomeMesh("home-br-post-" + i, ParkMeshes.RoundedBox(new Vector3(0.45f, 1.05f, 0.45f), 0.08f), bridgePosts[i] + Vector3.up * 0.525f, assets.GetMaterial("wood"));
 
             // 桥头气球束迎接
-            Transform balN = SpawnFit("prop_balloons_pink", new Vector3(28.8f, 0f, -30.5f), 15f, new Vector3(0.95f, 1.85f, 0.95f));
+            Transform balN = SpawnFit("prop_balloons_pink", new Vector3(29.6f, 0f, -29.8f), 15f, new Vector3(0.95f, 1.85f, 0.95f));
             if (balN != null)
             {
-                balloons.Add(balN);
-                RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "家园欢迎气球", new Vector3(28.8f, 0f, -30.5f), balN, 2.3f, 1.85f);
+                TrackBalloon(balN);
+                RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "家园欢迎气球", new Vector3(29.6f, 0f, -29.8f), balN, 2.3f, 1.85f);
             }
         }
 
@@ -225,10 +225,10 @@ namespace LobbySync.Demo.PartyIsland
             var cottage = new GameObject("HomeCottage").transform;
             cottage.SetParent(homeRoot, false);
 
-            // 室内木地板 (x 41..53, z -43..-31)，顶面严格位于 y=0.044
-            HomeMesh("home-indoor-floor", ParkMeshes.RoundedBox(new Vector3(11.96f, 0.044f, 11.96f), 0.04f), new Vector3(47f, 0.022f, -37f), homeFloorMat, cottage, false);
+            // 室内木地板 (x 41..53, z -43..-31)，顶面严格位于 y=0.016
+            HomeMesh("home-indoor-floor", ParkMeshes.RoundedBox(new Vector3(11.96f, 0.016f, 11.96f), 0.04f), new Vector3(47f, 0.008f, -37f), homeFloorMat, cottage, false);
             // 门垫
-            HomeMesh("home-welcome-mat", ParkMeshes.RoundedBox(new Vector3(1.1f, 0.014f, 2.3f), 0.05f), new Vector3(41.6f, 0.051f, -37f), assets.GetMaterial("coral"), cottage, false);
+            HomeMesh("home-welcome-mat", ParkMeshes.RoundedBox(new Vector3(1.1f, 0.010f, 2.3f), 0.05f), new Vector3(41.6f, 0.021f, -37f), assets.GetMaterial("coral"), cottage, false);
 
             // 四面实体墙（对应 PartyArchipelagoLevel 碰撞体，西墙中间留 4m 宽敞大门 z=-39..-35；当墙体遮挡镜头视线或南墙 DIY 俯视时自动切开隐藏）
             var wallN = new GameObject("wall-n-cutaway").transform;
@@ -248,16 +248,16 @@ namespace LobbySync.Demo.PartyIsland
             AddCottageWall(wallWN, "wall-wn", new Vector3(41f, 1.8f, -32.9f), new Vector3(0.40f, 3.6f, 4.2f));
             AddCottageWall(wallWS, "wall-ws", new Vector3(41f, 1.8f, -41.1f), new Vector3(0.40f, 3.6f, 4.2f));
 
-            // 踢脚线/墙檐木条
-            HomeMesh("trim-n-low", PartyMeshes.Box(new Vector3(12.56f, 0.24f, 0.46f)), new Vector3(47f, 0.12f, -31f), homeTrimMat, cottage);
-            HomeMesh("trim-s-low", PartyMeshes.Box(new Vector3(12.56f, 0.24f, 0.46f)), new Vector3(47f, 0.12f, -43f), homeTrimMat, cottage);
-            HomeMesh("trim-e-low", PartyMeshes.Box(new Vector3(0.46f, 0.24f, 12.56f)), new Vector3(53f, 0.12f, -37f), homeTrimMat, cottage);
-            HomeMesh("trim-wn-low", PartyMeshes.Box(new Vector3(0.46f, 0.24f, 4.28f)), new Vector3(41f, 0.12f, -32.9f), homeTrimMat, cottage);
-            HomeMesh("trim-ws-low", PartyMeshes.Box(new Vector3(0.46f, 0.24f, 4.28f)), new Vector3(41f, 0.12f, -41.1f), homeTrimMat, cottage);
+            // 踢脚线/墙檐木条（随对应墙组同步切开淡出，四角退让避开共面闪烁）
+            HomeMesh("trim-n-low", PartyMeshes.Box(new Vector3(12.56f, 0.24f, 0.46f)), new Vector3(47f, 0.12f, -31f), homeTrimMat, wallN);
+            HomeMesh("trim-s-low", PartyMeshes.Box(new Vector3(12.56f, 0.24f, 0.46f)), new Vector3(47f, 0.12f, -43f), homeTrimMat, homeSouthWallGroup);
+            HomeMesh("trim-e-low", PartyMeshes.Box(new Vector3(0.46f, 0.24f, 11.54f)), new Vector3(53f, 0.12f, -37f), homeTrimMat, wallE);
+            HomeMesh("trim-wn-low", PartyMeshes.Box(new Vector3(0.46f, 0.24f, 3.76f)), new Vector3(41f, 0.12f, -33.15f), homeTrimMat, wallWN);
+            HomeMesh("trim-ws-low", PartyMeshes.Box(new Vector3(0.46f, 0.24f, 3.76f)), new Vector3(41f, 0.12f, -40.85f), homeTrimMat, wallWS);
 
-            // 西侧门柱
-            HomeMesh("door-post-n", ParkMeshes.RoundedBox(new Vector3(0.56f, 3.6f, 0.36f), 0.06f), new Vector3(41f, 1.8f, -34.95f), homeTrimMat, wallWN);
-            HomeMesh("door-post-s", ParkMeshes.RoundedBox(new Vector3(0.56f, 3.6f, 0.36f), 0.06f), new Vector3(41f, 1.8f, -39.05f), homeTrimMat, wallWS);
+            // 西侧门柱（顶高与门口珊瑚雨棚底面齐平，不从雨棚上方穿出）
+            HomeMesh("door-post-n", ParkMeshes.RoundedBox(new Vector3(0.56f, 2.86f, 0.36f), 0.06f), new Vector3(41f, 1.43f, -34.95f), homeTrimMat, wallWN);
+            HomeMesh("door-post-s", ParkMeshes.RoundedBox(new Vector3(0.56f, 2.86f, 0.36f), 0.06f), new Vector3(41f, 1.43f, -39.05f), homeTrimMat, wallWS);
 
             // 8 扇双面可亮灯童话窗户（西正立面2、北2、东2、南2）+ 西窗可爱花槽
             AddCottageWindow(wallWN, new Vector3(41f, 1.85f, -32.9f), new Vector3(0.48f, 1.15f, 1.65f), 0f, true);
@@ -372,20 +372,20 @@ namespace LobbySync.Demo.PartyIsland
                 Transform t = SpawnFit(i % 2 == 0 ? "opt_campustreeb" : "opt_tree01", tp, i * 65f, new Vector3(3.1f, 4.4f, 3.1f));
                 if (t != null)
                 {
-                    treeModels.Add(t);
+                    TrackTree(t);
                     ApplyFoliageWind(t, 0.085f, 1.6f);
                     RegisterInteractiveProp(InteractKind.PropHarvestTree, "摇树", "庭院大树", tp, t, 2.7f, 2.4f);
                 }
             }
 
-            // 沿岛屿北/南/东边缘摆放彩色围栏
-            for (int i = 0; i < 6; i++)
+            // 沿岛屿北/南/东边缘摆放连续暖木花园围栏（opt_logfence01 原生沿 X 轴宽 1.48m × 高 1.23m × 厚 0.34m）
+            for (int i = 0; i < 21; i++)
             {
-                SpawnFit("opt_colorfence", new Vector3(33.5f + i * 4.0f, 0f, -24.8f), 0f, new Vector3(3.5f, 0.95f, 0.45f));
-                SpawnFit("opt_colorfence", new Vector3(33.5f + i * 4.0f, 0f, -49.2f), 180f, new Vector3(3.5f, 0.95f, 0.45f));
+                SpawnFit("opt_logfence01", new Vector3(30.8f + i * 1.22f, 0f, -24.8f), 0f, new Vector3(1.48f, 1.02f, 0.36f));
+                SpawnFit("opt_logfence01", new Vector3(30.8f + i * 1.22f, 0f, -49.2f), 0f, new Vector3(1.48f, 1.02f, 0.36f));
             }
-            for (int i = 0; i < 5; i++)
-                SpawnFit("opt_colorfence", new Vector3(56.2f, 0f, -45.5f + i * 4.2f), 90f, new Vector3(3.5f, 0.95f, 0.45f));
+            for (int i = 0; i < 20; i++)
+                SpawnFit("opt_logfence01", new Vector3(56.2f, 0f, -48.6f + i * 1.22f), 90f, new Vector3(1.48f, 1.02f, 0.36f));
 
             // 入口发光「梦幻家园 DIY」路牌（位於 x=30.4, z=-30.5，在庭院网格之外）
             Transform homeSign = SpawnMallSignPost(new Vector3(30.4f, 0f, -30.5f), -32f, "梦幻家园 DIY", "按 F 或 H 自由装修小屋", "mint", 1.0f);
@@ -400,7 +400,7 @@ namespace LobbySync.Demo.PartyIsland
             // 庭院暖光路灯柱与发光灯球（桥口2盏 + 门廊2盏，夜景照亮庭院石径并支持单盏开关）
             Vector3[] homeLamps =
             {
-                new Vector3(29.8f, 0f, -31.2f),
+                new Vector3(29.8f, 0f, -32.3f),
                 new Vector3(29.8f, 0f, -36.8f),
                 new Vector3(40.1f, 0f, -34.2f),
                 new Vector3(40.1f, 0f, -39.8f)
@@ -562,12 +562,36 @@ namespace LobbySync.Demo.PartyIsland
                 PartyHomeState.GridToWorldCenter(pl.GridX, pl.GridZ, fw, fd, out float wx, out float wz);
                 bool indoor = PartyHomeState.GetZone(pl.GridX, pl.GridZ) == HomeZone.Indoor;
                 float groundY = indoor ? IndoorFloorY : CourtyardFloorY;
+                if (pl.ItemId == 22)
+                {
+                    AddRotatedHomeCollider(wx, groundY, wz, pl.RotSteps, new Vector3(0f, 0.68f, -1.24f), new Vector3(2.64f, 1.8f, 0.28f));
+                    AddRotatedHomeCollider(wx, groundY, wz, pl.RotSteps, new Vector3(-1.02f, 0.68f, 0f), new Vector3(0.64f, 1.8f, 2.52f));
+                    AddRotatedHomeCollider(wx, groundY, wz, pl.RotSteps, new Vector3(1.02f, 0.68f, 0f), new Vector3(0.64f, 1.8f, 2.52f));
+                    AddRotatedHomeCollider(wx, groundY, wz, pl.RotSteps, new Vector3(-1.24f, 1.18f, 1.24f), new Vector3(0.28f, 2.0f, 0.28f));
+                    AddRotatedHomeCollider(wx, groundY, wz, pl.RotSteps, new Vector3(1.24f, 1.18f, 1.24f), new Vector3(0.28f, 2.0f, 0.28f));
+                    continue;
+                }
+                if (homeVisuals.TryGetValue(pl.Uid, out HomeFurnitureVisual vis) && vis.ModelHolder != null && TryRenderBounds(vis.ModelHolder, out Bounds rb))
+                {
+                    homeFurnitureColliders.Add(new Bounds(rb.center, new Vector3(
+                        Mathf.Max(0.32f, rb.size.x - 0.08f),
+                        Mathf.Max(0.32f, rb.size.y),
+                        Mathf.Max(0.32f, rb.size.z - 0.08f))));
+                    continue;
+                }
                 float sx = (pl.RotSteps & 1) == 1 ? def.SizeZ : def.SizeX;
                 float sz = (pl.RotSteps & 1) == 1 ? def.SizeX : def.SizeZ;
                 float boxW = Mathf.Max(0.38f, Mathf.Min(fw - 0.14f, sx - 0.08f));
                 float boxD = Mathf.Max(0.38f, Mathf.Min(fd - 0.14f, sz - 0.08f));
                 homeFurnitureColliders.Add(new Bounds(new Vector3(wx, groundY + def.SizeY * 0.5f, wz), new Vector3(boxW, def.SizeY, boxD)));
             }
+        }
+
+        void AddRotatedHomeCollider(float wx, float groundY, float wz, int rotSteps, Vector3 localCenter, Vector3 localSize)
+        {
+            Vector3 rotatedCenter = Quaternion.Euler(0f, rotSteps * 90f, 0f) * localCenter;
+            Vector3 size = (rotSteps & 1) == 1 ? new Vector3(localSize.z, localSize.y, localSize.x) : localSize;
+            homeFurnitureColliders.Add(new Bounds(new Vector3(wx + rotatedCenter.x, groundY + localCenter.y, wz + rotatedCenter.z), size));
         }
 
         /// <summary>
@@ -630,24 +654,26 @@ namespace LobbySync.Demo.PartyIsland
             }
             GameObject prefab = assets.GetModel(def.ModelKey);
             if (prefab == null) return null;
-            GameObject inst = Object.Instantiate(prefab, parent, false);
+            var modelWrap = new GameObject(def.ModelKey + "_holder");
+            modelWrap.transform.SetParent(parent, false);
+            modelWrap.transform.localPosition = Vector3.zero;
+            modelWrap.transform.localRotation = Quaternion.identity;
+            GameObject inst = Object.Instantiate(prefab, modelWrap.transform, false);
             foreach (Collider c in inst.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
-            inst.transform.localPosition = Vector3.zero;
-            inst.transform.localRotation = Quaternion.identity;
-            if (TryRenderBounds(inst.transform, out Bounds raw))
+            if (TryRenderBounds(modelWrap.transform, out Bounds raw))
             {
                 float scale = Mathf.Min(def.SizeX / Mathf.Max(0.01f, raw.size.x),
                     Mathf.Min(def.SizeY / Mathf.Max(0.01f, raw.size.y), def.SizeZ / Mathf.Max(0.01f, raw.size.z)));
-                if (float.IsFinite(scale) && scale > 0.001f) inst.transform.localScale *= scale;
+                if (float.IsFinite(scale) && scale > 0.001f) modelWrap.transform.localScale *= scale;
             }
-            inst.transform.localRotation = Quaternion.Euler(0f, rotSteps * 90f, 0f);
-            if (alignToWorld && TryRenderBounds(inst.transform, out Bounds fitted))
+            modelWrap.transform.localRotation = Quaternion.Euler(0f, rotSteps * 90f, 0f);
+            if (alignToWorld && TryRenderBounds(modelWrap.transform, out Bounds fitted))
             {
                 Vector3 delta = targetWorldPos - fitted.center;
                 delta.y = targetWorldPos.y - fitted.min.y;
-                inst.transform.position += delta;
+                modelWrap.transform.position += delta;
             }
-            return inst;
+            return modelWrap;
         }
 
         GameObject TryBuildCustomHomeFurniture(int itemId, Transform parent)
@@ -687,6 +713,38 @@ namespace LobbySync.Demo.PartyIsland
                 HomeMesh("mantel-clock", ParkMeshes.RoundedBox(new Vector3(0.28f, 0.28f, 0.16f), 0.04f), new Vector3(0f, 1.40f, 0.30f), assets.GetMaterial("gold"), t, false);
                 HomeMesh("log-a", PartyMeshes.Box(new Vector3(0.56f, 0.12f, 0.14f)), new Vector3(0f, 0.22f, 0.04f), assets.GetMaterial("wood"), t, false);
                 HomeMesh("log-b", PartyMeshes.Box(new Vector3(0.48f, 0.12f, 0.14f)), new Vector3(0.04f, 0.28f, 0.06f), assets.GetMaterial("wood"), t, false).transform.localRotation = Quaternion.Euler(0f, 28f, 0f);
+                return rootGo;
+            }
+            if (itemId == 15)
+            {
+                // 童话大书架：足高 2.0m 实木书柜 + 四层白漆隔板 + 彩色绘本丛（正面朝 +Z，RotSteps=2 面向室内）
+                var rootGo = new GameObject("CustomBookcase");
+                rootGo.transform.SetParent(parent, false);
+                Transform t = rootGo.transform;
+                Material woodMat = assets.GetMaterial("wood");
+                Material whiteMat = assets.GetMaterial("white");
+                HomeMesh("bc-base", ParkMeshes.RoundedBox(new Vector3(1.68f, 0.14f, 0.56f), 0.03f), new Vector3(0f, 0.07f, 0f), woodMat, t);
+                HomeMesh("bc-back", PartyMeshes.Box(new Vector3(1.62f, 1.88f, 0.08f)), new Vector3(0f, 1.00f, -0.24f), woodMat, t);
+                HomeMesh("bc-side-l", ParkMeshes.RoundedBox(new Vector3(0.12f, 1.90f, 0.54f), 0.03f), new Vector3(-0.78f, 1.02f, 0f), woodMat, t);
+                HomeMesh("bc-side-r", ParkMeshes.RoundedBox(new Vector3(0.12f, 1.90f, 0.54f), 0.03f), new Vector3(0.78f, 1.02f, 0f), woodMat, t);
+                HomeMesh("bc-top", ParkMeshes.RoundedBox(new Vector3(1.74f, 0.12f, 0.60f), 0.04f), new Vector3(0f, 1.94f, 0.01f), woodMat, t);
+                float[] shelfYs = { 0.48f, 0.92f, 1.36f, 1.76f };
+                string[] bookMats = { "coral", "mint", "gold", "white", "wood" };
+                for (int s = 0; s < shelfYs.Length; s++)
+                {
+                    float sy = shelfYs[s];
+                    HomeMesh("bc-shelf-" + s, ParkMeshes.RoundedBox(new Vector3(1.50f, 0.06f, 0.48f), 0.02f), new Vector3(0f, sy, 0.02f), whiteMat, t);
+                    if (s >= 3) continue;
+                    for (int b = 0; b < 7; b++)
+                    {
+                        float bw = 0.11f + ((s + b) % 3) * 0.03f;
+                        float bh = 0.25f + ((s * 2 + b) % 4) * 0.025f;
+                        float bx = -0.54f + b * 0.18f;
+                        Material bMat = assets.GetMaterial(bookMats[(s + b) % bookMats.Length]) ?? woodMat;
+                        HomeMesh("bc-book-" + s + "-" + b, PartyMeshes.Box(new Vector3(bw, bh, 0.24f)), new Vector3(bx, sy + 0.03f + bh * 0.5f, 0.06f), bMat, t, false);
+                    }
+                }
+                HomeMesh("bc-top-deco", ParkMeshes.RoundedBox(new Vector3(0.28f, 0.22f, 0.24f), 0.05f), new Vector3(-0.36f, 2.11f, 0.04f), assets.GetMaterial("gold") ?? woodMat, t, false);
                 return rootGo;
             }
             if (itemId == 22)
@@ -790,6 +848,11 @@ namespace LobbySync.Demo.PartyIsland
                     inst.position += delta;
                 }
             }
+            Vector3 localBulb = vis.Def.Interact == HomeInteractKind.Lamp
+                ? new Vector3(0f, vis.Def.SizeY * 0.78f, 0f)
+                : Quaternion.Euler(0f, pl.RotSteps * 90f, 0f) * new Vector3(0f, 0.36f, 0.14f);
+            if (vis.WarmLight != null) vis.WarmLight.transform.localPosition = localBulb;
+            if (vis.BulbRenderer != null) vis.BulbRenderer.transform.localPosition = localBulb;
         }
 
         static void DestroyFurnitureVisual(HomeFurnitureVisual vis)
@@ -1481,7 +1544,7 @@ namespace LobbySync.Demo.PartyIsland
                     Vector3 sitRight = Quaternion.Euler(0f, rotDeg, 0f) * Vector3.right;
                     if (def.Id == 22)
                     {
-                        homeSitPos = vis.WorldCenter + sitRight * 0.56f + Vector3.up * 0.44f;
+                        homeSitPos = vis.WorldCenter + sitRight * 0.90f + Vector3.up * 0.58f;
                         homeSitYaw = rotDeg - 90f;
                     }
                     else
@@ -1490,23 +1553,33 @@ namespace LobbySync.Demo.PartyIsland
                         float upOffset;
                         if (def.Interact == HomeInteractKind.Sleep)
                         {
-                            forwardOffset = 0.12f;
-                            upOffset = 0.52f;
+                            forwardOffset = 0.04f;
+                            upOffset = 0.44f;
                         }
                         else if (def.Id == 6 || def.Id == 7)
                         {
-                            forwardOffset = 0.46f;
-                            upOffset = 0.46f;
+                            forwardOffset = 0.08f;
+                            upOffset = 0.38f;
                         }
-                        else if (def.Id == 9 || def.Id == 18)
+                        else if (def.Id == 9)
+                        {
+                            forwardOffset = 0.56f;
+                            upOffset = 0.38f;
+                        }
+                        else if (def.Id == 18)
                         {
                             forwardOffset = 0.62f;
                             upOffset = 0.38f;
                         }
+                        else if (def.Id == 8)
+                        {
+                            forwardOffset = 0.06f;
+                            upOffset = 0.36f;
+                        }
                         else
                         {
-                            forwardOffset = 0.42f;
-                            upOffset = 0.42f;
+                            forwardOffset = 0.04f;
+                            upOffset = 0.36f;
                         }
                         homeSitPos = vis.WorldCenter + sitFwd * forwardOffset + Vector3.up * upOffset;
                         homeSitYaw = rotDeg;

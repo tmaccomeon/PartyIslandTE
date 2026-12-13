@@ -11,6 +11,65 @@ namespace LobbySync.Demo.PartyIsland
     /// </summary>
     public sealed partial class PartyWorldView
     {
+        void BuildArenaProps()
+        {
+            var crownGo = new GameObject("arena-star-crown");
+            crownGo.transform.SetParent(root, false);
+            crownVisual = crownGo.transform;
+            GameObject baseBand = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Object.Destroy(baseBand.GetComponent<Collider>());
+            baseBand.transform.SetParent(crownVisual, false);
+            baseBand.transform.localPosition = new Vector3(0f, 0.08f, 0f);
+            baseBand.transform.localScale = new Vector3(0.68f, 0.11f, 0.68f);
+            baseBand.GetComponent<Renderer>().sharedMaterial = assets.GetMaterial("gold");
+            for (int p = 0; p < 5; p++)
+            {
+                float ang = p * Mathf.PI * 2f / 5f;
+                var peak = new GameObject("peak-" + p);
+                peak.transform.SetParent(crownVisual, false);
+                peak.transform.localPosition = new Vector3(Mathf.Sin(ang) * 0.27f, 0.16f, Mathf.Cos(ang) * 0.27f);
+                peak.AddComponent<MeshFilter>().sharedMesh = ParkMeshes.Cone(0.11f, 0.02f, 0.26f, 8);
+                peak.AddComponent<MeshRenderer>().sharedMaterial = assets.GetMaterial("gold");
+            }
+            GameObject crownGem = MeshObject("crown-gem", PartyMeshes.Box(new Vector3(0.16f, 0.16f, 0.16f)), new Vector3(0f, 0.24f, 0f), "coral", false);
+            crownGem.transform.SetParent(crownVisual, false);
+            crownGem.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
+            crownGo.SetActive(false);
+
+            GameObject ring = MeshObject("crown-ring", PartyMeshes.Quad(), Vector3.zero, "ring", false);
+            crownRing = ring.transform;
+            crownRing.localScale = Vector3.one * 1.9f;
+            crownRingMat = ring.GetComponent<Renderer>().material;
+            crownRingMat.color = new Color(1f, 0.82f, 0.18f, 0.72f);
+            ring.SetActive(false);
+
+            var board = new GameObject("arena-turf-board");
+            board.transform.SetParent(root, false);
+            turfBoardRoot = board.transform;
+            Material whiteMat = assets.GetMaterial("white");
+            for (int i = 0; i < PartySim.TurfCount; i++)
+            {
+                int col = i % PartySim.TurfCols;
+                int row = i / PartySim.TurfCols;
+                GameObject tile = MeshObject("turf-tile-" + i, PartyMeshes.Box(new Vector3(1.84f, 0.03f, 1.84f)),
+                    new Vector3(5f + col * 2f, 0.038f, -11f + row * 2f), "white", true);
+                tile.transform.SetParent(turfBoardRoot, false);
+                Renderer r = tile.GetComponent<Renderer>();
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                var mat = whiteMat != null ? new Material(whiteMat) : new Material(Shader.Find("Standard"));
+                mat.color = new Color(0.95f, 0.92f, 0.84f, 1f);
+                r.sharedMaterial = mat;
+                turfTiles[i] = tile.transform;
+                turfTileMats[i] = mat;
+            }
+            board.SetActive(false);
+        }
+
+        void TriggerTurfFlipVisual(int tileIdx)
+        {
+            if (tileIdx >= 0 && tileIdx < PartySim.TurfCount) turfBounce[tileIdx] = 1f;
+        }
+
         /// <summary>每个逻辑帧：平台位置和金币列表跟着逻辑走。</summary>
         void CaptureProps(bool snap)
         {
@@ -47,7 +106,12 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>每个渲染帧：平台插值、弹簧弹跳、传送带滚动、金币旋转。</summary>
         void RenderProps(float alpha, float deltaTime)
         {
-            for (int i = 0; i < platforms.Count; i++) platforms[i].localPosition = platformPositions[i].Sample(alpha) + new Vector3(platforms[i].localScale.x * 0.5f, 0f, platforms[i].localScale.z * 0.5f);
+            for (int i = 0; i < platforms.Count; i++)
+            {
+                Vector3 p = platformPositions[i].Sample(alpha) + new Vector3(platforms[i].localScale.x * 0.5f, 0f, platforms[i].localScale.z * 0.5f);
+                if (i == 0 && p.y < -0.485f) p.y = -0.485f;
+                platforms[i].localPosition = p;
+            }
 
             for (int i = 0; i < springs.Count; i++)
             {
@@ -82,6 +146,57 @@ namespace LobbySync.Demo.PartyIsland
                 Vector3 p = pair.Value.localPosition;
                 p.y = 0.45f + Mathf.Sin(Time.time * 3f + pair.Key) * 0.12f;
                 pair.Value.localPosition = p;
+            }
+
+            if (crownVisual != null)
+            {
+                bool showCrown = sim.CurrentMode == PartyMiniGameMode.CrownHold && sim.Phase == PartyGamePhase.Playing;
+                if (crownVisual.gameObject.activeSelf != showCrown) crownVisual.gameObject.SetActive(showCrown);
+                if (crownRing != null)
+                {
+                    bool showRing = showCrown && sim.CrownHolderId == 0;
+                    if (crownRing.gameObject.activeSelf != showRing) crownRing.gameObject.SetActive(showRing);
+                }
+                if (showCrown)
+                {
+                    Vector3 crownPos;
+                    if (sim.CrownHolderId != 0 && actors.TryGetValue(sim.CrownHolderId, out Actor holderActor))
+                    {
+                        crownPos = holderActor.Root.localPosition + holderActor.Facing * Vector3.forward * 0.14f + Vector3.up * (1.68f + Mathf.Sin(Time.time * 5.2f) * 0.05f);
+                        crownVisual.localScale = Vector3.one * 0.58f;
+                    }
+                    else
+                    {
+                        crownPos = new Vector3(sim.CrownX.ToFloat(), 0.72f + Mathf.Sin(Time.time * 3.6f) * 0.14f, sim.CrownZ.ToFloat());
+                        crownVisual.localScale = Vector3.one;
+                        if (crownRing != null) crownRing.localPosition = new Vector3(crownPos.x, 0.05f, crownPos.z);
+                    }
+                    crownVisual.localPosition = crownPos;
+                    crownVisual.Rotate(0f, 180f * deltaTime, 0f, Space.World);
+                }
+            }
+
+            if (turfBoardRoot != null)
+            {
+                bool showTurf = sim.CurrentMode == PartyMiniGameMode.ColorTurf &&
+                                (sim.Phase == PartyGamePhase.Playing || sim.Phase == PartyGamePhase.Results);
+                if (turfBoardRoot.gameObject.activeSelf != showTurf) turfBoardRoot.gameObject.SetActive(showTurf);
+                if (showTurf)
+                {
+                    var neutralColor = new Color(0.95f, 0.92f, 0.84f, 1f);
+                    for (int i = 0; i < PartySim.TurfCount; i++)
+                    {
+                        int owner = sim.GetTurfOwner(i);
+                        Color c = owner == 0 ? neutralColor : Color.Lerp(ColorFor(owner), Color.white, 0.18f);
+                        if (turfTileMats[i] != null && turfTileMats[i].color != c) turfTileMats[i].color = c;
+                        if (turfBounce[i] > 0f) turfBounce[i] = Mathf.MoveTowards(turfBounce[i], 0f, deltaTime * 4.5f);
+                        if (turfTiles[i] != null)
+                        {
+                            float s = 1f + Mathf.Sin(turfBounce[i] * Mathf.PI) * 0.16f;
+                            turfTiles[i].localScale = new Vector3(s, 1f + turfBounce[i] * 0.5f, s);
+                        }
+                    }
+                }
             }
         }
     }

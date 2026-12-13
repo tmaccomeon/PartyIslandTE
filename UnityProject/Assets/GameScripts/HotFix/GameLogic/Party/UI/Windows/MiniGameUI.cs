@@ -23,6 +23,36 @@ namespace LobbySync.Demo.PartyIsland
 
         public RectTransform ScoreRect => _scoreRect;
         public RectTransform LayoutBanner => _layoutBanner;
+
+        public static string ModeName(PartyMiniGameMode m)
+        {
+            switch (m)
+            {
+                case PartyMiniGameMode.CrownHold: return "皇冠争夺战";
+                case PartyMiniGameMode.ColorTurf: return "彩虹抢地盘";
+                default: return "抢金币";
+            }
+        }
+
+        public static string ScoreUnit(PartyMiniGameMode m)
+        {
+            switch (m)
+            {
+                case PartyMiniGameMode.CrownHold: return "分";
+                case PartyMiniGameMode.ColorTurf: return "格";
+                default: return "枚金币";
+            }
+        }
+
+        public static string ModeRuleHint(PartyMiniGameMode m)
+        {
+            switch (m)
+            {
+                case PartyMiniGameMode.CrownHold: return "夺取并守住星光皇冠，每秒记 1 分！冲撞/抓举可抢夺";
+                case PartyMiniGameMode.ColorTurf: return "踩亮并占领更多彩虹方格，最终占地最多者获胜！";
+                default: return "拾取沙地金币累计积分";
+            }
+        }
         /// <summary>自己的分刚涨（结算前清零）。</summary>
         public float ScorePunch { set => _scorePunch = Mathf.Max(_scorePunch, value); }
         /// <summary>“开始！”字样的剩余显示时间。</summary>
@@ -79,24 +109,28 @@ namespace LobbySync.Demo.PartyIsland
             _bannerRect.localScale = Vector3.one * Mathf.Max(1f, _bannerRect.localScale.x - dt * 1.5f);
             string score = "";
 
+            string modeName = ModeName(sim.CurrentMode);
+
             switch (sim.Phase)
             {
                 case PartyGamePhase.Idle:
                     if (sim.PhaseTimer > 0)
                     {
                         showBanner = inArena;
-                        _bannerText.text = "本轮休整中，" + (sim.PhaseTimer / rate + 1) + " 秒后开启下一轮";
+                        _bannerText.text = "本轮休整中，" + (sim.PhaseTimer / rate + 1) + " 秒后开启【" + modeName + "】";
                     }
                     else
                     {
-                        showBanner = sim.CountInArena() > 0;
-                        _bannerText.text = inArena ? "再来 " + Mathf.Max(0, sim.Rules.MinPlayersToStart - sim.CountInArena()) + " 人就开始抢金币" : "有人在沙地等你抢金币";
+                        showBanner = sim.CountInArena() > 0 || inArena;
+                        _bannerText.text = inArena
+                            ? "当前玩法【" + modeName + "】· 再来 " + Mathf.Max(0, sim.Rules.MinPlayersToStart - sim.CountInArena()) + " 人开赛（F/M 切换玩法）"
+                            : "有人在沙地等你玩【" + modeName + "】";
                     }
                     break;
                 case PartyGamePhase.Countdown:
                     showBanner = true;
-                    _bannerText.text = "抢金币 即将开始";
-                    score = inArena ? "你已入场，站在沙地里别走开" : "想参加就快走进沙地";
+                    _bannerText.text = modeName + " 即将开始";
+                    score = inArena ? ModeRuleHint(sim.CurrentMode) : "想参加就快走进东南角沙地";
                     countdownNumber = sim.PhaseTimer / rate + 1;
                     break;
                 case PartyGamePhase.Playing:
@@ -104,7 +138,7 @@ namespace LobbySync.Demo.PartyIsland
                     showTimer = true;
                     int seconds = sim.PhaseTimer / rate + 1;
                     bool hurry = seconds <= 10;
-                    _bannerText.text = "抢金币　剩 " + seconds + " 秒";
+                    _bannerText.text = modeName + "　剩 " + seconds + " 秒";
                     _bannerText.color = hurry ? new Color(1f, 0.93f, 0.6f) : Color.white;
                     if (hurry && sim.PhaseTimer % rate == rate - 1) _bannerRect.localScale = Vector3.one * 1.12f;
                     _timerFill.color = hurry ? PartyUIBuilder.Bad : Color.white;
@@ -118,6 +152,8 @@ namespace LobbySync.Demo.PartyIsland
                         _builder.Append("<color=#").Append(PartyUIBuilder.Hex(p.Id == client.PlayerId ? PartyUIBuilder.Gold : view.ColorFor(p.Id))).Append('>');
                         _builder.Append(p.Id == client.PlayerId ? "<b>" : "").Append(client.NameOf(p.Id)).Append(' ').Append(p.Score).Append(p.Id == client.PlayerId ? "</b>" : "").Append("</color>");
                     }
+                    if (sim.CurrentMode == PartyMiniGameMode.CrownHold && sim.CrownHolderId != 0)
+                        _builder.Append("　★持冠: ").Append(client.NameOf(sim.CrownHolderId));
                     if (me != null && !me.InGame) _builder.Append("　（走进沙地即可加入）");
                     score = _builder.ToString();
                     if (me != null && me.Score != _lastMyScore)
@@ -132,7 +168,7 @@ namespace LobbySync.Demo.PartyIsland
                     {
                         showBanner = true;
                         int nextSecs = (sim.PhaseTimer + sim.Rules.IdleCooldownTicks) / rate + 1;
-                        _bannerText.text = "本局结束！" + nextSecs + " 秒后可抢下一轮";
+                        _bannerText.text = modeName + "结束！" + nextSecs + " 秒后开启下一轮";
                     }
                     break;
             }
@@ -143,6 +179,16 @@ namespace LobbySync.Demo.PartyIsland
             if (_scoreBg != null && _scoreBg.activeSelf != showScore) _scoreBg.SetActive(showScore);
             if (_scoreRect != null && _scoreRect.gameObject.activeSelf != showScore) _scoreRect.gameObject.SetActive(showScore);
             if (_scoreText.text != score) _scoreText.text = score;
+            if (showScore && _scoreRect != null)
+            {
+                float w = Mathf.Clamp(_scoreText.preferredWidth + 48f, 600f, 1080f);
+                _scoreRect.sizeDelta = new Vector2(w - 20f, _scoreRect.sizeDelta.y);
+                if (_scoreBg != null)
+                {
+                    var bgRect = (RectTransform)_scoreBg.transform;
+                    bgRect.sizeDelta = new Vector2(w, bgRect.sizeDelta.y);
+                }
+            }
             _scorePunch = Mathf.MoveTowards(_scorePunch, 0f, dt * 3f);
             _scoreRect.localScale = Vector3.one * (1f + _scorePunch * 0.25f);
 

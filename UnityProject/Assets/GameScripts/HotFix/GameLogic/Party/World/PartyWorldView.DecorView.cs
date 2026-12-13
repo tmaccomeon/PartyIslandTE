@@ -40,8 +40,10 @@ namespace LobbySync.Demo.PartyIsland
             if (RenderSettings.skybox != null) RenderSettings.skybox.SetFloat("_Rotation", skyRotation);
             for (int i = 0; i < balloons.Count; i++)
             {
+                if (balloons[i] == null) continue;
                 Vector3 p = balloons[i].localPosition;
-                p.y += Mathf.Sin(Time.time * 0.5f + i * 1.7f) * 0.25f * deltaTime;
+                float baseY = i < balloonBaseY.Count ? balloonBaseY[i] : p.y;
+                p.y = baseY + Mathf.Sin(Time.time * 1.15f + i * 1.7f) * 0.14f;
                 balloons[i].localPosition = p;
             }
         }

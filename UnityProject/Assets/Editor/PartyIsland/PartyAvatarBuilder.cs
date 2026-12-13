@@ -19,6 +19,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
         const string MaterialDir = "Assets/AssetRaw/Materials/Avatar/";
         const string ControllerPath = OutDir + "PartyHumanoid.controller";
         const string CarryClipPath = OutDir + "PartyCarryOverhead.anim";
+        const string SlideClipPath = OutDir + "PartySlideSit.anim";
+        const string LieClipPath = OutDir + "PartyLieRest.anim";
         const string UpperMaskPath = OutDir + "PartyUpperBody.mask";
 
         sealed class Preset
@@ -273,6 +275,97 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             return AssetDatabase.LoadAssetAtPath<AnimationClip>(CarryClipPath);
         }
 
+        static AnimationClip BuildSlideSitClip()
+        {
+            AssetDatabase.DeleteAsset(SlideClipPath);
+            var clip = new AnimationClip { name = "PartySlideSit", frameRate = 30f };
+            void SetConst(string attr, float value)
+                => clip.SetCurve("", typeof(Animator), attr, AnimationCurve.Constant(0f, 0.8f, value));
+            void SetWave(string attr, float a, float b)
+                => clip.SetCurve("", typeof(Animator), attr, new AnimationCurve(
+                    new Keyframe(0f, a), new Keyframe(0.4f, b), new Keyframe(0.8f, a)));
+
+            // 对齐 BenchSitIdleLoop / GroundSitIdleLoop 实测肌肉符号：
+            // 臀部抬高并后仰 -18°、大腿大幅前屈、手臂自然下垂向前扶膝（切忌正值 Arm Down-Up 导致 T-pose 张臂）
+            SetConst("RootT.x", 0f);
+            SetConst("RootT.y", 0.44f);
+            SetConst("RootT.z", 0f);
+            SetConst("RootQ.x", -0.1564345f);
+            SetConst("RootQ.y", 0f);
+            SetConst("RootQ.z", 0f);
+            SetConst("RootQ.w", 0.9876883f);
+            SetConst("Spine Front-Back", -0.10f);
+            SetConst("Chest Front-Back", -0.06f);
+            SetConst("Head Nod Down-Up", 0.16f);
+            SetWave("Left Upper Leg Front-Back", -0.92f, -0.86f);
+            SetWave("Right Upper Leg Front-Back", -0.86f, -0.92f);
+            SetConst("Left Upper Leg In-Out", -0.06f);
+            SetConst("Right Upper Leg In-Out", -0.06f);
+            SetConst("Left Lower Leg Stretch", 0.62f);
+            SetConst("Right Lower Leg Stretch", 0.68f);
+            SetConst("Left Foot Up-Down", 0.20f);
+            SetConst("Right Foot Up-Down", 0.20f);
+            SetConst("Left Shoulder Down-Up", -0.08f);
+            SetConst("Right Shoulder Down-Up", -0.08f);
+            SetWave("Left Arm Down-Up", -0.28f, -0.22f);
+            SetWave("Right Arm Down-Up", -0.22f, -0.28f);
+            SetConst("Left Arm Front-Back", 0.34f);
+            SetConst("Right Arm Front-Back", 0.34f);
+            SetConst("Left Arm Twist In-Out", 0.15f);
+            SetConst("Right Arm Twist In-Out", 0.15f);
+            SetConst("Left Forearm Stretch", 0.30f);
+            SetConst("Right Forearm Stretch", 0.30f);
+
+            AnimationClipSettings settings = AnimationUtility.GetAnimationClipSettings(clip);
+            settings.loopTime = true;
+            settings.keepOriginalOrientation = true;
+            settings.keepOriginalPositionY = true;
+            settings.keepOriginalPositionXZ = true;
+            AnimationUtility.SetAnimationClipSettings(clip, settings);
+
+            AssetDatabase.CreateAsset(clip, SlideClipPath);
+            return AssetDatabase.LoadAssetAtPath<AnimationClip>(SlideClipPath);
+        }
+
+        static AnimationClip BuildLieRestClip()
+        {
+            AssetDatabase.DeleteAsset(LieClipPath);
+            var clip = new AnimationClip { name = "PartyLieRest", frameRate = 30f };
+            void SetConst(string attr, float value)
+                => clip.SetCurve("", typeof(Animator), attr, AnimationCurve.Constant(0f, 1.6f, value));
+
+            SetConst("RootT.x", 0f);
+            SetConst("RootT.y", 0.16f);
+            SetConst("RootT.z", 0f);
+            // -90° 绕 X 轴：头朝 -Z（枕头端），面部与胸腹朝 +Y（仰面向上），脚朝 +Z。
+            SetConst("RootQ.x", -0.7071068f);
+            SetConst("RootQ.y", 0f);
+            SetConst("RootQ.z", 0f);
+            SetConst("RootQ.w", 0.7071068f);
+            clip.SetCurve("", typeof(Animator), "Chest Front-Back", new AnimationCurve(
+                new Keyframe(0f, 0f), new Keyframe(0.8f, 0.05f), new Keyframe(1.6f, 0f)));
+            SetConst("Left Upper Leg Front-Back", 0.34f);
+            SetConst("Right Upper Leg Front-Back", 0.34f);
+            SetConst("Left Lower Leg Stretch", 0.85f);
+            SetConst("Right Lower Leg Stretch", 0.85f);
+            SetConst("Left Arm Down-Up", -0.35f);
+            SetConst("Right Arm Down-Up", -0.35f);
+            SetConst("Left Arm Front-Back", 0.05f);
+            SetConst("Right Arm Front-Back", 0.05f);
+            SetConst("Left Forearm Stretch", 0.72f);
+            SetConst("Right Forearm Stretch", 0.72f);
+
+            AnimationClipSettings settings = AnimationUtility.GetAnimationClipSettings(clip);
+            settings.loopTime = true;
+            settings.keepOriginalOrientation = true;
+            settings.keepOriginalPositionY = true;
+            settings.keepOriginalPositionXZ = true;
+            AnimationUtility.SetAnimationClipSettings(clip, settings);
+
+            AssetDatabase.CreateAsset(clip, LieClipPath);
+            return AssetDatabase.LoadAssetAtPath<AnimationClip>(LieClipPath);
+        }
+
         static AvatarMask BuildUpperBodyMask()
         {
             AssetDatabase.DeleteAsset(UpperMaskPath);
@@ -294,6 +387,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
         {
             AssetDatabase.DeleteAsset(OutDir + "PartyWalkSmooth.anim");
             AnimationClip carryClip = BuildCarryOverheadClip();
+            AnimationClip slideClip = BuildSlideSitClip();
+            AnimationClip lieClip = BuildLieRestClip();
             AvatarMask upperMask = BuildUpperBodyMask();
             AssetDatabase.DeleteAsset(ControllerPath);
             var controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
@@ -311,6 +406,18 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 AnimatorState state = sm.AddState(clipName);
                 state.motion = clip;
                 states[clipName] = state;
+            }
+            if (slideClip != null)
+            {
+                AnimatorState slideState = sm.AddState("PartySlideSit");
+                slideState.motion = slideClip;
+                states["PartySlideSit"] = slideState;
+            }
+            if (lieClip != null)
+            {
+                AnimatorState lieState = sm.AddState("PartyLieRest");
+                lieState.motion = lieClip;
+                states["PartyLieRest"] = lieState;
             }
 
             if (states.TryGetValue("IdleLoop", out AnimatorState idle))

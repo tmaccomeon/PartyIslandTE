@@ -85,12 +85,12 @@ namespace LobbySync.Demo.PartyIsland
             Mesh patioMesh = ParkMeshes.RoundedBox(new Vector3(3.8f, 0.04f, 3.6f), 0.14f);
             GameObject patio = MeshObject("pet-yard-pad", patioMesh, new Vector3(PetHousePos.x - 0.35f, 0.022f, PetHousePos.z - 0.45f), "stone_top", false);
             patio.transform.localRotation = Quaternion.Euler(0f, -15f, 0f);
-            Decal("path-pet-yard", 4.2f, 1.02f, 6.1f, 2.55f, "path");
+            Decal("path-pet-yard", 4.1f, 1.02f, 5.20f, 2.35f, "path");
 
             Transform petBal = SpawnFit("prop_balloons_pink", new Vector3(PetHousePos.x + 1.35f, 0f, PetHousePos.z + 0.55f), -20f, new Vector3(0.85f, 1.65f, 0.85f));
             if (petBal != null)
             {
-                balloons.Add(petBal);
+                TrackBalloon(petBal);
                 RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "粉色气球", new Vector3(PetHousePos.x + 1.35f, 0f, PetHousePos.z + 0.55f), petBal, 2.3f, 1.85f);
             }
             decorFootprints.Add(new Vector3(PetHousePos.x, PetHousePos.z, 3.05f));
@@ -217,7 +217,7 @@ namespace LobbySync.Demo.PartyIsland
         public void TriggerHomePetNook(Vector3 nookPos)
         {
             if (!activePets.TryGetValue(client.PlayerId, out PetActor pet) || pet.Root == null) return;
-            pet.NookPos = nookPos + new Vector3(-0.75f, 0f, -0.75f);
+            pet.NookPos = nookPos + new Vector3(0f, 0f, 1.15f);
             pet.NookTimer = 3.2f;
             TriggerPetActionVisual(client.PlayerId, PartyPet.ActionSpin);
         }

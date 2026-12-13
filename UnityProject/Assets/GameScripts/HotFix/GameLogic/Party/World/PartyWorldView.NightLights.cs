@@ -74,10 +74,10 @@ namespace LobbySync.Demo.PartyIsland
             // 2. 四岛道路与地标路灯发光灯球（主城灯柱改在 WorldBuilder 内随灯柱同生同灭；仅保留已落地灯柱/灯座）
             Vector3[] bulbSpots =
             {
-                new Vector3(34.5f, 3.8f, 5.4f), new Vector3(34.5f, 3.8f, 10.6f),
-                new Vector3(36.5f, 2.38f, 4.9f), new Vector3(44.6f, 2.38f, 4.1f), new Vector3(39.2f, 2.38f, -5.2f),
-                new Vector3(45.6f, 2.38f, -10.4f), new Vector3(52.5f, 2.38f, -10.5f), new Vector3(47.0f, 2.38f, -0.1f),
-                new Vector3(56.4f, 2.38f, -0.1f), new Vector3(59.7f, 2.38f, 3.2f), new Vector3(61.0f, 2.38f, 14.0f),
+                new Vector3(33.85f, 3.35f, 5.5f), new Vector3(33.85f, 3.35f, 10.5f),
+                new Vector3(36.5f, 3.04f, 3.6f), new Vector3(44.6f, 3.04f, 4.1f), new Vector3(39.8f, 3.04f, -5.2f),
+                new Vector3(45.6f, 3.04f, -10.4f), new Vector3(52.5f, 3.04f, -10.5f), new Vector3(48.1f, 3.04f, -0.1f),
+                new Vector3(56.4f, 3.04f, -0.1f), new Vector3(59.7f, 3.04f, 3.2f), new Vector3(61.0f, 3.04f, 14.0f),
                 new Vector3(-5.2f, 4.42f, 33.5f), new Vector3(5.6f, 4.42f, 33.5f),
                 new Vector3(-5.2f, 4.42f, 42.5f), new Vector3(7.2f, 4.42f, 42.5f),
                 new Vector3(-4.8f, 7.62f, 51.5f), new Vector3(7.6f, 7.62f, 51.5f),
@@ -90,13 +90,13 @@ namespace LobbySync.Demo.PartyIsland
                 AddGlowBulbAndHalo(holder, "night-bulb-" + i, bulbSpots[i], 1.45f, 0.48f, glowBase, 1.85f);
 
             // 3. 建筑暖色窗户（黑夜亮出温馨灯火，包含东岛商店/咖啡厅、西岛售票亭与北岛港湾/灯塔砖座及塔身舷窗）
-            AddNightWindow(holder, new Vector3(36.0f, 1.6f, 12.0f), new Vector3(1.1f, 0.85f, 0.14f), 0f);      // 小超市
-            AddNightWindow(holder, new Vector3(41.0f, 1.6f, 12.0f), new Vector3(1.1f, 0.85f, 0.14f), 0f);
-            AddNightWindow(holder, new Vector3(37.6f, 1.6f, -13.0f), new Vector3(1.05f, 0.85f, 0.14f), 0f);    // 小房子
-            AddNightWindow(holder, new Vector3(42.4f, 1.6f, -13.0f), new Vector3(1.05f, 0.85f, 0.14f), 0f);
-            AddNightWindow(holder, new Vector3(47.4f, 1.6f, -13.0f), new Vector3(1.15f, 0.85f, 0.14f), 0f);    // 咖啡厅
-            AddNightWindow(holder, new Vector3(52.6f, 1.6f, -13.0f), new Vector3(1.15f, 0.85f, 0.14f), 0f);
-            AddNightWindow(holder, new Vector3(-26.8f, 1.35f, -4.6f), new Vector3(0.95f, 0.75f, 0.16f), -45f); // 西岛售票亭
+            RegisterHideOnly(ParkGroup.Market, AddNightWindow(holder, new Vector3(36.0f, 1.6f, 12.0f), new Vector3(1.1f, 0.85f, 0.14f), 0f), new Vector3(36.0f, 1.6f, 12.0f));      // 小超市
+            RegisterHideOnly(ParkGroup.Market, AddNightWindow(holder, new Vector3(41.0f, 1.6f, 12.0f), new Vector3(1.1f, 0.85f, 0.14f), 0f), new Vector3(41.0f, 1.6f, 12.0f));
+            RegisterHideOnly(ParkGroup.House, AddNightWindow(holder, new Vector3(37.6f, 1.6f, -13.0f), new Vector3(1.05f, 0.85f, 0.14f), 0f), new Vector3(37.6f, 1.6f, -13.0f));    // 小房子
+            RegisterHideOnly(ParkGroup.House, AddNightWindow(holder, new Vector3(42.4f, 1.6f, -13.0f), new Vector3(1.05f, 0.85f, 0.14f), 0f), new Vector3(42.4f, 1.6f, -13.0f));
+            RegisterHideOnly(ParkGroup.Cafe, AddNightWindow(holder, new Vector3(47.4f, 1.6f, -13.0f), new Vector3(1.15f, 0.85f, 0.14f), 0f), new Vector3(47.4f, 1.6f, -13.0f));    // 咖啡厅
+            RegisterHideOnly(ParkGroup.Cafe, AddNightWindow(holder, new Vector3(52.6f, 1.6f, -13.0f), new Vector3(1.15f, 0.85f, 0.14f), 0f), new Vector3(52.6f, 1.6f, -13.0f));
+            AddNightWindow(holder, new Vector3(-26.38f, 0.88f, -5.38f), new Vector3(0.92f, 0.54f, 0.16f), -45f); // 西岛售票亭
             AddNightWindow(holder, new Vector3(1.15f, 6.85f, 53.92f), new Vector3(0.68f, 0.94f, 0.16f), 0f);   // 灯塔石座南窗左
             AddNightWindow(holder, new Vector3(2.85f, 6.85f, 53.92f), new Vector3(0.68f, 0.94f, 0.16f), 0f);   // 灯塔石座南窗右
             AddNightWindow(holder, new Vector3(-0.08f, 6.85f, 55.15f), new Vector3(0.68f, 0.94f, 0.16f), 90f); // 灯塔石座西窗南
@@ -105,14 +105,14 @@ namespace LobbySync.Demo.PartyIsland
             AddNightWindow(holder, new Vector3(1.32f, 11.15f, 54.96f), new Vector3(0.56f, 0.70f, 0.18f), -33f);// 灯塔塔身中舷窗
             AddNightWindow(holder, new Vector3(1.42f, 12.65f, 55.12f), new Vector3(0.52f, 0.64f, 0.18f), -33f);// 灯塔塔身上舷窗
 
-            // 4. 北岛灯塔顶灯发光球 + 柔和羽化体积探照光束（原点 at 2.0, 14.35, 56.0）
-            var beaconOrigin = new Vector3(2.0f, 14.35f, 56.0f);
+            // 4. 北岛灯塔顶灯发光球 + 柔和羽化体积探照光束（原点 at 2.0, 14.62, 56.0）
+            var beaconOrigin = new Vector3(2.0f, 14.62f, 56.0f);
             GameObject lanternCore = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             Object.Destroy(lanternCore.GetComponent<Collider>());
             lanternCore.name = "lighthouse-lantern-core";
             lanternCore.transform.SetParent(holder, false);
             lanternCore.transform.localPosition = beaconOrigin;
-            lanternCore.transform.localScale = Vector3.one * 1.52f;
+            lanternCore.transform.localScale = Vector3.one * 1.18f;
             var lanternMat = new Material(glowBase);
             var lr = lanternCore.GetComponent<Renderer>();
             lr.sharedMaterial = lanternMat;
@@ -318,13 +318,14 @@ namespace LobbySync.Demo.PartyIsland
             nightLightPeaks.Add(intensity);
         }
 
-        void AddNightWindow(Transform parent, Vector3 pos, Vector3 size, float yaw)
+        Renderer AddNightWindow(Transform parent, Vector3 pos, Vector3 size, float yaw)
         {
             GameObject win = MeshObject("night-win", PartyMeshes.Box(size), pos, "white", false);
             win.transform.SetParent(parent, false);
             win.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
             var mat = new Material(assets.GetMaterial("night_glow") ?? assets.GetMaterial("white"));
-            win.GetComponent<Renderer>().sharedMaterial = mat;
+            Renderer r = win.GetComponent<Renderer>();
+            r.sharedMaterial = mat;
             nightBulbs.Add(new GlowBulb
             {
                 Material = mat,
@@ -332,6 +333,7 @@ namespace LobbySync.Demo.PartyIsland
                 OnColor = new Color(1.00f, 0.84f, 0.40f, 1f),
                 EmissionBoost = 1.95f
             });
+            return r;
         }
 
         public void SetLighthouseBeamYawForShot(float yawDegrees)

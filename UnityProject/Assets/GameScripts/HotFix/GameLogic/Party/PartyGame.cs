@@ -142,6 +142,7 @@ namespace LobbySync.Demo.PartyIsland
                 else if (args[i] == "--shots-home" && hasValue) shotDirector.EnableHome(args[i + 1]);
                 else if (args[i] == "--shots-detail" && hasValue) shotDirector.EnableDetail(args[i + 1]);
                 else if (args[i] == "--shots-quality2" && hasValue) shotDirector.EnableQuality2(args[i + 1]);
+                else if (args[i] == "--shots-audit" && hasValue) shotDirector.EnableAudit(args[i + 1]);
                 else if (args[i] == "--time" && hasValue && int.TryParse(args[i + 1], out int timePreset))
                     PartyWeatherSource.TimeOverride = timePreset;
                 else if (args[i] == "--replay-hash" && hasValue)
@@ -215,7 +216,7 @@ namespace LobbySync.Demo.PartyIsland
             flowLogin.GoIsland();
             hud.ShowGame(inputDevice as TouchInput).Forget();
             if (session.JoinedExisting) hud.AddSystemLine("已加入本机正在运行的小岛（先开的那个窗口是主机，关掉它这边会断线）。");
-            hud.AddSystemLine("欢迎来到派对小岛！沙地是“抢金币”场地，站进去 2 个人就开局。");
+            hud.AddSystemLine("欢迎来到派对小岛！东南角沙地支持“抢金币 / 皇冠争夺 / 彩虹抢地盘”，2 人进场开赛，按 M 或查看告示牌切换玩法！");
             view.PlayUi("start");
         }
 
@@ -334,6 +335,16 @@ namespace LobbySync.Demo.PartyIsland
                 else if (!hud.WardrobeVisible && !hud.PetVisible && !hud.ShopVisible && !hud.HomeVisible && !hud.ArcadeVisible && !hud.MailboxVisible && !hud.PhotoVisible)
                 {
                     if (Input.GetKeyDown(KeyCode.F)) TriggerLocalInteract();
+                    else if (Input.GetKeyDown(KeyCode.M))
+                    {
+                        if (session.LocalClient != null && session.LocalClient.Sim.Phase != PartyGamePhase.Idle)
+                            hud?.Toast("比赛进行中，本局结束后即可切换玩法！");
+                        else
+                        {
+                            inputSource?.QueueButton(PartyInput.SwitchMode, 0.12f);
+                            view.PlayUi("click");
+                        }
+                    }
                     else if (Input.GetKeyDown(KeyCode.Q) && !view.Aerial.Active && !view.BalloonRideActive) hud.TriggerQuickToy();
                     else if (Input.GetKeyDown(KeyCode.T)) CycleTimePreset();
                     else if (Input.GetKeyDown(KeyCode.Y)) CycleWeatherPreset();
@@ -366,7 +377,7 @@ namespace LobbySync.Demo.PartyIsland
                         if (me != null && me.InGame)
                         {
                             view.SetAerialMode(false);
-                            hud.Toast("抢金币开始，已切回角色视角");
+                            hud.Toast(MiniGameUI.ModeName(client.Sim.CurrentMode) + "开始，已切回角色视角");
                         }
                     }
                     PartyInput input = ReadLocalInput();

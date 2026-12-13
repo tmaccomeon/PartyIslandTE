@@ -145,27 +145,27 @@ namespace LobbySync.Demo.PartyIsland
             if (gateStarR != null) RegisterInteractiveProp(InteractKind.PropToy, "互动", "幸运星柱", new Vector3(gate + 2.2f, 0f, z1 + 0.2f), gateStarR, 2.3f, 2.5f);
             if (gateBalL != null)
             {
-                balloons.Add(gateBalL);
+                TrackBalloon(gateBalL);
                 RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "粉色派对气球", new Vector3(gate - 3.15f, 0f, z1 + 0.25f), gateBalL, 2.4f, 2.1f);
             }
             if (gateBalR != null)
             {
-                balloons.Add(gateBalR);
+                TrackBalloon(gateBalR);
                 RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "蓝色派对气球", new Vector3(gate + 3.15f, 0f, z1 + 0.25f), gateBalR, 2.4f, 2.1f);
             }
 
-            // 高台顶上的护栏和观景点
-            for (float x = -14.5f; x <= -10.5f; x += 1f) Spawn("fence-straight", new Vector3(x, 3f, -10.6f), 180f);
-            for (float z = -10.5f; z <= -5.5f; z += 1f) Spawn("fence-straight", new Vector3(-14.6f, 3f, z), 90f);
+            // 高台顶上的护栏和观景点（补偿 fence-straight +0.42m 局部 Z 偏移，宝箱避开护栏）
+            for (float x = -14.5f; x <= -10.5f; x += 1f) Spawn("fence-straight", new Vector3(x, 3f, -10.18f), 180f);
+            for (float z = -10.5f; z <= -5.5f; z += 1f) Spawn("fence-straight", new Vector3(-15.02f, 3f, z), 90f);
             Transform platFlag = Spawn("flag", new Vector3(-14.3f, 3f, -5.4f), 0f, 2.4f);
             if (platFlag != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "高台瞭望旗", new Vector3(-14.3f, 3f, -5.4f), platFlag, 2.5f, 2.0f);
-            Transform highChest = SpawnFit("opt_chest_a", new Vector3(-14.0f, 3f, -10.0f), 45f, new Vector3(1.15f, 0.95f, 0.95f))
-                ?? Spawn("chest", new Vector3(-14.0f, 3f, -10.0f), 45f, 1.8f);
-            if (highChest != null) RegisterInteractiveProp(InteractKind.PropChest, "打开", "高台宝箱", new Vector3(-14.0f, 3f, -10.0f), highChest, 2.6f, 1.45f);
+            Transform highChest = SpawnFit("opt_chest_a", new Vector3(-13.8f, 3f, -9.8f), 45f, new Vector3(1.15f, 0.95f, 0.95f))
+                ?? Spawn("chest", new Vector3(-13.8f, 3f, -9.8f), 45f, 1.8f);
+            if (highChest != null) RegisterInteractiveProp(InteractKind.PropChest, "打开", "高台宝箱", new Vector3(-13.8f, 3f, -9.8f), highChest, 2.6f, 1.45f);
 
-            // 渡船码头的木栈桥装饰与立柱
-            SpawnFit("opt_dock001", new Vector3(15.85f, -0.35f, 0f), 90f, new Vector3(3.6f, 1.15f, 1.45f), false);
-            SpawnFit("opt_dock001", new Vector3(24.15f, -0.35f, 0f), -90f, new Vector3(3.6f, 1.15f, 1.45f), false);
+            // 渡船码头的木栈桥装饰与立柱（退避渡船停靠边线消除穿插）
+            SpawnFit("opt_dock001", new Vector3(15.25f, -0.40f, 0f), 90f, new Vector3(1.4f, 1.10f, 3.6f), false);
+            SpawnFit("opt_dock001", new Vector3(24.75f, -0.40f, 0f), -90f, new Vector3(1.4f, 1.10f, 3.6f), false);
             Cube("pier-post", new Vector3(15.7f, 0.6f, 1.6f), new Vector3(0.3f, 1.2f, 0.3f), "wood");
             Cube("pier-post", new Vector3(15.7f, 0.6f, -1.6f), new Vector3(0.3f, 1.2f, 0.3f), "wood");
             Cube("pier-post", new Vector3(24.3f, 0.6f, 1.6f), new Vector3(0.3f, 1.2f, 0.3f), "wood");
@@ -183,7 +183,7 @@ namespace LobbySync.Demo.PartyIsland
                 Transform fitted = SpawnFit("opt_hotairballoon", at, i * 31f, new Vector3(4.8f, 6.6f, 4.8f), false);
                 if (fitted != null)
                 {
-                    balloons.Add(fitted);
+                    TrackBalloon(fitted);
                     continue;
                 }
                 GameObject balloon = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -195,7 +195,7 @@ namespace LobbySync.Demo.PartyIsland
                 var renderer = balloon.GetComponent<Renderer>();
                 renderer.sharedMaterial = assets.GetMaterial(colors[i % colors.Length]);
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                balloons.Add(balloon.transform);
+                TrackBalloon(balloon.transform);
             }
         }
 
@@ -490,10 +490,11 @@ namespace LobbySync.Demo.PartyIsland
             Transform flag1 = Spawn("flag", new Vector3(ax0 + 0.3f, 0f, az1 - 0.3f), 0f, 2.2f);
             Transform flag2 = Spawn("flag", new Vector3(ax0 + 0.3f, 0f, az0 + 0.5f), 0f, 2.2f);
             Transform flag3 = Spawn("flag", new Vector3(ax1 - 0.5f, 0f, az1 - 0.3f), 0f, 2.2f);
-            Transform arenaSign = SpawnMallSignPost(new Vector3(ax0 - 0.32f, 0f, az1 + 0.65f), 200f, "抢金币竞技场", "走进沙地开玩!", "gold", 0.72f);
+            Transform arenaSign = SpawnMallSignPost(new Vector3(ax0 - 0.32f, 0f, az1 + 0.65f), 200f, "竞技场玩法牌", "F / M 切换竞技玩法!", "gold", 0.72f);
             Transform arenaChest = SpawnFit("opt_chest_b", new Vector3(ax0 - 0.9f, 0f, az1 - 3f), 90f, new Vector3(1.1f, 0.9f, 0.9f))
                 ?? Spawn("chest", new Vector3(ax0 - 0.9f, 0f, az1 - 3f), 90f, 1.6f);
             Spawn("coin-gold", new Vector3(ax0 - 0.9f, 1.15f, az1 - 3f), 30f, 1.5f);
+            BuildArenaProps();
 
             Transform ladderTr = Spawn("ladder", new Vector3(-12f, 0f, 5.95f), 0f, new Vector3(1.6f, 1f, 1f));
             Transform barrel1 = Spawn("barrel", new Vector3(-14f, 1f, 7f), 0f, 1.6f);
@@ -513,17 +514,17 @@ namespace LobbySync.Demo.PartyIsland
             if (flag1 != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "竞技场彩旗", new Vector3(ax0 + 0.3f, 0f, az1 - 0.3f), flag1, 2.2f, 1.9f);
             if (flag2 != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "竞技场彩旗", new Vector3(ax0 + 0.3f, 0f, az0 + 0.5f), flag2, 2.2f, 1.9f);
             if (flag3 != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "竞技场彩旗", new Vector3(ax1 - 0.5f, 0f, az1 - 0.3f), flag3, 2.2f, 1.9f);
-            if (arenaSign != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "抢金币告示牌", new Vector3(ax0 - 0.32f, 0f, az1 + 0.65f), arenaSign, 1.85f, 1.62f);
+            if (arenaSign != null) RegisterInteractiveProp(InteractKind.PropArenaMode, "切换玩法", "竞技场玩法牌", new Vector3(ax0 - 0.32f, 0f, az1 + 0.65f), arenaSign, 2.2f, 1.62f);
             if (arenaChest != null) RegisterInteractiveProp(InteractKind.PropChest, "打开", "竞技场宝箱", new Vector3(ax0 - 0.9f, 0f, az1 - 3f), arenaChest, 2.6f, 1.5f);
             if (ladderTr != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "趣味攀爬梯", new Vector3(-12f, 0f, 5.95f), ladderTr, 2.4f, 1.6f);
             if (barrel1 != null) RegisterInteractiveProp(InteractKind.PropBarrel, "敲桶", "惊喜木桶", new Vector3(-14f, 1f, 7f), barrel1, 2.3f, 1.3f);
             if (barrel2 != null) RegisterInteractiveProp(InteractKind.PropBarrel, "敲桶", "惊喜木桶", new Vector3(-13.9f, 1f, 8.1f), barrel2, 2.3f, 1.3f);
             if (starTr != null) RegisterInteractiveProp(InteractKind.PropToy, "许愿", "幸运大星星", new Vector3(-12f, 2.5f, 9f), starTr, 2.5f, 1.5f);
             if (jewelTr != null) RegisterInteractiveProp(InteractKind.PropHarvestGem, "采集", "高台宝石", new Vector3(-12.5f, 3f, -8f), jewelTr, 2.6f, 1.6f);
-            if (hedge1 != null) RegisterInteractiveProp(InteractKind.PropHarvestFlower, "拨开", "北门绿篱", new Vector3(-2f, 0f, 11f), hedge1, 2.2f, 1.1f, 0, true);
-            if (hedge2 != null) RegisterInteractiveProp(InteractKind.PropHarvestFlower, "拨开", "北门绿篱", new Vector3(2f, 0f, 11f), hedge2, 2.2f, 1.1f, 0, true);
+            if (hedge1 != null) RegisterInteractiveProp(InteractKind.PropHarvestFlower, "拨开", "北门绿篱", new Vector3(-2f, 0f, 11f), hedge1, 2.2f, 1.1f, 0, true, hasSolidCollider: true);
+            if (hedge2 != null) RegisterInteractiveProp(InteractKind.PropHarvestFlower, "拨开", "北门绿篱", new Vector3(2f, 0f, 11f), hedge2, 2.2f, 1.1f, 0, true, hasSolidCollider: true);
             if (eastChest != null) RegisterInteractiveProp(InteractKind.PropChest, "打开", "东岸小岛宝箱", new Vector3(28.5f, 0f, 2.5f), eastChest, 2.8f, 1.5f);
-            if (eastRocks != null) RegisterInteractiveProp(InteractKind.PropHarvestGem, "敲敲", "东岛晶石堆", new Vector3(24.8f, 0f, 3.2f), eastRocks, 2.3f, 1.1f, 0, true);
+            if (eastRocks != null) RegisterInteractiveProp(InteractKind.PropHarvestGem, "敲敲", "东岛晶石堆", new Vector3(24.8f, 0f, 3.2f), eastRocks, 2.3f, 1.1f, 0, true, hasSolidCollider: true);
 
             BuildCarnivalDressing();
 

@@ -163,7 +163,7 @@ namespace LobbySync.Demo.PartyIsland
                 mustMove = true;
                 pauseTicks = 0;
             }
-            else if (playing && sim.Coins.Count > 0)
+            else if (playing && sim.CurrentMode == PartyMiniGameMode.CoinGrab && sim.Coins.Count > 0)
             {
                 double best = double.MaxValue;
                 for (int i = 0; i < sim.Coins.Count; i++)
@@ -178,6 +178,66 @@ namespace LobbySync.Demo.PartyIsland
                 hasTarget = true;
                 mustMove = true;
                 hurry = Mood == PartyBotMood.Collector ? best > 4 : best > 30;
+                pauseTicks = 0;
+            }
+            else if (playing && sim.CurrentMode == PartyMiniGameMode.CrownHold)
+            {
+                if (sim.CrownHolderId == playerId)
+                {
+                    double fx = 9.0, fz = -7.0;
+                    double nearestDist = 999.0;
+                    for (int i = 0; i < sim.Players.Count; i++)
+                    {
+                        PartyPlayer op = sim.Players[i];
+                        if (op.Id == playerId || !op.InGame) continue;
+                        FixBody ob = sim.Physics.GetBody(op.Id);
+                        if (ob == null) continue;
+                        double ox = ob.Position.X.ToDouble() - x, oz = ob.Position.Z.ToDouble() - z;
+                        double d = ox * ox + oz * oz;
+                        if (d < nearestDist) { nearestDist = d; fx = x - ox; fz = z - oz; }
+                    }
+                    targetX = Math.Max(5.5, Math.Min(12.5, fx));
+                    targetZ = Math.Max(-10.5, Math.Min(-3.5, fz));
+                    hasTarget = true;
+                    mustMove = true;
+                    hurry = true;
+                    pauseTicks = 0;
+                }
+                else
+                {
+                    targetX = sim.CrownX.ToDouble();
+                    targetZ = sim.CrownZ.ToDouble();
+                    hasTarget = true;
+                    mustMove = true;
+                    hurry = true;
+                    pauseTicks = 0;
+                    double cdx = targetX - x, cdz = targetZ - z;
+                    if (sim.CrownHolderId != 0 && cdx * cdx + cdz * cdz < 4.8 && dashCooldown == 0 && me.Carrying == 0)
+                    {
+                        input.Buttons |= PartyInput.Dash;
+                        dashCooldown = 90;
+                    }
+                }
+            }
+            else if (playing && sim.CurrentMode == PartyMiniGameMode.ColorTurf)
+            {
+                double best = double.MaxValue;
+                bool found = false;
+                for (int i = 0; i < PartySim.TurfCount; i++)
+                {
+                    if (sim.GetTurfOwner(i) == playerId) continue;
+                    PartySim.GetTurfTileCenter(i, out Fix64 cxFix, out Fix64 czFix);
+                    double cx = cxFix.ToDouble(), cz = czFix.ToDouble();
+                    double d = (cx - x) * (cx - x) + (cz - z) * (cz - z) + ((i * 7 + seed * 11) % 5) * 0.8;
+                    if (d >= best) continue;
+                    best = d;
+                    targetX = cx;
+                    targetZ = cz;
+                    found = true;
+                }
+                hasTarget = found;
+                mustMove = found;
+                hurry = best > 2.5;
                 pauseTicks = 0;
             }
             else if (playing)

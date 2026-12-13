@@ -168,8 +168,29 @@ namespace LobbySync.Demo.PartyIsland
                 AddPopup(e.A == client.PlayerId ? "撞到了！" : "哎哟！", at + Vector3.up * 1.8f, e.A == client.PlayerId ? PartyUIBuilder.Gold : PartyUIBuilder.Bad, 30, 0.9f);
             else if (e.Kind == PartyEventKind.GameStart)
                 PartyHud.Current?.NotifyGameStart();
+            else if (e.Kind == PartyEventKind.ModeChanged)
+                PartyHud.Current?.Toast("竞技场已切换为【" + MiniGameUI.ModeName((PartyMiniGameMode)e.B) + "】：" + MiniGameUI.ModeRuleHint((PartyMiniGameMode)e.B));
+            else if (e.Kind == PartyEventKind.CrownPickup)
+            {
+                if (e.A != 0)
+                {
+                    bool mine = e.A == client.PlayerId;
+                    AddPopup("夺得皇冠！", at + Vector3.up * 0.45f, mine ? PartyUIBuilder.Gold : view.ColorFor(e.A), mine ? 40 : 30, 1.0f);
+                }
+                else
+                {
+                    AddPopup("皇冠掉落！", at + Vector3.up * 0.5f, PartyUIBuilder.Bad, 30, 0.9f);
+                }
+            }
+            else if (e.Kind == PartyEventKind.CrownPoint)
+            {
+                bool mine = e.A == client.PlayerId;
+                AddPopup("+1 ★", at + Vector3.up * 0.45f, mine ? PartyUIBuilder.Gold : view.ColorFor(e.A), mine ? 42 : 30, 0.85f);
+            }
             else if (e.Kind == PartyEventKind.GameEnd && e.A != 0 && client.Sim.Config.ShowResults == 0)
-                PartyHud.Current?.AddSystemLine("本局 " + client.NameOf(e.A) + " 拿了最多金币");
+                PartyHud.Current?.AddSystemLine(client.Sim.CurrentMode == PartyMiniGameMode.CoinGrab
+                    ? "本局 " + client.NameOf(e.A) + " 拿了最多金币"
+                    : "本局【" + MiniGameUI.ModeName(client.Sim.CurrentMode) + "】" + client.NameOf(e.A) + " 获得第一名！");
         }
 
         Plate CreatePlate(int id)
@@ -232,6 +253,8 @@ namespace LobbySync.Demo.PartyIsland
                 bool aerialHide = view.PhotoCameraActive || (view.Aerial.Active && (view.Aerial.PhotoMode || view.Camera.transform.position.y > 36f));
                 Vector3 head = Vector3.zero;
                 bool visible = !aerialHide && view.TryGetHeadPosition(id, out head);
+                if (visible && sim.CurrentMode == PartyMiniGameMode.CrownHold && sim.Phase == PartyGamePhase.Playing && id == sim.CrownHolderId)
+                    head.y += 0.56f;
                 Vector3 screen = visible ? view.Camera.WorldToScreenPoint(head) : Vector3.zero;
                 visible &= screen.z > 0.5f && screen.z < 70f;
                 if (plate.Root.gameObject.activeSelf != visible) plate.Root.gameObject.SetActive(visible);

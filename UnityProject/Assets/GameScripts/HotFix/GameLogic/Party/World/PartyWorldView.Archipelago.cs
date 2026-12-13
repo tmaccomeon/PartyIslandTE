@@ -66,7 +66,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             Vector3 size = max - min;
             var center = new Vector3((min.x + max.x) * 0.5f, 0f, (min.z + max.z) * 0.5f);
-            ArchMesh("sky-turf", PartyMeshes.Box(new Vector3(size.x + 0.55f, 0.38f, size.z + 0.55f), 3f), center + Vector3.up * (max.y - 0.19f), "grass");
+            ArchMesh("sky-turf", PartyMeshes.Box(new Vector3(size.x + 0.12f, 0.38f, size.z + 0.12f), 3f), center + Vector3.up * (max.y - 0.19f), "grass");
             ArchMesh("sky-earth", PartyMeshes.Box(new Vector3(size.x, size.y - 0.38f, size.z), 3f), center + Vector3.up * (min.y + (size.y - 0.38f) * 0.5f), "dirt");
             // 倒锥岩石底盘：悬空感明确，正下方投影落在开阔深蓝海面上
             ArchMesh("sky-belly", PartyMeshes.Frustum(new Vector3(size.x * 0.90f, 3.6f, size.z * 0.90f), new Vector2(0.18f, 0.18f)), center + Vector3.up * (min.y - 1.8f), "stone");
@@ -167,7 +167,7 @@ namespace LobbySync.Demo.PartyIsland
                         break;
                     case ArchipelagoBlockKind.Conveyor:
                         float cz = center.z, len = size.x, w = size.z;
-                        ArchMesh("west-conveyor-bed", PartyMeshes.Box(new Vector3(len + 0.4f, 0.08f, w + 0.4f)), new Vector3(center.x, -0.04f, cz), "dark");
+                        ArchMesh("west-conveyor-bed", PartyMeshes.Box(new Vector3(len, 0.08f, w + 0.24f)), new Vector3(center.x, -0.045f, cz), "dark");
                         GameObject belt = ArchMesh("west-conveyor-belt", PartyMeshes.Quad(), new Vector3(center.x, 0.02f, cz), "conveyor", -90f, false);
                         belt.transform.localScale = new Vector3(w, 1f, len);
                         westConveyorMaterial = belt.GetComponent<Renderer>().material;
@@ -177,7 +177,7 @@ namespace LobbySync.Demo.PartyIsland
                         break;
                     case ArchipelagoBlockKind.Stage:
                         ArchMesh("west-stage", ParkMeshes.RoundedBox(size, 0.08f), center, "coral");
-                        ArchMesh("west-stage-trim", PartyMeshes.Box(new Vector3(size.x + 0.15f, 0.12f, size.z + 0.15f)), new Vector3(center.x, max.y - 0.04f, center.z), "gold");
+                        ArchMesh("west-stage-trim", PartyMeshes.Box(new Vector3(size.x + 0.15f, 0.12f, size.z + 0.15f)), new Vector3(center.x, max.y - 0.065f, center.z), "gold");
                         break;
                     case ArchipelagoBlockKind.LagoonFloor:
                         // 连续平滑海床在 BuildWestBeachCarnival 中统一生成并关闭阴影，避免台阶直角切线穿帮
@@ -217,7 +217,7 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     float x = Mathf.Lerp(-63.4f, -43.8f, ix / (float)nx);
                     float tShallow = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-55.0f, -43.8f, x));
-                    float y = Mathf.Lerp(-1.58f, -0.18f, tShallow);
+                    float y = Mathf.Lerp(-1.58f, -0.15f, tShallow);
                     int idx = iz * cols + ix;
                     verts[idx] = new Vector3(x, y, z);
                     uvs[idx] = new Vector2(x * 0.25f, z * 0.25f);
@@ -265,12 +265,12 @@ namespace LobbySync.Demo.PartyIsland
 
             // 嘉年华拱门、舞台两侧旗帜与摊位账篷
             Transform archRed = SpawnFit("opt_arch_red", new Vector3(-25.2f, 0f, 0f), 90f, new Vector3(4.2f, 4.4f, 1.8f));
-            Transform westBanner1 = SpawnFit("opt_heroic_holidays_banner_v1", new Vector3(-37.8f, 0.5f, 15.0f), 0f, new Vector3(1.2f, 3.4f, 1.2f));
-            Transform westBanner2 = SpawnFit("opt_heroic_holidays_banner_v2", new Vector3(-28.2f, 0.5f, 15.0f), 0f, new Vector3(1.2f, 3.4f, 1.2f));
+            Transform westBanner1 = SpawnFit("opt_heroic_holidays_banner_v1", new Vector3(-37.2f, 0.5f, 15.0f), 0f, new Vector3(1.2f, 3.0f, 0.5f));
+            Transform westBanner2 = SpawnFit("opt_heroic_holidays_banner_v2", new Vector3(-28.8f, 0.5f, 15.0f), 0f, new Vector3(1.2f, 3.0f, 0.5f));
             Transform tent4 = SpawnFit("opt_carnival_tent_4", new Vector3(-28.5f, 0f, 7.2f), -135f, new Vector3(3.2f, 3.3f, 3.2f));
             Transform tent5 = SpawnFit("opt_carnival_tent_5", new Vector3(-39.5f, 0f, 6.8f), 145f, new Vector3(3.2f, 3.3f, 3.2f));
-            Transform stall2 = SpawnFit("opt_stall2", new Vector3(-27.2f, 0f, 15.2f), -90f, new Vector3(2.8f, 2.5f, 2.0f));
-            Transform stall3 = SpawnFit("opt_stall3", new Vector3(-40.5f, 0f, 15.2f), 90f, new Vector3(2.8f, 2.5f, 2.0f));
+            Transform stall2 = SpawnFit("opt_stall2", new Vector3(-26.2f, 0f, 15.2f), -90f, new Vector3(2.1f, 2.5f, 3.2f));
+            Transform stall3 = SpawnFit("opt_stall3", new Vector3(-40.5f, 0f, 15.2f), 90f, new Vector3(2.1f, 2.5f, 3.2f));
             Transform ticketOff = SpawnFit("opt_ticketoffice", new Vector3(-26.8f, 0f, -5.8f), -45f, new Vector3(2.4f, 2.6f, 2.2f));
             if (ticketOff != null) RegisterInteractiveProp(InteractKind.PropTicketOffice, "领取", "嘉年华售票亭", new Vector3(-26.8f, 0f, -5.8f), ticketOff, 3.0f, 2.25f);
             Transform arcade1 = SpawnFit("opt_arcademachine01", new Vector3(-35.2f, 0.5f, 16.5f), 0f, new Vector3(1.1f, 1.8f, 1.1f));
@@ -286,11 +286,11 @@ namespace LobbySync.Demo.PartyIsland
             Transform wBench2 = SpawnFit("opt_bench", new Vector3(-42.5f, 0f, -3.8f), 90f, new Vector3(1.8f, 0.95f, 0.8f));
             if (wBench2 != null) RegisterInteractiveProp(InteractKind.PropBenchSit, "坐下", "海滨长椅", new Vector3(-42.5f, 0f, -3.8f), wBench2, 2.4f, 1.15f, 0, false, 90f);
             if (archRed != null) RegisterInteractiveProp(InteractKind.PropTent, "参观", "嘉年华红拱门", new Vector3(-25.2f, 0f, 0f), archRed, 3.4f, 3.2f);
-            if (westBanner1 != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "嘉年华舞台彩旗", new Vector3(-37.8f, 0.5f, 15.0f), westBanner1, 2.4f, 2.6f);
-            if (westBanner2 != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "嘉年华舞台彩旗", new Vector3(-28.2f, 0.5f, 15.0f), westBanner2, 2.4f, 2.6f);
+            if (westBanner1 != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "嘉年华舞台彩旗", new Vector3(-37.2f, 0.5f, 15.0f), westBanner1, 2.4f, 2.6f);
+            if (westBanner2 != null) RegisterInteractiveProp(InteractKind.PropFlagSign, "查看", "嘉年华舞台彩旗", new Vector3(-28.8f, 0.5f, 15.0f), westBanner2, 2.4f, 2.6f);
             if (tent4 != null) RegisterInteractiveProp(InteractKind.PropTent, "参观", "海滨嘉年华帐篷", new Vector3(-28.5f, 0f, 7.2f), tent4, 3.1f, 2.6f);
             if (tent5 != null) RegisterInteractiveProp(InteractKind.PropTent, "参观", "海滨嘉年华帐篷", new Vector3(-39.5f, 0f, 6.8f), tent5, 3.1f, 2.6f);
-            if (stall2 != null) RegisterInteractiveProp(InteractKind.PropMallShop, "逛摊", "海滨玩具摊", new Vector3(-27.2f, 0f, 15.2f), stall2, 3.0f, 2.4f, 2);
+            if (stall2 != null) RegisterInteractiveProp(InteractKind.PropMallShop, "逛摊", "海滨玩具摊", new Vector3(-26.2f, 0f, 15.2f), stall2, 3.0f, 2.4f, 2);
             if (stall3 != null) RegisterInteractiveProp(InteractKind.PropMallShop, "逛摊", "海滨萌宠摊", new Vector3(-40.5f, 0f, 15.2f), stall3, 3.0f, 2.4f, 3);
 
             // 海滨沙滩可拾取彩虹贝壳（使用真实 opt_shell 贝壳模型，拾取进背包后可去南岛商场高价卖出）
@@ -329,33 +329,33 @@ namespace LobbySync.Demo.PartyIsland
             // 弯曲瀑布直接落入西岛深水泳湾 (-63.25 -> -61.65, z=7.5)
             ArchMesh("west-wf-core", ParkMeshes.WaterfallChute(2.8f, 4.25f, 1.55f), new Vector3(-63.25f, -0.02f, 7.5f), "park_waterfall", 90f, false);
             ArchMesh("west-wf-veil", ParkMeshes.WaterfallChute(2.55f, 4.25f, 1.68f), new Vector3(-63.18f, -0.02f, 7.5f), "park_waterfall_foam", 90f, false);
-            GameObject westBasin = ArchMesh("west-wf-basin", ParkMeshes.PoolWater(1.8f, 3.0f, 0.5f), new Vector3(-61.55f, 0.01f, 7.5f), "basin_water", 0f, false);
+            GameObject westBasin = ArchMesh("west-wf-basin", ParkMeshes.PoolWater(1.8f, 3.0f, 0.5f), new Vector3(-61.55f, -0.015f, 7.5f), "basin_water", 0f, false);
             westBasin.GetComponent<Renderer>().material.SetVector("_PoolBounds", new Vector4(-61.55f, 7.5f, 0.9f, 1.5f));
             parkWaterfalls.Add(new WaterfallSpot { Position = new Vector3(-61.6f, 0.08f, 7.5f), Tangent = Vector3.forward, HalfWidth = 1.25f });
 
-            // 浮标（随海浪晃动）+ 海岸帆船 + 气球簇
-            float[,] buoySpots = { { -50.8f, 7.5f }, { -50.8f, -7.5f }, { -59.5f, -6.5f }, { -59.5f, 2.5f } };
+            // 浮标（随海浪晃动，避开中央浮台与瀑布雾气确保四只清晰漂浮在开阔水域）+ 海岸帆船 + 气球簇
+            float[,] buoySpots = { { -50.2f, 7.2f }, { -50.2f, -7.2f }, { -57.8f, -6.2f }, { -56.8f, 4.8f } };
             for (int i = 0; i < buoySpots.GetLength(0); i++)
             {
-                var pos = new Vector3(buoySpots[i, 0], -0.14f, buoySpots[i, 1]);
+                var pos = new Vector3(buoySpots[i, 0], 0.02f, buoySpots[i, 1]);
                 Transform buoy = SpawnParkModel(ParkAssetList.Buoy, pos, i * 45f, null, 0.55f);
                 parkBuoys.Add(buoy);
                 parkBuoyOrigins.Add(pos);
             }
             Transform westBoat = SpawnFit("opt_rowboat", new Vector3(-69.5f, -3.22f, -15.5f), 32f, new Vector3(4.8f, 2.1f, 2.3f))
                 ?? SpawnFit("opt_boat003", new Vector3(-69.5f, -3.22f, -15.5f), 32f, new Vector3(5.0f, 2.4f, 2.4f));
-            if (westBoat != null) RegisterInteractiveProp(InteractKind.PropBoat, "鸣笛", "西湾帆船", new Vector3(-69.5f, -0.35f, -15.5f), westBoat, 5.2f, 0.95f);
-            Transform westBalloon = SpawnFit("prop_balloons_pink", new Vector3(-37.8f, 0.5f, 12.6f), 20f, new Vector3(1.2f, 2.2f, 1.2f));
+            if (westBoat != null) RegisterInteractiveProp(InteractKind.PropBoat, "鸣笛", "西湾帆船", new Vector3(-69.5f, -2.4f, -15.5f), westBoat, 5.2f, 0.95f);
+            Transform westBalloon = SpawnFit("prop_balloons_pink", new Vector3(-37.2f, 0.5f, 12.6f), 20f, new Vector3(1.2f, 2.2f, 1.2f));
             if (westBalloon != null)
             {
-                balloons.Add(westBalloon);
-                RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "嘉年华粉色气球", new Vector3(-37.8f, 0.5f, 12.6f), westBalloon, 2.4f, 2.1f);
+                TrackBalloon(westBalloon);
+                RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "嘉年华粉色气球", new Vector3(-37.2f, 0.5f, 12.6f), westBalloon, 2.4f, 2.1f);
             }
-            Transform westBalloon2 = SpawnFit("prop_balloons_blue", new Vector3(-28.2f, 0.5f, 12.6f), -20f, new Vector3(1.2f, 2.2f, 1.2f));
+            Transform westBalloon2 = SpawnFit("prop_balloons_blue", new Vector3(-28.8f, 0.5f, 12.6f), -20f, new Vector3(1.2f, 2.2f, 1.2f));
             if (westBalloon2 != null)
             {
-                balloons.Add(westBalloon2);
-                RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "嘉年华蓝色气球", new Vector3(-28.2f, 0.5f, 12.6f), westBalloon2, 2.4f, 2.1f);
+                TrackBalloon(westBalloon2);
+                RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "嘉年华蓝色气球", new Vector3(-28.8f, 0.5f, 12.6f), westBalloon2, 2.4f, 2.1f);
             }
         }
 
@@ -400,18 +400,18 @@ namespace LobbySync.Demo.PartyIsland
             // 停泊在天空港湾周围的热气球（明确高于平台底盘并加栓绳）
             Vector4[] skyBalloons =
             {
-                new Vector4(-13.2f, 11.4f, 39.5f, 2.0f),
+                new Vector4(-11.5f, 11.4f, 39.5f, 2.0f),
                 new Vector4(16.2f, 12.2f, 37.5f, 2.0f),
                 new Vector4(10.8f, 13.8f, 55.5f, 5.2f),
-                new Vector4(-10.8f, 13.6f, 53.5f, 5.2f)
+                new Vector4(-6.8f, 13.4f, 53.5f, 5.2f)
             };
             for (int i = 0; i < skyBalloons.Length; i++)
             {
                 var pos = new Vector3(skyBalloons[i].x, skyBalloons[i].y, skyBalloons[i].z);
                 float deckY = skyBalloons[i].w;
                 Transform hb = SpawnFit("opt_hotairballoon", pos, i * 52f, new Vector3(5.2f, 7.2f, 5.2f), false);
-                if (hb != null) balloons.Add(hb);
-                float anchorX = Mathf.Clamp(pos.x, -12.5f, 16.5f);
+                if (hb != null) TrackBalloon(hb);
+                float anchorX = pos.x;
                 float ropeH = Mathf.Max(1.0f, pos.y - 3.6f - deckY);
                 GameObject rope = ArchMesh("sky-balloon-rope-" + i, ParkMeshes.Rope(0.03f), new Vector3(anchorX, deckY + ropeH, pos.z), ParkAssetList.Rope, 0f, false);
                 rope.transform.localScale = new Vector3(1f, ropeH, 1f);
@@ -439,10 +439,10 @@ namespace LobbySync.Demo.PartyIsland
 
             SpawnWaterfallPair("sky-wf", new Vector3(2.5f, 2.02f, 46.02f), 180f, 2.2f, 3.22f, 1.35f,
                 new Vector3(2.5f, 2.04f, 44.55f), new Vector3(3.2f, 0.14f, 2.5f));
-            Transform northRock1 = SpawnFit("opt_rock_pile_01", new Vector3(0.7f, 2.0f, 45.1f), 20f, new Vector3(1.5f, 1.1f, 1.4f));
-            if (northRock1 != null) RegisterInteractiveProp(InteractKind.PropHarvestGem, "敲敲", "云端晶石", new Vector3(0.7f, 2.0f, 45.1f), northRock1, 2.3f, 1.1f);
-            Transform northRock2 = SpawnFit("opt_rock_pile_02", new Vector3(4.3f, 2.0f, 45.1f), -40f, new Vector3(1.5f, 1.1f, 1.4f));
-            if (northRock2 != null) RegisterInteractiveProp(InteractKind.PropHarvestGem, "敲敲", "云端晶石", new Vector3(4.3f, 2.0f, 45.1f), northRock2, 2.3f, 1.1f);
+            Transform northRock1 = SpawnFit("opt_rock_pile_01", new Vector3(0.2f, 2.0f, 45.1f), 20f, new Vector3(1.5f, 1.1f, 1.4f));
+            if (northRock1 != null) RegisterInteractiveProp(InteractKind.PropHarvestGem, "敲敲", "云端晶石", new Vector3(0.2f, 2.0f, 45.1f), northRock1, 2.3f, 1.1f, hasSolidCollider: true);
+            Transform northRock2 = SpawnFit("opt_rock_pile_02", new Vector3(4.8f, 2.0f, 45.1f), -40f, new Vector3(1.5f, 1.1f, 1.4f));
+            if (northRock2 != null) RegisterInteractiveProp(InteractKind.PropHarvestGem, "敲敲", "云端晶石", new Vector3(4.8f, 2.0f, 45.1f), northRock2, 2.3f, 1.1f, hasSolidCollider: true);
         }
     }
 }

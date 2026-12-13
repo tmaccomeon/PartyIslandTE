@@ -558,7 +558,7 @@ namespace LobbySync.Demo.PartyIsland
         public void HandleWorldEvent(PartyEvent e, Vector3 at, PartyClient client, PartyWorldView view)
         {
             if (!gameStarted) return;
-            if (e.Kind == PartyEventKind.Coin && client != null && e.A == client.PlayerId)
+            if ((e.Kind == PartyEventKind.Coin || e.Kind == PartyEventKind.CrownPoint) && client != null && e.A == client.PlayerId)
                 PartySettings.AddWalletCoins(5);
             nameplates?.HandleWorldEvent(e, at, client, view);
         }

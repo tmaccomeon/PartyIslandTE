@@ -240,10 +240,11 @@ namespace LobbySync.Demo.PartyIsland
             if (gx < 0 || gx >= GridW || gz < 0 || gz >= GridH) return HomeZone.Blocked;
             // 室内区：小屋四墙内部留足 0.8m 余量 (x 42..52, z -42..-32)
             if (gx >= 11 && gx <= 20 && gz >= 4 && gz <= 13) return HomeZone.Indoor;
-            // 庭院区 (x 31..40, z -46..-27)，保留西桥口与欢迎出生区 (gx <= 2, gz 11..13) 畅通
+            // 庭院区 (x 31..40, z -46..-27)，保留西桥口与欢迎出生区 (gx <= 2, gz 11..13) 及西南篝火区畅通
             if (gx <= 8)
             {
                 if (gx <= 2 && gz >= 11 && gz <= 13) return HomeZone.Blocked;
+                if (gx >= 4 && gx <= 6 && gz >= 0 && gz <= 1) return HomeZone.Blocked;
                 return HomeZone.Courtyard;
             }
             return HomeZone.Blocked;

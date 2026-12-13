@@ -98,25 +98,29 @@ namespace LobbySync.Demo.PartyIsland
             var specs = new[]
             {
                 (key: "opt_npc_robot", pos: new Vector3(3.8f, 0f, 3.6f), yaw: -135f, size: new Vector3(0.95f, 1.35f, 0.95f), label: "迎宾机器人小云", verb: "打招呼", kind: InteractKind.PropFlagSign),
-                (key: "opt_npc_jobee", pos: new Vector3(37.2f, 0f, 9.6f), yaw: -115f, size: new Vector3(0.95f, 1.55f, 0.95f), label: "乐园导游乔比", verb: "问路", kind: InteractKind.PropFlagSign),
-                (key: "opt_npc_zoya", pos: new Vector3(-12.5f, 0f, -29.0f), yaw: 180f, size: new Vector3(0.95f, 1.55f, 0.95f), label: "甜品店长佐娅", verb: "逛店", kind: InteractKind.PropMallShop),
-                (key: "opt_npc_larry", pos: new Vector3(12.5f, 0f, -39.6f), yaw: 0f, size: new Vector3(0.95f, 1.55f, 0.95f), label: "收宝掌柜拉里", verb: "买卖", kind: InteractKind.PropMallSell)
+                (key: "opt_npc_jobee", pos: new Vector3(37.5f, 0f, 10.65f), yaw: -115f, size: new Vector3(0.95f, 1.55f, 0.95f), label: "乐园导游乔比", verb: "问路", kind: InteractKind.PropFlagSign),
+                (key: "opt_npc_zoya", pos: new Vector3(-12.5f, 0f, -28.45f), yaw: 180f, size: new Vector3(0.95f, 1.55f, 0.95f), label: "甜品店长佐娅", verb: "逛店", kind: InteractKind.PropMallShop),
+                (key: "opt_npc_larry", pos: new Vector3(12.5f, 0f, -40.20f), yaw: 0f, size: new Vector3(0.95f, 1.55f, 0.95f), label: "收宝掌柜拉里", verb: "买卖", kind: InteractKind.PropMallSell)
             };
             for (int i = 0; i < specs.Length; i++)
             {
                 var sp = specs[i];
                 Transform npc = SpawnFit(sp.key, sp.pos, sp.yaw, sp.size);
                 if (npc == null) continue;
-                npc.SetParent(livingRoot, true);
+                var pivot = new GameObject("npc-pivot-" + sp.key).transform;
+                pivot.SetParent(livingRoot, false);
+                pivot.localPosition = new Vector3(sp.pos.x, 0f, sp.pos.z);
+                pivot.localRotation = Quaternion.Euler(0f, sp.yaw, 0f);
+                npc.SetParent(pivot, true);
                 livingNpcs.Add(new ResidentNpcAgent
                 {
-                    Root = npc,
-                    Origin = npc.localPosition,
+                    Root = pivot,
+                    Origin = pivot.localPosition,
                     BaseYaw = sp.yaw,
                     Phase = i * 1.45f
                 });
                 int arg = sp.kind == InteractKind.PropMallShop ? 1 : (sp.kind == InteractKind.PropMallSell ? 1 : 0);
-                RegisterInteractiveProp(sp.kind, sp.verb, sp.label, sp.pos, npc, 2.8f, 1.85f, arg);
+                RegisterInteractiveProp(sp.kind, sp.verb, sp.label, sp.pos, pivot, 2.8f, 1.85f, arg);
             }
         }
 
@@ -125,7 +129,7 @@ namespace LobbySync.Demo.PartyIsland
             // 西岛沙滩篝火区 & 6 号梦幻家园庭院篝火区（夜晚自动点燃卡通火焰并渐入柴火白噪音）
             Vector3[] spots =
             {
-                new Vector3(-46.5f, 0f, -6.0f),
+                new Vector3(-41.2f, 0f, -6.8f),
                 new Vector3(35.2f, 0f, -45.5f)
             };
             string[] names = { "西湾沙滩篝火", "庭院暖暖篝火" };
@@ -189,16 +193,16 @@ namespace LobbySync.Demo.PartyIsland
             // 六岛边缘礁石与草花柔化（严格放在可通行外围海崖与桥墩旁，绝不占用出生点与走廊）
             Vector4[] coastalRocks =
             {
-                new Vector4(-16.15f, -0.35f, -12.15f, 15f),
-                new Vector4(16.15f, -0.35f, -12.15f, -25f),
-                new Vector4(-16.15f, -0.35f, 12.15f, 45f),
-                new Vector4(16.15f, -0.35f, 12.15f, -55f),
-                new Vector4(-24.2f, -0.35f, 19.6f, 35f),
-                new Vector4(-24.2f, -0.35f, -19.6f, -30f),
-                new Vector4(21.8f, -0.35f, -20.5f, 20f),
-                new Vector4(-21.8f, -0.35f, -20.5f, -20f),
-                new Vector4(56.6f, -0.35f, -24.4f, 40f),
-                new Vector4(56.6f, -0.35f, -49.6f, -40f)
+                new Vector4(-16.7f, -0.35f, -12.7f, 15f),
+                new Vector4(16.7f, -0.35f, -12.7f, -25f),
+                new Vector4(-16.7f, -0.35f, 12.7f, 45f),
+                new Vector4(16.7f, -0.35f, 12.7f, -55f),
+                new Vector4(-23.6f, -0.35f, 20.2f, 35f),
+                new Vector4(-23.6f, -0.35f, -20.2f, -30f),
+                new Vector4(22.35f, -0.35f, -20.9f, 20f),
+                new Vector4(-22.35f, -0.35f, -20.9f, -20f),
+                new Vector4(57.15f, -0.35f, -23.9f, 40f),
+                new Vector4(57.15f, -0.35f, -50.1f, -40f)
             };
             for (int i = 0; i < coastalRocks.Length; i++)
             {

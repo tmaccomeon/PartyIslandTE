@@ -52,6 +52,7 @@ namespace LobbySync.Demo.PartyIsland
         }
 
         readonly PartyClient client;
+        public PartyClient Client => client;
         readonly PartySim sim;
         readonly PartyCatalog assets;
         /// <summary>资源目录只读暴露给 HUD/名牌层取贴图；写入和实例化仍由世界层统一负责。</summary>
@@ -64,9 +65,25 @@ namespace LobbySync.Demo.PartyIsland
         readonly List<InterpolatedVector3> platformPositions = new List<InterpolatedVector3>();
         readonly List<Transform> springs = new List<Transform>();
         readonly List<Transform> balloons = new List<Transform>();
+        readonly List<float> balloonBaseY = new List<float>();
         readonly List<Transform> swayers = new List<Transform>();
         readonly List<Vector2> swayState = new List<Vector2>();
         readonly List<Transform> treeModels = new List<Transform>();
+        readonly List<Vector3> treeBaseScales = new List<Vector3>();
+
+        void TrackBalloon(Transform t)
+        {
+            if (t == null) return;
+            balloons.Add(t);
+            balloonBaseY.Add(t.localPosition.y);
+        }
+
+        void TrackTree(Transform t)
+        {
+            if (t == null) return;
+            treeModels.Add(t);
+            treeBaseScales.Add(t.localScale);
+        }
         readonly List<Transform> rollers = new List<Transform>();
         readonly List<Transform> springHalos = new List<Transform>();
         readonly List<ScenePropSpot> dynamicProps = new List<ScenePropSpot>();
@@ -87,7 +104,13 @@ namespace LobbySync.Demo.PartyIsland
         readonly List<int> scratch = new List<int>();
         readonly System.Random decorRandom = new System.Random(7);
         Transform marker, interactBeacon;
+        ParkPolyline slidePolyline, waterSlidePolyline;
         Material interactBeaconMat;
+        Transform crownVisual, crownRing, turfBoardRoot;
+        readonly Transform[] turfTiles = new Transform[PartySim.TurfCount];
+        readonly Material[] turfTileMats = new Material[PartySim.TurfCount];
+        readonly float[] turfBounce = new float[PartySim.TurfCount];
+        Material crownRingMat;
         int highlightedPropIndex = -1;
         float bubbleMachineTimer, bubbleEmitTick;
         Transform handheldToyProp;
@@ -292,10 +315,10 @@ namespace LobbySync.Demo.PartyIsland
 
         public void Render(float alpha, float deltaTime)
         {
+            RenderPark(alpha, deltaTime);
             RenderActors(alpha, deltaTime);
             RenderPets(deltaTime);
             RenderProps(alpha, deltaTime);
-            RenderPark(alpha, deltaTime);
             renderAlpha = alpha;
             RenderDecor(deltaTime);
             UpdatePropBounces(deltaTime);
@@ -336,7 +359,8 @@ namespace LobbySync.Demo.PartyIsland
                 case InteractKind.PropTicketOffice:
                 case InteractKind.PropLighthouse:
                 case InteractKind.PropPianoGuide:
-                    return new Color(1.00f, 0.84f, 0.24f); // 金黄：宝箱/商场/街机/心愿/许愿池/彩虹钢琴
+                case InteractKind.PropArenaMode:
+                    return new Color(1.00f, 0.84f, 0.24f); // 金黄：宝箱/商场/街机/心愿/许愿池/彩虹钢琴/竞技场玩法牌
                 case InteractKind.PropHarvestFlower:
                 case InteractKind.PropHarvestMushroom:
                 case InteractKind.PropHarvestShell:
@@ -426,8 +450,9 @@ namespace LobbySync.Demo.PartyIsland
                    kind == InteractKind.PropHarvestShell || kind == InteractKind.PropHarvestGem;
         }
 
-        public void RegisterInteractiveProp(InteractKind kind, string verb, string name, Vector3 pos, Transform visual = null, float radius = 2.6f, float beaconHeight = 1.45f, int param = 0, bool minor = false, float seatYaw = float.NaN)
+        public void RegisterInteractiveProp(InteractKind kind, string verb, string name, Vector3 pos, Transform visual = null, float radius = 2.6f, float beaconHeight = 1.45f, int param = 0, bool minor = false, float seatYaw = float.NaN, bool hasSolidCollider = false)
         {
+            bool harvest = IsHarvestableKind(kind);
             dynamicProps.Add(new ScenePropSpot
             {
                 Kind = kind,
@@ -443,7 +468,8 @@ namespace LobbySync.Demo.PartyIsland
                 BaseRot = visual != null ? visual.localRotation : Quaternion.identity,
                 BounceTimer = 0f,
                 NextRewardTime = 0f,
-                HideOnCooldown = IsHarvestableKind(kind),
+                HideOnCooldown = harvest && !hasSolidCollider,
+                DimOnCooldown = harvest && hasSolidCollider,
                 SeatYaw = float.IsNaN(seatYaw) ? (visual != null ? visual.eulerAngles.y : 0f) : seatYaw
             });
         }
@@ -682,6 +708,23 @@ namespace LobbySync.Demo.PartyIsland
                         spot.Visual.gameObject.SetActive(true);
                         spot.BounceTimer = 0.45f;
                         fx?.Emit("dressup", spot.Pos + Vector3.up * 0.35f, 4);
+                        dirty = true;
+                    }
+                }
+                else if (spot.DimOnCooldown && spot.Visual != null)
+                {
+                    bool cooling = Time.time < spot.NextRewardTime;
+                    if (cooling && !spot.WasHidden)
+                    {
+                        spot.WasHidden = true;
+                        spot.Visual.localScale = spot.BaseScale * 0.84f;
+                        dirty = true;
+                    }
+                    else if (!cooling && spot.WasHidden)
+                    {
+                        spot.WasHidden = false;
+                        spot.BounceTimer = 0.38f;
+                        fx?.Emit("dressup", spot.Pos + Vector3.up * 0.45f, 4);
                         dirty = true;
                     }
                 }

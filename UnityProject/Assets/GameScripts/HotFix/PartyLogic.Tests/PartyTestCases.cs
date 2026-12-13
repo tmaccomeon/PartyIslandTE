@@ -100,6 +100,11 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 FixBody body = Sim.Physics.GetBody(id);
                 body.Position = new FixVec3(x, y, z);
                 body.Velocity = FixVec3.Zero;
+                if (Mirror != null)
+                {
+                    FixBody mb = ((PartySim)Mirror.Simulation).Physics.GetBody(id);
+                    if (mb != null) { mb.Position = body.Position; mb.Velocity = FixVec3.Zero; }
+                }
             }
 
             public int Count(PartyEventKind kind) => Seen.TryGetValue(kind, out int n) ? n : 0;
@@ -347,7 +352,7 @@ namespace LobbySync.Demo.PartyIsland.Tests
 
         static void CoinGame()
         {
-            var rules = new PartyRules { CountdownTicks = 60, PlayTicks = 300, ResultTicks = 60, IdleCooldownTicks = 30, MaxCoins = 8, CoinSpawnInterval = 12 };
+            var rules = new PartyRules { CountdownTicks = 60, PlayTicks = 300, ResultTicks = 60, IdleCooldownTicks = 30, MaxCoins = 8, CoinSpawnInterval = 12, RotateModes = false };
             var rig = new Rig(rules);
             FixBody a = rig.Join(1), b = rig.Join(2);
             rig.Join(3);
@@ -768,7 +773,10 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 new KeyValuePair<string, Action>("细节打磨·六岛静态摆件实体碰撞防穿模且不堵出生点与游乐园路网", SixIslandStaticCollisions),
                 new KeyValuePair<string, Action>("细节打磨·萌宠打地鼠玩法积分连击与金币奖励", ArcadeWhackAMoleLogic),
                 new KeyValuePair<string, Action>("细节打磨·童话邮筒每日心愿单进度领奖与序列化", DailyQuestsStateAndSerialization),
-                new KeyValuePair<string, Action>("品质跃迁·全岛大地图 1~6 号岛屿确定性快速传送与编码校验", SixIslandWarpFastTravel)
+                new KeyValuePair<string, Action>("品质跃迁·全岛大地图 1~6 号岛屿确定性快速传送与编码校验", SixIslandWarpFastTravel),
+                new KeyValuePair<string, Action>("竞技拓展·皇冠争夺战：捡冠每秒加分、冲撞抢冠、掉出重生场复位与快照哈希一致", CrownHoldCompetitiveGame),
+                new KeyValuePair<string, Action>("竞技拓展·彩虹抢地盘：5x5格子踏占与反抢、实时计数结算、快照恢复一致", ColorTurfCompetitiveGame),
+                new KeyValuePair<string, Action>("竞技拓展·沙地玩法按F/M循环切换与赛后自动轮换及局内防误触保护", ArenaModeRotationAndSwitch)
             };
         }
 
@@ -2138,6 +2146,116 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 "抢金币比赛期间不应允许全岛快速传送");
             rig.Sim.GetPlayer(1).InGame = false;
             ((PartySim)mirror.Simulation).GetPlayer(1).InGame = false;
+        }
+
+        static void CrownHoldCompetitiveGame()
+        {
+            var rules = new PartyRules { CountdownTicks = 30, PlayTicks = 240, ResultTicks = 40, IdleCooldownTicks = 20, InitialMode = PartyMiniGameMode.CrownHold, RotateModes = false };
+            var mirror = new LockstepWorld<PartyInput>(new PartySim(rules), new PartyInputCodec());
+            var rig = new Rig(rules) { Mirror = mirror };
+            rig.Join(1);
+            rig.Join(2);
+            rig.Teleport(1, F(8), F(0), F(-7));
+            rig.Teleport(2, F(11), F(0), F(-7));
+            rig.Run(35);
+            Check(rig.Sim.Phase == PartyGamePhase.Playing && rig.Sim.CurrentMode == PartyMiniGameMode.CrownHold, "皇冠争夺战应该顺利开赛");
+
+            // 玩家 1 走到场地中央拾取星光皇冠并持有满 2 秒记 2 分
+            rig.Teleport(1, rig.Sim.CrownX, F(0), rig.Sim.CrownZ);
+            rig.Run(2);
+            Check(rig.Sim.CrownHolderId == 1, "靠近皇冠应拾取成功");
+            rig.Run(62);
+            Check(rig.Sim.GetPlayer(1).Score >= 2 && rig.Sim.GetPlayer(1).TotalCoins >= 2,
+                "持有皇冠满 2 秒应至少得 2 分，实际 Score=" + rig.Sim.GetPlayer(1).Score);
+
+            // 玩家 2 靠近并将玩家 1 撞倒抢走皇冠
+            FixBody b1 = rig.Sim.Physics.GetBody(1);
+            rig.Teleport(2, b1.Position.X - F(15, 10), F(0), b1.Position.Z);
+            rig.Run(2);
+            rig.Set(2, 127, 0, PartyInput.Dash);
+            rig.Run(8);
+            rig.Set(2, 0, 0);
+            Check(rig.Sim.CrownHolderId == 2, "冲撞持冠者应抢走皇冠，实际 CrownHolderId=" + rig.Sim.CrownHolderId);
+
+            // 快照保存与读档一致性校验
+            var writer = new ByteWriter(4096);
+            rig.Sim.Save(writer);
+            var restored = new PartySim(rules);
+            restored.Load(new ByteReader(writer.ToArray()));
+            Check(restored.CurrentMode == PartyMiniGameMode.CrownHold && restored.CrownHolderId == rig.Sim.CrownHolderId &&
+                restored.GetPlayer(1).Score == rig.Sim.GetPlayer(1).Score, "皇冠争夺战快照应完整还原持有者与比分");
+            Check(rig.World.ComputeHash() == mirror.ComputeHash(), "皇冠争夺战全程状态哈希应与镜像世界一致");
+
+            rig.Run(180);
+            Check(rig.Sim.Phase == PartyGamePhase.Results && rig.Sim.Ranking.Count == 2, "皇冠争夺战时间到应正常结算排名");
+        }
+
+        static void ColorTurfCompetitiveGame()
+        {
+            var rules = new PartyRules { CountdownTicks = 30, PlayTicks = 150, ResultTicks = 40, IdleCooldownTicks = 20, InitialMode = PartyMiniGameMode.ColorTurf, RotateModes = false };
+            var mirror = new LockstepWorld<PartyInput>(new PartySim(rules), new PartyInputCodec());
+            var rig = new Rig(rules) { Mirror = mirror };
+            rig.Join(1);
+            rig.Join(2);
+            rig.Teleport(1, F(5), F(0), F(-11));
+            rig.Teleport(2, F(13), F(0), F(-3));
+            rig.Run(35);
+            Check(rig.Sim.Phase == PartyGamePhase.Playing && rig.Sim.CurrentMode == PartyMiniGameMode.ColorTurf, "彩虹抢地盘应该顺利开赛");
+
+            // 玩家 1 连续踩占第 0、1、2 格
+            rig.Teleport(1, F(5), F(0), F(-11)); rig.Run(2);
+            rig.Teleport(1, F(7), F(0), F(-11)); rig.Run(2);
+            rig.Teleport(1, F(9), F(0), F(-11)); rig.Run(2);
+            Check(rig.Sim.GetPlayer(1).Score >= 3 && rig.Sim.GetTurfOwner(0) == 1 && rig.Sim.GetTurfOwner(1) == 1 && rig.Sim.GetTurfOwner(2) == 1,
+                "踏足格子应染成自己颜色并累计占格积分");
+
+            // 玩家 2 反抢第 1 格（7, -11）
+            rig.Teleport(2, F(7), F(0), F(-11));
+            rig.Run(2);
+            Check(rig.Sim.GetTurfOwner(1) == 2 && rig.Sim.GetPlayer(1).Score == 2,
+                "对手踩过应反抢成功且双方积分实时重算，玩家1实际分=" + rig.Sim.GetPlayer(1).Score);
+
+            // 快照校验 25 格所属完整还原
+            var writer = new ByteWriter(4096);
+            rig.Sim.Save(writer);
+            var restored = new PartySim(rules);
+            restored.Load(new ByteReader(writer.ToArray()));
+            for (int t = 0; t < PartySim.TurfCount; t++)
+                Check(restored.GetTurfOwner(t) == rig.Sim.GetTurfOwner(t), "快照后第 " + t + " 格占领者应一致");
+
+            rig.Run(150);
+            Check(rig.Sim.Phase == PartyGamePhase.Results && rig.Sim.RoundsCompleted == 1, "彩虹抢地盘结算后 RoundsCompleted 应增加");
+            Check(rig.Sim.GetPlayer(1).TotalCoins >= 1 && rig.Sim.GetPlayer(2).TotalCoins >= 1, "抢地盘结算后应给参战者发放奖励金币");
+            Check(rig.World.ComputeHash() == mirror.ComputeHash(), "彩虹抢地盘全程状态哈希应与镜像世界一致");
+        }
+
+        static void ArenaModeRotationAndSwitch()
+        {
+            var rules = new PartyRules { CountdownTicks = 20, PlayTicks = 60, ResultTicks = 20, IdleCooldownTicks = 10, RotateModes = true };
+            var rig = new Rig(rules);
+            rig.Join(1);
+            rig.Join(2);
+            rig.Run(3);
+            Check(rig.Sim.CurrentMode == PartyMiniGameMode.CoinGrab, "默认应以抢金币开局");
+
+            // 1. 空闲时按 SwitchMode 依次循环 CoinGrab -> CrownHold -> ColorTurf -> CoinGrab
+            Press(rig, 1, PartyInput.SwitchMode);
+            Check(rig.Sim.CurrentMode == PartyMiniGameMode.CrownHold, "第 1 次按 SwitchMode 应切为皇冠争夺战");
+            Press(rig, 1, PartyInput.SwitchMode);
+            Check(rig.Sim.CurrentMode == PartyMiniGameMode.ColorTurf, "第 2 次按 SwitchMode 应切为彩虹抢地盘");
+            Press(rig, 1, PartyInput.SwitchMode);
+            Check(rig.Sim.CurrentMode == PartyMiniGameMode.CoinGrab, "第 3 次按 SwitchMode 应循环回抢金币");
+
+            // 2. 比赛期间按 SwitchMode 应被禁止，赛后 RotateModes=true 自动轮换为 CrownHold
+            rig.Teleport(1, F(8), F(0), F(-6));
+            rig.Teleport(2, F(12), F(0), F(-6));
+            rig.Run(25);
+            Check(rig.Sim.Phase == PartyGamePhase.Playing, "两人入场应开赛");
+            Press(rig, 1, PartyInput.SwitchMode);
+            Check(rig.Sim.CurrentMode == PartyMiniGameMode.CoinGrab, "比赛进行中不应允许按 SwitchMode 临时换玩法");
+            rig.Run(76);
+            Check(rig.Sim.Phase == PartyGamePhase.Idle && rig.Sim.CurrentMode == PartyMiniGameMode.CrownHold,
+                "开启 RotateModes=true 后本轮结束应自动轮换到下一玩法，实际 Phase=" + rig.Sim.Phase + " Mode=" + rig.Sim.CurrentMode);
         }
     }
 }

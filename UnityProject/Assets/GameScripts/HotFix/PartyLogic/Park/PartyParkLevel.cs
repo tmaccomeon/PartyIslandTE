@@ -185,7 +185,7 @@ namespace LobbySync.Demo.PartyIsland
         // 水滑梯
         public static readonly FixVec3[] WaterSlidePath =
         {
-            P(5825, 360, -620), P(5850, 310, -760), P(5930, 260, -900), P(6060, 210, -1030),
+            P(5825, 360, -620), P(5836, 358, -706), P(5862, 304, -790), P(5930, 260, -900), P(6060, 210, -1030),
             P(6220, 160, -1140), P(6380, 110, -1260), P(6520, 70, -1390), P(6620, 40, -1520), P(6680, 20, -1640)
         };
         public static readonly Fix64[] WaterSlideCumulative;
@@ -378,7 +378,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             const int g = ParkGroup.House;
             BuildShell(b, doors, g, 3600, -2000, 4400, -1300, true, 4000);
-            Add(b, ParkBlockKind.Furniture, g, 3640, 0, -1960, 3840, 50, -1820);   // 床
+            Add(b, ParkBlockKind.Furniture, g, 3660, 0, -1955, 3820, 60, -1825);   // 床（对齐 90° 旋转 opt_brbed）
             Add(b, ParkBlockKind.Furniture, g, 4100, 0, -1850, 4220, 75, -1730);   // 桌
             AddChair(b, seats, g, 4050, -1790, 90);
             AddChair(b, seats, g, 4270, -1790, 270);
@@ -458,9 +458,11 @@ namespace LobbySync.Demo.PartyIsland
         static ParkSwing[] BuildSwings(List<ParkBlock> b, List<ParkTrigger> t)
         {
             const int g = ParkGroup.Swing;
-            // 架子：两根立柱 + 3 米高的横梁；秋千前后（±Z）摆
-            Add(b, ParkBlockKind.Frame, g, 4840, 0, -710, 4860, 310, -690);
-            Add(b, ParkBlockKind.Frame, g, 5340, 0, -710, 5360, 310, -690);
+            // 架子：两根立柱（含前后八字落地脚）+ 3 米高横梁；秋千前后（±Z）摆
+            Add(b, ParkBlockKind.Frame, g, 4840, 0, -770, 4860, 150, -630);
+            Add(b, ParkBlockKind.Frame, g, 5340, 0, -770, 5360, 150, -630);
+            Add(b, ParkBlockKind.Frame, g, 4840, 150, -710, 4860, 310, -690);
+            Add(b, ParkBlockKind.Frame, g, 5340, 150, -710, 5360, 310, -690);
             Add(b, ParkBlockKind.Frame, g, 4860, 290, -710, 5340, 310, -690);
             var swings = new ParkSwing[2];
             for (int i = 0; i < 2; i++)
@@ -495,8 +497,9 @@ namespace LobbySync.Demo.PartyIsland
         static WaterArea[] BuildWaterPark(List<ParkBlock> b, List<ParkTrigger> t)
         {
             const int g = ParkGroup.WaterPark;
-            // 池壁：一圈 1 米宽、顶面和地面齐平的池沿（可以在上面走）
-            Add(b, ParkBlockKind.PoolWall, g, 5600, -200, -500, 7400, 0, -400);
+            // 池壁：一圈 1 米宽、顶面和地面齐平的池沿；北壁在水滑梯塔台 (5700..5950) 处断开避免共面闪烁
+            Add(b, ParkBlockKind.PoolWall, g, 5600, -200, -500, 5700, 0, -400);
+            Add(b, ParkBlockKind.PoolWall, g, 5950, -200, -500, 7400, 0, -400);
             Add(b, ParkBlockKind.PoolWall, g, 5600, -200, -2000, 7400, 0, -1900);
             Add(b, ParkBlockKind.PoolWall, g, 5600, -200, -1900, 5700, 0, -500);
             Add(b, ParkBlockKind.PoolWall, g, 7300, -200, -1900, 7400, 0, -500);

@@ -88,10 +88,10 @@ namespace LobbySync.Demo.PartyIsland
             SurfaceVelocity = new FixVec3(C(-400), Fix64.Zero, Fix64.Zero)
         };
 
-        // 浮台/天梯参数：下端沉入 y=2.0 以下，上端抬升到 y=5.2 以上 0.2m
+        // 浮台/天梯参数：下端仅略高于 y=2.0 防共面闪烁，Z 终止于 45.65 防撞上层甲板 (z >= 46.0)
         public static readonly FixVec3 SkyElevatorSize = P(220, 50, 220);
-        public static readonly FixVec3 SkyElevatorFrom = P(-300, 150, 4400);
-        public static readonly FixVec3 SkyElevatorTo = P(-300, 490, 4400);
+        public static readonly FixVec3 SkyElevatorFrom = P(-300, 151, 4345);
+        public static readonly FixVec3 SkyElevatorTo = P(-300, 490, 4345);
         public const int SkyElevatorPeriodTicks = 240;
 
         static PartyArchipelagoLevel()
@@ -117,8 +117,10 @@ namespace LobbySync.Demo.PartyIsland
             // 西侧防浪礁石堤 & 瀑布岩壁
             Add(list, ArchipelagoBlockKind.Reef, -6600, -200, -1200, -6300, 0, 1200);
             Add(list, ArchipelagoBlockKind.Reef, -6600, 0, 500, -6320, 420, 1000);
-            // 沙滩下水缓坡台阶 (-0.3m)、浅水区 (-0.6m)、深水泳池区 (-1.6m)
-            Add(list, ArchipelagoBlockKind.LagoonFloor, -4600, -200, -1000, -4400, -30, 1000);
+            // 沙滩下水缓坡台阶（全宽 z=-12..12 分级缓降，消除两侧悬崖空气墙）与深水区 (-1.6m)
+            Add(list, ArchipelagoBlockKind.LagoonFloor, -4520, -200, -1200, -4400, -15, 1200);
+            Add(list, ArchipelagoBlockKind.LagoonFloor, -4720, -200, -1200, -4520, -30, 1200);
+            Add(list, ArchipelagoBlockKind.LagoonFloor, -4920, -200, -1200, -4720, -45, 1200);
             Add(list, ArchipelagoBlockKind.LagoonFloor, -5100, -200, -1200, -4400, -60, 1200);
             Add(list, ArchipelagoBlockKind.LagoonFloor, -6300, -200, -1200, -5100, -160, 1200);
             // 海湾中央木质浮台/跳水台 (y=-0.2..0.35)
@@ -135,10 +137,12 @@ namespace LobbySync.Demo.PartyIsland
             Add(list, ArchipelagoBlockKind.SkyStep, -200, 0, 2500, 200, 150, 2800);
             // 下层天空浮岛：热气球港湾广场 (y = 2.0)
             Add(list, ArchipelagoBlockKind.SkyDeck, -1400, 100, 2800, 1800, 200, 4600);
-            // 上层观景浮岛 (y = 5.2)
+            // 上层观景浮岛 (y = 5.2) 与东西两侧伴生浮空迷你绿洲
             Add(list, ArchipelagoBlockKind.SkyDeck, -800, 420, 4600, 1200, 520, 6000);
-            // 观景灯塔底座高台 (y = 8.4)
-            Add(list, ArchipelagoBlockKind.Tower, 0, 520, 5400, 400, 840, 5800);
+            Add(list, ArchipelagoBlockKind.SkyDeck, -2200, 280, 4500, -1650, 400, 5050);
+            Add(list, ArchipelagoBlockKind.SkyDeck, 1650, 360, 4650, 2250, 480, 5250);
+            // 观景灯塔底座高台 (y = 8.4，西侧留宽裕平台边沿)
+            Add(list, ArchipelagoBlockKind.Tower, -120, 520, 5400, 400, 840, 5800);
 
             // ---- 3. 南侧：阳光商场岛 (x -22..22, z -52..-20) ----
             Add(list, ArchipelagoBlockKind.Bridge, -300, -60, -2000, 50, 0, -1200);
@@ -159,7 +163,8 @@ namespace LobbySync.Demo.PartyIsland
             Add(list, ArchipelagoBlockKind.PropSolid, 4080, 0, -3500, 4120, 360, -3080); // 西墙北段
             Add(list, ArchipelagoBlockKind.PropSolid, 4080, 0, -4320, 4120, 360, -3900); // 西墙南段
             Add(list, ArchipelagoBlockKind.PropSolid, 2990, 0, -3810, 3070, 140, -3710); // 庭院小邮箱
-            Add(list, ArchipelagoBlockKind.PropSolid, 2980, 0, -3110, 3100, 210, -2990); // 布置家园路牌
+            Add(list, ArchipelagoBlockKind.PropSolid, 2920, 0, -3140, 3160, 220, -2960); // 布置家园路牌
+            Add(list, ArchipelagoBlockKind.PropSolid, 3466, 0, -4606, 3574, 72, -4494);  // 庭院暖暖篝火
 
             // ---- 5. 南岛商场建筑/喷泉/长椅 与 六岛全部静态摆件实体碰撞（零穿模治理） ----
             AddMallColliders(list);
@@ -184,44 +189,46 @@ namespace LobbySync.Demo.PartyIsland
             Add(list, ArchipelagoBlockKind.PropSolid, -365, 0, -2160, -265, 360, -2040);
             Add(list, ArchipelagoBlockKind.PropSolid, 15, 0, -2160, 115, 360, -2040);
 
-            // 1号店：甜甜甜品屋（西北角，建筑+前摊柜台）
-            Add(list, ArchipelagoBlockKind.PropSolid, -1550, 0, -2800, -950, 350, -2400);
-            Add(list, ArchipelagoBlockKind.PropSolid, -1400, 0, -3050, -1100, 120, -2910);
+            // 1号店：甜甜甜品屋（西北角，贴合实际视觉包围盒）
+            Add(list, ArchipelagoBlockKind.PropSolid, -1456, 0, -2790, -1044, 284, -2410);
+            Add(list, ArchipelagoBlockKind.PropSolid, -1400, 0, -3050, -1100, 125, -2910);
 
-            // 2号店：奇趣玩具城（东北角，建筑+前摊柜台）
-            Add(list, ArchipelagoBlockKind.PropSolid, 950, 0, -2800, 1550, 350, -2400);
-            Add(list, ArchipelagoBlockKind.PropSolid, 1100, 0, -3050, 1400, 120, -2910);
+            // 2号店：奇趣玩具城（东北角，解放前方 toyPile / toyHammer）
+            Add(list, ArchipelagoBlockKind.PropSolid, 1200, 0, -2790, 1300, 323, -2410);
+            Add(list, ArchipelagoBlockKind.PropSolid, 1100, 0, -3050, 1400, 125, -2910);
 
-            // 3号店：梦幻精品馆（西南角，建筑+前摊柜台）
-            Add(list, ArchipelagoBlockKind.PropSolid, -1550, 0, -4500, -950, 350, -4050);
-            Add(list, ArchipelagoBlockKind.PropSolid, -1400, 0, -3950, -1100, 120, -3810);
+            // 3号店：梦幻精品馆（西南角）
+            Add(list, ArchipelagoBlockKind.PropSolid, -1540, 0, -4385, -960, 341, -4165);
+            Add(list, ArchipelagoBlockKind.PropSolid, -1400, 0, -3950, -1100, 125, -3810);
 
-            // 4号店：萌宠零食与收购站（东南角，建筑+前摊售货亭）
-            Add(list, ArchipelagoBlockKind.PropSolid, 950, 0, -4500, 1550, 350, -4050);
-            Add(list, ArchipelagoBlockKind.PropSolid, 1100, 0, -3950, 1400, 150, -3810);
+            // 4号店：萌宠零食与收购站（东南角）
+            Add(list, ArchipelagoBlockKind.PropSolid, 1154, 0, -4446, 1346, 360, -4104);
+            Add(list, ArchipelagoBlockKind.PropSolid, 1100, 0, -3950, 1400, 125, -3810);
 
             // 中央许愿喷泉池壁与中心金色雕像柱
             Add(list, ArchipelagoBlockKind.PropSolid, -240, 0, -3640, 240, 75, -3160);
-            Add(list, ArchipelagoBlockKind.PropSolid, -90, 75, -3490, 90, 300, -3310);
+            Add(list, ArchipelagoBlockKind.PropSolid, -78, 75, -3478, 78, 225, -3322);
 
             // 南端萌趣百货大楼地标
-            Add(list, ArchipelagoBlockKind.PropSolid, -750, 0, -5120, 750, 450, -4620);
+            Add(list, ArchipelagoBlockKind.PropSolid, -394, 0, -5110, 394, 289, -4630);
 
-            // 商场自动售货机、广场长椅、四季树干、路灯、欢迎牌、路牌与玩具城展示道具
+            // 商场自动售货机、广场长椅、四季树干、路灯、欢迎牌、路牌、驻场NPC与玩具城展示道具
             Add(list, ArchipelagoBlockKind.PropSolid, -780, 0, -3420, -660, 210, -3280);
             Add(list, ArchipelagoBlockKind.PropSolid, 660, 0, -3420, 780, 210, -3280);
-            Add(list, ArchipelagoBlockKind.PropSolid, -520, 0, -2640, -380, 95, -2520);
-            Add(list, ArchipelagoBlockKind.PropSolid, 220, 0, -2640, 360, 95, -2520);
+            Add(list, ArchipelagoBlockKind.PropSolid, -530, 0, -2609, -370, 36, -2551);
+            Add(list, ArchipelagoBlockKind.PropSolid, 210, 0, -2609, 370, 36, -2551);
             Add(list, ArchipelagoBlockKind.PropSolid, -1935, 0, -2435, -1865, 220, -2365);
             Add(list, ArchipelagoBlockKind.PropSolid, 1865, 0, -2435, 1935, 220, -2365);
             Add(list, ArchipelagoBlockKind.PropSolid, -1935, 0, -4835, -1865, 220, -4765);
             Add(list, ArchipelagoBlockKind.PropSolid, 1865, 0, -4835, 1935, 220, -4765);
-            Add(list, ArchipelagoBlockKind.PropSolid, 155, 0, -2255, 215, 190, -2185);  // 欢迎牌
-            Add(list, ArchipelagoBlockKind.PropSolid, 2020, 0, -3085, 2100, 195, -3015); // 东桥路牌
+            Add(list, ArchipelagoBlockKind.PropSolid, 115, 0, -2255, 255, 165, -2185);   // 欢迎牌
+            Add(list, ArchipelagoBlockKind.PropSolid, 1930, 0, -3130, 2190, 220, -2970); // 东桥路牌
+            Add(list, ArchipelagoBlockKind.PropSolid, -1284, 0, -2879, -1216, 155, -2811); // Zoya NPC
+            Add(list, ArchipelagoBlockKind.PropSolid, 1216, 0, -4054, 1284, 155, -3986);   // Larry NPC
             int[,] mallLamps = { { -550, -2580 }, { 420, -2580 }, { -680, -3950 }, { 680, -3950 } };
             for (int i = 0; i < mallLamps.GetLength(0); i++)
                 Add(list, ArchipelagoBlockKind.PropSolid, mallLamps[i, 0] - 18, 0, mallLamps[i, 1] - 18, mallLamps[i, 0] + 18, 250, mallLamps[i, 1] + 18);
-            int[,] mallToys = { { 1020, -2980 }, { 1480, -2980 } };
+            int[,] mallToys = { { 1020, -2980 }, { 1480, -2980 }, { 1460, -2720 }, { 1020, -2720 } };
             for (int i = 0; i < mallToys.GetLength(0); i++)
                 Add(list, ArchipelagoBlockKind.PropSolid, mallToys[i, 0] - 42, 0, mallToys[i, 1] - 42, mallToys[i, 0] + 42, 100, mallToys[i, 1] + 42);
         }
@@ -230,51 +237,58 @@ namespace LobbySync.Demo.PartyIsland
         {
             // 主城重要摆件（严格避开 PartyReplay 回放路线与机器人走廊）
             Add(list, ArchipelagoBlockKind.PropSolid, 640, 0, 300, 840, 200, 490);         // 萌宠小屋
-            Add(list, ArchipelagoBlockKind.PropSolid, -500, 0, 345, -390, 210, 415);      // 换装镜
+            Add(list, ArchipelagoBlockKind.PropSolid, -525, 0, 311, -365, 187, 449);      // 换装镜
             Add(list, ArchipelagoBlockKind.PropSolid, -640, 0, 810, -440, 250, 1020);     // 主城西北嘉年华帐篷
-            Add(list, ArchipelagoBlockKind.PropSolid, 1080, 0, 880, 1320, 250, 1120);     // 主城东北嘉年华帐篷
-            Add(list, ArchipelagoBlockKind.PropSolid, 440, 0, 820, 680, 220, 980);        // 主城北小摊
-            Add(list, ArchipelagoBlockKind.PropSolid, -710, 0, -950, -530, 100, -810);    // 主城西南野餐桌
-            Add(list, ArchipelagoBlockKind.PropSolid, -625, 0, 290, -535, 95, 430);       // 广场长椅
+            Add(list, ArchipelagoBlockKind.PropSolid, 880, 0, 924, 1120, 96, 1076);      // 主城东北嘉年华帐篷
+            Add(list, ArchipelagoBlockKind.PropSolid, -695, 0, -950, -545, 48, -810);    // 主城西南野餐桌
+            Add(list, ArchipelagoBlockKind.PropSolid, -625, 0, 290, -535, 38, 430);       // 广场长椅
             Add(list, ArchipelagoBlockKind.PropSolid, -475, 0, -475, -425, 240, -425);    // 主城西路灯
-            Add(list, ArchipelagoBlockKind.PropSolid, 425, 0, 355, 475, 240, 405);        // 主城东路灯
+            Add(list, ArchipelagoBlockKind.PropSolid, 602, 0, 740, 638, 250, 780);        // 主城东路灯
             Add(list, ArchipelagoBlockKind.PropSolid, 655, 0, -205, 705, 340, -155);      // 竞技场拱门左柱
             Add(list, ArchipelagoBlockKind.PropSolid, 1095, 0, -205, 1145, 340, -155);    // 竞技场拱门右柱
-            Add(list, ArchipelagoBlockKind.PropSolid, 348, 0, -155, 388, 145, -115);      // 抢金币告示牌（避开 (3,0,-1) 出生点）
+            Add(list, ArchipelagoBlockKind.PropSolid, 275, 0, -165, 461, 165, -105);      // 竞技场告示牌
             Add(list, ArchipelagoBlockKind.PropSolid, 265, 0, -545, 355, 95, -455);       // 竞技场宝箱
             Add(list, ArchipelagoBlockKind.PropSolid, 2805, 0, 205, 2895, 95, 295);       // 东岸小岛宝箱
             Add(list, ArchipelagoBlockKind.PropSolid, 2430, 0, 270, 2530, 110, 370);      // 东岛晶石堆
-            Add(list, ArchipelagoBlockKind.PropSolid, -485, 0, -1165, -335, 180, -1115);  // 南桥指路牌
+            Add(list, ArchipelagoBlockKind.PropSolid, -535, 0, -1205, -285, 220, -1075);  // 南桥指路牌
             Add(list, ArchipelagoBlockKind.PropSolid, -1245, 300, -1020, -1105, 500, -860); // 西高台帐篷
-            Add(list, ArchipelagoBlockKind.PropSolid, -1445, 300, -1045, -1355, 390, -955); // 西高台宝箱
-            Add(list, ArchipelagoBlockKind.PropSolid, -1480, 300, -1085, -1040, 395, -1035); // 西高台南围栏
-            Add(list, ArchipelagoBlockKind.PropSolid, -1485, 300, -1060, -1435, 395, -530);  // 西高台西围栏
+            Add(list, ArchipelagoBlockKind.PropSolid, -1425, 300, -1025, -1335, 390, -935); // 西高台宝箱
+            Add(list, ArchipelagoBlockKind.PropSolid, -1480, 300, -1070, -1040, 340, -1048); // 西高台南围栏
+            Add(list, ArchipelagoBlockKind.PropSolid, -1470, 300, -1060, -1448, 340, -530);  // 西高台西围栏
             Add(list, ArchipelagoBlockKind.PropSolid, -1445, 100, 655, -1345, 200, 855);     // 西中台双木桶
             Add(list, ArchipelagoBlockKind.PropSolid, -230, 0, 1070, -170, 100, 1130);       // 北门绿篱左
             Add(list, ArchipelagoBlockKind.PropSolid, 170, 0, 1070, 230, 100, 1130);         // 北门绿篱右
-            Add(list, ArchipelagoBlockKind.PropSolid, 1555, 0, 156, 1585, 120, 182);         // 渡船西栈桥北柱
-            Add(list, ArchipelagoBlockKind.PropSolid, 1555, 0, -182, 1585, 120, -156);       // 渡船西栈桥南柱
-            Add(list, ArchipelagoBlockKind.PropSolid, 2415, 0, 156, 2445, 120, 182);         // 渡船东栈桥北柱
-            Add(list, ArchipelagoBlockKind.PropSolid, 2415, 0, -182, 2445, 120, -156);       // 渡船东栈桥南柱
+            Add(list, ArchipelagoBlockKind.PropSolid, 1555, 0, 145, 1585, 120, 175);         // 渡船西栈桥北柱
+            Add(list, ArchipelagoBlockKind.PropSolid, 1555, 0, -175, 1585, 120, -145);       // 渡船西栈桥南柱
+            Add(list, ArchipelagoBlockKind.PropSolid, 2415, 0, 145, 2445, 120, 175);         // 渡船东栈桥北柱
+            Add(list, ArchipelagoBlockKind.PropSolid, 2415, 0, -175, 2445, 120, -145);       // 渡船东栈桥南柱
+            Add(list, ArchipelagoBlockKind.PropSolid, 348, 0, 326, 412, 135, 394);           // 主城机器人小云
+            Add(list, ArchipelagoBlockKind.PropSolid, 1185, 0, 95, 1255, 145, 135);          // 钢琴点歌台
+            Add(list, ArchipelagoBlockKind.PropSolid, -625, 0, 478, 425, 24, 498);           // 主传送带南护栏
+            Add(list, ArchipelagoBlockKind.PropSolid, -625, 0, 702, 425, 24, 722);           // 主传送带北护栏
+            Add(list, ArchipelagoBlockKind.PropSolid, -2415, 0, 202, -1585, 20, 218);        // 西传送带南护栏
+            Add(list, ArchipelagoBlockKind.PropSolid, -2415, 0, 422, -1585, 20, 438);        // 西传送带北护栏
+            Add(list, ArchipelagoBlockKind.PropSolid, 1430, 0, 495, 1610, 210, 545);         // 主城前往游乐园路牌
 
             // 西侧海滨嘉年华岛建筑/拱门柱/棕榈/遮阳伞/球网柱/彩旗/礁石
             Add(list, ArchipelagoBlockKind.PropSolid, -2560, 0, -220, -2480, 400, -130); // 红拱门南柱
             Add(list, ArchipelagoBlockKind.PropSolid, -2560, 0, 130, -2480, 400, 220);   // 红拱门北柱
-            Add(list, ArchipelagoBlockKind.PropSolid, -3010, 0, 560, -2690, 310, 880);   // 帐篷4
-            Add(list, ArchipelagoBlockKind.PropSolid, -4110, 0, 520, -3790, 310, 840);   // 帐篷5
-            Add(list, ArchipelagoBlockKind.PropSolid, -2820, 0, 1380, -2620, 250, 1660); // 摊位2
-            Add(list, ArchipelagoBlockKind.PropSolid, -4150, 0, 1380, -3950, 250, 1660); // 摊位3
-            Add(list, ArchipelagoBlockKind.PropSolid, -2800, 0, -700, -2560, 260, -460); // 嘉年华售票亭
+            Add(list, ArchipelagoBlockKind.PropSolid, -2930, 0, 640, -2770, 320, 800);   // 帐篷4
+            Add(list, ArchipelagoBlockKind.PropSolid, -4130, 0, 500, -3770, 320, 860);   // 帐篷5
+            Add(list, ArchipelagoBlockKind.PropSolid, -2740, 0, 1360, -2500, 250, 1680); // 摊位2（右移避开舞台）
+            Add(list, ArchipelagoBlockKind.PropSolid, -4170, 0, 1360, -3930, 250, 1680); // 摊位3
+            Add(list, ArchipelagoBlockKind.PropSolid, -2800, 0, -700, -2560, 145, -460); // 嘉年华售票亭
             Add(list, ArchipelagoBlockKind.PropSolid, -3580, 50, 1590, -3460, 230, 1710); // 街机1
             Add(list, ArchipelagoBlockKind.PropSolid, -3180, 50, 1590, -3060, 230, 1710); // 街机2
-            Add(list, ArchipelagoBlockKind.PropSolid, -3750, 0, -325, -3550, 105, -175); // 海滨野餐桌1
-            Add(list, ArchipelagoBlockKind.PropSolid, -4120, 0, -325, -3920, 105, -175); // 海滨野餐桌2
-            Add(list, ArchipelagoBlockKind.PropSolid, -4300, 0, 290, -4200, 95, 470);    // 海滨长椅1
-            Add(list, ArchipelagoBlockKind.PropSolid, -4300, 0, -470, -4200, 95, -290);  // 海滨长椅2
+            Add(list, ArchipelagoBlockKind.PropSolid, -3750, 0, -325, -3550, 55, -175);  // 海滨野餐桌1
+            Add(list, ArchipelagoBlockKind.PropSolid, -4120, 0, -325, -3920, 55, -175);  // 海滨野餐桌2
+            Add(list, ArchipelagoBlockKind.PropSolid, -4300, 0, 290, -4200, 42, 470);    // 海滨长椅1
+            Add(list, ArchipelagoBlockKind.PropSolid, -4300, 0, -470, -4200, 42, -290);  // 海滨长椅2
             Add(list, ArchipelagoBlockKind.PropSolid, -3418, 0, -738, -3382, 200, -702); // 沙滩球网北柱
             Add(list, ArchipelagoBlockKind.PropSolid, -3418, 0, -1598, -3382, 200, -1562); // 沙滩球网南柱
-            Add(list, ArchipelagoBlockKind.PropSolid, -3820, 50, 1460, -3740, 340, 1540);  // 舞台西彩旗
-            Add(list, ArchipelagoBlockKind.PropSolid, -2860, 50, 1460, -2780, 340, 1540);  // 舞台东彩旗
+            Add(list, ArchipelagoBlockKind.PropSolid, -3760, 50, 1460, -3680, 140, 1540);  // 舞台西彩旗（内收且匹配身高）
+            Add(list, ArchipelagoBlockKind.PropSolid, -2920, 50, 1460, -2840, 140, 1540);  // 舞台东彩旗
+            Add(list, ArchipelagoBlockKind.PropSolid, -4174, 0, -736, -4066, 72, -624);    // 西湾沙滩篝火
             int[,] palms = { { -4650, 1550 }, { -5650, 1620 }, { -6250, 1550 }, { -4750, -1600 }, { -5800, -1580 }, { -2650, -1650 } };
             for (int i = 0; i < palms.GetLength(0); i++)
                 Add(list, ArchipelagoBlockKind.PropSolid, palms[i, 0] - 32, 0, palms[i, 1] - 32, palms[i, 0] + 32, 250, palms[i, 1] + 32);
@@ -283,23 +297,33 @@ namespace LobbySync.Demo.PartyIsland
                 Add(list, ArchipelagoBlockKind.PropSolid, parasols[i, 0] - 18, 0, parasols[i, 1] - 18, parasols[i, 0] + 18, 225, parasols[i, 1] + 18);
             Add(list, ArchipelagoBlockKind.PropSolid, -6560, 0, -870, -6280, 170, -630);   // 海滨礁石0
             Add(list, ArchipelagoBlockKind.PropSolid, -6540, 0, 40, -6300, 145, 260);      // 海滨礁石1
-            Add(list, ArchipelagoBlockKind.PropSolid, -6520, 400, 425, -6300, 545, 615);   // 瀑布顶礁石2
-            Add(list, ArchipelagoBlockKind.PropSolid, -6520, 400, 885, -6300, 545, 1075);  // 瀑布顶礁石3
+            Add(list, ArchipelagoBlockKind.PropSolid, -6480, 400, 425, -6290, 545, 615);   // 瀑布顶礁石2
+            Add(list, ArchipelagoBlockKind.PropSolid, -6480, 400, 885, -6290, 545, 1075);  // 瀑布顶礁石3
+            Add(list, ArchipelagoBlockKind.PropSolid, -6340, -27, 460, -6160, 63, 620);    // 西瀑布池岸礁石左
+            Add(list, ArchipelagoBlockKind.PropSolid, -6340, -27, 880, -6160, 63, 1040);   // 西瀑布池岸礁石右
 
             // 北侧天空浮岛设施（避开北桥、天梯与弹簧跳转走廊）
             Add(list, ArchipelagoBlockKind.PropSolid, -210, 200, 2830, -120, 560, 2930); // 北蓝拱门西柱
             Add(list, ArchipelagoBlockKind.PropSolid, 120, 200, 2830, 210, 560, 2930);   // 北蓝拱门东柱
-            Add(list, ArchipelagoBlockKind.PropSolid, -1190, 200, 3260, -910, 460, 3540); // 港湾售货亭
-            Add(list, ArchipelagoBlockKind.PropSolid, 900, 200, 3310, 1000, 295, 3490);   // 云端长椅1
-            Add(list, ArchipelagoBlockKind.PropSolid, 900, 200, 3810, 1000, 295, 3990);   // 云端长椅2
+            Add(list, ArchipelagoBlockKind.PropSolid, -1105, 200, 3330, -995, 460, 3470); // 港湾售货亭（贴合实际尺寸）
+            Add(list, ArchipelagoBlockKind.PropSolid, 900, 200, 3310, 1000, 240, 3490);   // 云端长椅1
+            Add(list, ArchipelagoBlockKind.PropSolid, 900, 200, 3810, 1000, 240, 3990);   // 云端长椅2
             Add(list, ArchipelagoBlockKind.PropSolid, 62, 840, 5462, 338, 1440, 5738);    // 观景灯塔塔身
-            Add(list, ArchipelagoBlockKind.PropSolid, 15, 200, 4455, 125, 310, 4565);     // 云端晶石堆1
-            Add(list, ArchipelagoBlockKind.PropSolid, 375, 200, 4455, 485, 310, 4565);    // 云端晶石堆2
+            Add(list, ArchipelagoBlockKind.PropSolid, -35, 200, 4455, 75, 310, 4565);     // 云端晶石堆1（外移脱离瀑布池壁）
+            Add(list, ArchipelagoBlockKind.PropSolid, 425, 200, 4455, 535, 310, 4565);    // 云端晶石堆2（外移脱离瀑布池壁）
+            Add(list, ArchipelagoBlockKind.PropSolid, -536, 200, 3334, -504, 450, 3366);  // 北岛路灯西南
             Add(list, ArchipelagoBlockKind.PropSolid, 544, 200, 3334, 576, 450, 3366);    // 北岛路灯东南
             Add(list, ArchipelagoBlockKind.PropSolid, -536, 200, 4234, -504, 450, 4266);  // 北岛路灯西北
             Add(list, ArchipelagoBlockKind.PropSolid, 704, 200, 4234, 736, 450, 4266);    // 北岛路灯东北
             Add(list, ArchipelagoBlockKind.PropSolid, -496, 520, 5134, -464, 770, 5166);  // 上层观景台西路灯
             Add(list, ArchipelagoBlockKind.PropSolid, 744, 520, 5134, 776, 770, 5166);    // 上层观景台东路灯
+            Add(list, ArchipelagoBlockKind.PropSolid, -324, 150, 4336, -306, 590, 4354);  // 天梯西南导柱
+            Add(list, ArchipelagoBlockKind.PropSolid, -74, 150, 4336, -56, 590, 4354);    // 天梯东南导柱
+            Add(list, ArchipelagoBlockKind.PropSolid, -324, 150, 4556, -306, 590, 4574);  // 天梯西北导柱
+            Add(list, ArchipelagoBlockKind.PropSolid, -74, 150, 4556, -56, 590, 4574);    // 天梯东北导柱
+            Add(list, ArchipelagoBlockKind.PropSolid, 95, 511, 4605, 405, 526, 4635);     // 上层天池南边沿
+            Add(list, ArchipelagoBlockKind.PropSolid, 95, 511, 4885, 405, 526, 4915);     // 上层天池北边沿
+            Add(list, ArchipelagoBlockKind.PropSolid, 80, 194, 4295, 420, 212, 4325);     // 下层瀑布潭南边沿
         }
 
         static void AddParkDecorColliders(List<ArchipelagoBlock> list)
@@ -308,32 +332,32 @@ namespace LobbySync.Demo.PartyIsland
             int[,] trees =
             {
                 { 3520, 200 }, { 3500, -600 }, { 3520, -1100 }, { 4500, 1900 }, { 5200, 1900 },
-                { 6000, 1900 }, { 7300, 300 }, { 7300, -200 }, { 3480, -1850 }, { 5500, -1600 }
+                { 6000, 1900 }, { 7320, 300 }, { 7320, -130 }, { 3480, -1850 }, { 5500, -1600 }
             };
             for (int i = 0; i < trees.GetLength(0); i++)
                 Add(list, ArchipelagoBlockKind.PropSolid, trees[i, 0] - 36, 0, trees[i, 1] - 36, trees[i, 0] + 36, 280, trees[i, 1] + 36);
 
-            int[,] parkPalms = { { 6050, -260 }, { 6800, -220 }, { 7260, -280 } };
+            int[,] parkPalms = { { 5950, -260 }, { 6620, -220 }, { 7260, -340 } };
             for (int i = 0; i < parkPalms.GetLength(0); i++)
                 Add(list, ArchipelagoBlockKind.PropSolid, parkPalms[i, 0] - 32, 0, parkPalms[i, 1] - 32, parkPalms[i, 0] + 32, 280, parkPalms[i, 1] + 32);
 
-            int[,] benches = { { 3860, 480 }, { 4300, 1120 }, { 4560, -10 }, { 6480, 320 } };
+            int[,] benches = { { 3720, 440 }, { 4300, 1120 }, { 4560, -10 }, { 6480, 320 } };
             for (int i = 0; i < benches.GetLength(0); i++)
                 Add(list, ArchipelagoBlockKind.PropSolid, benches[i, 0] - 65, 0, benches[i, 1] - 32, benches[i, 0] + 65, 90, benches[i, 1] + 32);
 
             int[,] loungers = { { 6400, -280 }, { 6760, -280 }, { 6960, -280 }, { 7120, -280 } };
             for (int i = 0; i < loungers.GetLength(0); i++)
-                Add(list, ArchipelagoBlockKind.PropSolid, loungers[i, 0] - 60, 0, loungers[i, 1] - 34, loungers[i, 0] + 60, 70, loungers[i, 1] + 34);
+                Add(list, ArchipelagoBlockKind.PropSolid, loungers[i, 0] - 49, 0, loungers[i, 1] - 67, loungers[i, 0] + 49, 75, loungers[i, 1] + 67);
 
             int[,] lanterns =
             {
-                { 3650, 490 }, { 4460, 410 }, { 3920, -520 }, { 4560, -1040 }, { 5250, -1050 },
-                { 4700, -10 }, { 5640, -10 }, { 5970, 320 }, { 6100, 1400 }
+                { 3650, 360 }, { 4460, 410 }, { 3980, -520 }, { 4560, -1040 }, { 5250, -1050 },
+                { 4810, -10 }, { 5640, -10 }, { 5970, 320 }, { 6100, 1400 }
             };
             for (int i = 0; i < lanterns.GetLength(0); i++)
                 Add(list, ArchipelagoBlockKind.PropSolid, lanterns[i, 0] - 16, 0, lanterns[i, 1] - 16, lanterns[i, 0] + 16, 250, lanterns[i, 1] + 16);
 
-            int[,] trashes = { { 4320, 1120 }, { 5520, 290 } };
+            int[,] trashes = { { 4420, 1120 }, { 5520, 290 } };
             for (int i = 0; i < trashes.GetLength(0); i++)
                 Add(list, ArchipelagoBlockKind.PropSolid, trashes[i, 0] - 24, 0, trashes[i, 1] - 24, trashes[i, 0] + 24, 100, trashes[i, 1] + 24);
 
@@ -341,19 +365,38 @@ namespace LobbySync.Demo.PartyIsland
             for (int i = 0; i < parasols.GetLength(0); i++)
                 Add(list, ArchipelagoBlockKind.PropSolid, parasols[i, 0] - 18, 0, parasols[i, 1] - 18, parasols[i, 0] + 18, 225, parasols[i, 1] + 18);
 
-            int[,] rocks = { { 7260, 530 }, { 6140, 1720 }, { 6600, 1870 }, { 7000, 530 }, { 6510, 510 }, { 6930, 510 } };
+            int[,] rocks = { { 7260, 530 }, { 6140, 1720 }, { 6600, 1870 }, { 7080, 530 }, { 6510, 510 }, { 6930, 510 } };
             for (int i = 0; i < rocks.GetLength(0); i++)
-                Add(list, ArchipelagoBlockKind.PropSolid, rocks[i, 0] - 52, 0, rocks[i, 1] - 52, rocks[i, 0] + 52, 115, rocks[i, 1] + 52);
-
-            Add(list, ArchipelagoBlockKind.PropSolid, 6410, 0, -1490, 6510, 240, -1410); // 泳池南角嘉年华帐篷（若生成则对齐）
+                Add(list, ArchipelagoBlockKind.PropSolid, rocks[i, 0] - 42, 0, rocks[i, 1] - 42, rocks[i, 0] + 42, 115, rocks[i, 1] + 42);
 
             int[,] standingSigns =
             {
-                { 6350, 520 }, { 3620, -140 }, { 4400, -620 }, { 4750, -460 }, { 5660, 350 },
+                { 6260, 520 }, { 3620, -140 }, { 4400, -620 }, { 4860, -460 }, { 5660, 350 },
                 { 6120, -330 }, { 5320, -120 }, { 4210, 490 }, { 4180, -1050 }, { 6270, 310 }
             };
             for (int i = 0; i < standingSigns.GetLength(0); i++)
-                Add(list, ArchipelagoBlockKind.PropSolid, standingSigns[i, 0] - 24, 0, standingSigns[i, 1] - 16, standingSigns[i, 0] + 24, 210, standingSigns[i, 1] + 16);
+            {
+                int hw = i < 7 ? 85 : 24;
+                int hh = i < 7 ? 210 : 230;
+                Add(list, ArchipelagoBlockKind.PropSolid, standingSigns[i, 0] - hw, 0, standingSigns[i, 1] - 14, standingSigns[i, 0] + hw, hh, standingSigns[i, 1] + 14);
+            }
+            Add(list, ArchipelagoBlockKind.PropSolid, 4690, 0, 265, 4750, 270, 292);      // 过山车入口牌坊南柱
+            Add(list, ArchipelagoBlockKind.PropSolid, 4690, 0, 428, 4750, 270, 455);      // 过山车入口牌坊北柱
+            Add(list, ArchipelagoBlockKind.PropSolid, 3550, 0, 565, 3730, 180, 615);      // 返回主城路牌
+            Add(list, ArchipelagoBlockKind.PropSolid, 3716, 0, 1031, 3784, 155, 1099);    // 游乐园导游乔比
+            Add(list, ArchipelagoBlockKind.PropSolid, 5960, -60, -1790, 6090, 0, -1660);  // 泳池喷泉1底座
+            Add(list, ArchipelagoBlockKind.PropSolid, 6010, -60, -1390, 6140, 0, -1260);  // 泳池喷泉2底座
+            Add(list, ArchipelagoBlockKind.PropSolid, 6580, 448, 830, 6860, 502, 1010);    // 假山瀑布顶溢流口
+            foreach (int px in new[] { 6450, 6720, 6980 })
+            {
+                foreach (int pz in new[] { -1020, -1204 })
+                    Add(list, ArchipelagoBlockKind.PropSolid, px - 12, 150, pz, px + 12, 580, pz + 24);
+            }
+            foreach (int ex in new[] { 7097, 7285 })
+            {
+                foreach (int pz in new[] { -1203, -1015 })
+                    Add(list, ArchipelagoBlockKind.PropSolid, ex, -150, pz, ex + 18, 630, pz + 18);
+            }
         }
 
         static void AddHomeIslandColliders(List<ArchipelagoBlock> list)
@@ -369,9 +412,10 @@ namespace LobbySync.Demo.PartyIsland
                 Add(list, ArchipelagoBlockKind.PropSolid, homeTrees[i, 0] - 38, 0, homeTrees[i, 1] - 38, homeTrees[i, 0] + 38, 300, homeTrees[i, 1] + 38);
 
             // 庭院路灯与木桥两侧装饰方柱
-            int[,] homeLamps = { { 2980, -3120 }, { 2980, -3680 }, { 4010, -3420 }, { 4010, -3980 } };
+            int[,] homeLamps = { { 2980, -3230 }, { 2980, -3680 }, { 4010, -3420 }, { 4010, -3980 } };
             for (int i = 0; i < homeLamps.GetLength(0); i++)
                 Add(list, ArchipelagoBlockKind.PropSolid, homeLamps[i, 0] - 18, 0, homeLamps[i, 1] - 18, homeLamps[i, 0] + 18, 250, homeLamps[i, 1] + 18);
+            Add(list, ArchipelagoBlockKind.PropSolid, 2928, 0, -3012, 2992, 185, -2948); // 家园迎宾气球
 
             int[,] brPosts = { { 2215, -3115 }, { 2215, -3685 }, { 2885, -3115 }, { 2885, -3685 } };
             for (int i = 0; i < brPosts.GetLength(0); i++)

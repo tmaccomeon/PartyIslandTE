@@ -32,14 +32,14 @@ namespace LobbySync.Demo.PartyIsland
             Transform mallBalL = SpawnFit("prop_balloons_pink", new Vector3(-4.1f, 0f, -21.3f), 15f, new Vector3(1.1f, 2.1f, 1.1f));
             if (mallBalL != null)
             {
-                balloons.Add(mallBalL);
+                TrackBalloon(mallBalL);
                 RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "迎宾粉色气球", new Vector3(-4.1f, 0f, -21.3f), mallBalL, 2.3f, 2.0f);
             }
-            Transform mallBalR = SpawnFit("prop_balloons_blue", new Vector3(1.6f, 0f, -21.3f), -15f, new Vector3(1.1f, 2.1f, 1.1f));
+            Transform mallBalR = SpawnFit("prop_balloons_blue", new Vector3(2.05f, 0f, -21.3f), -15f, new Vector3(1.1f, 2.1f, 1.1f));
             if (mallBalR != null)
             {
-                balloons.Add(mallBalR);
-                RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "迎宾蓝色气球", new Vector3(1.6f, 0f, -21.3f), mallBalR, 2.3f, 2.0f);
+                TrackBalloon(mallBalR);
+                RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "迎宾蓝色气球", new Vector3(2.05f, 0f, -21.3f), mallBalR, 2.3f, 2.0f);
             }
 
             // 阳光商场石板大道与中央大厅地坪（分层抬高，边界互留 2cm，零共面闪烁）
@@ -63,7 +63,7 @@ namespace LobbySync.Demo.PartyIsland
             Transform sweetBal = SpawnFit("prop_balloons_pink", new Vector3(-10.1f, 0f, -29.8f), -10f, new Vector3(0.95f, 1.85f, 0.95f));
             if (sweetBal != null)
             {
-                balloons.Add(sweetBal);
+                TrackBalloon(sweetBal);
                 RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "甜品屋气球", new Vector3(-10.1f, 0f, -29.8f), sweetBal, 2.2f, 1.85f);
             }
 
@@ -97,24 +97,24 @@ namespace LobbySync.Demo.PartyIsland
             Transform petShopBal = SpawnFit("prop_balloons_blue", new Vector3(10.1f, 0f, -38.8f), 12f, new Vector3(0.95f, 1.85f, 0.95f));
             if (petShopBal != null)
             {
-                balloons.Add(petShopBal);
+                TrackBalloon(petShopBal);
                 RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "收宝站气球", new Vector3(10.1f, 0f, -38.8f), petShopBal, 2.2f, 1.85f);
             }
 
             // ---- 南岸萌趣百货大楼地标 & 庆典气球柱 ----
             Transform grandMall = SpawnFit("opt_sm_libraryexteriortier1", new Vector3(0f, 0f, -48.7f), 0f, new Vector3(14.5f, 4.8f, 4.8f));
             RegisterInteractiveProp(InteractKind.PropMallShop, "逛商场", "阳光百货商场", new Vector3(0f, 0f, -46.0f), grandMall, 4.2f, 2.2f, 0);
-            SpawnMallShopSign(new Vector3(0f, 3.85f, -46.2f), 180f, "阳光萌趣百货商场", "欢迎选购或出售海岛宝藏", "coral");
+            SpawnMallShopSign(new Vector3(0f, 3.05f, -46.2f), 180f, "阳光萌趣百货商场", "欢迎选购或出售海岛宝藏", "coral");
             Transform mallBanner1 = SpawnFit("prop_balloons_pink", new Vector3(-8.4f, 0f, -47.0f), 15f, new Vector3(1.25f, 2.4f, 1.25f));
             if (mallBanner1 != null)
             {
-                balloons.Add(mallBanner1);
+                TrackBalloon(mallBanner1);
                 RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "商场庆典气球", new Vector3(-8.4f, 0f, -47.0f), mallBanner1, 2.4f, 2.2f);
             }
             Transform mallBanner2 = SpawnFit("prop_balloons_blue", new Vector3(8.4f, 0f, -47.0f), -15f, new Vector3(1.25f, 2.4f, 1.25f));
             if (mallBanner2 != null)
             {
-                balloons.Add(mallBanner2);
+                TrackBalloon(mallBanner2);
                 RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "商场庆典气球", new Vector3(8.4f, 0f, -47.0f), mallBanner2, 2.4f, 2.2f);
             }
 
@@ -198,7 +198,7 @@ namespace LobbySync.Demo.PartyIsland
             holder.localPosition = pos;
 
             // 镂空水池底座 + 四面矮石池壁，保证通透水池水面与金色许愿雕像不被实心方块遮挡
-            var floor = MeshObject("fountain-floor", ParkMeshes.RoundedBox(new Vector3(4.8f, 0.14f, 4.8f), 0.12f), new Vector3(0f, 0.07f, 0f), "stone");
+            var floor = MeshObject("fountain-floor", ParkMeshes.RoundedBox(new Vector3(4.36f, 0.14f, 4.36f), 0.12f), new Vector3(0f, 0.06f, 0f), "stone");
             floor.transform.SetParent(holder, false);
             MeshObject("rim-n", ParkMeshes.RoundedBox(new Vector3(4.8f, 0.70f, 0.45f), 0.12f), new Vector3(0f, 0.35f, 2.175f), "stone_top").transform.SetParent(holder, false);
             MeshObject("rim-s", ParkMeshes.RoundedBox(new Vector3(4.8f, 0.70f, 0.45f), 0.12f), new Vector3(0f, 0.35f, -2.175f), "stone_top").transform.SetParent(holder, false);

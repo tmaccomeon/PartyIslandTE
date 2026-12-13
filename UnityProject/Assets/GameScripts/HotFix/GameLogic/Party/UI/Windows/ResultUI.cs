@@ -47,6 +47,8 @@ namespace LobbySync.Demo.PartyIsland
             if (_card.activeSelf != show) _card.SetActive(show);
             if (!show) return;
             PartySim sim = client.Sim;
+            string unit = MiniGameUI.ScoreUnit(sim.CurrentMode);
+            string modeName = MiniGameUI.ModeName(sim.CurrentMode);
             int myRank = -1;
             for (int i = 0; i < sim.Ranking.Count; i++)
                 if (sim.Ranking[i].PlayerId == client.PlayerId) myRank = i;
@@ -60,7 +62,7 @@ namespace LobbySync.Demo.PartyIsland
                 _podiumImages[i].color = view.ColorFor(rank.PlayerId);
                 _podiumNames[i].text = client.NameOf(rank.PlayerId) + (mine ? "（你）" : "");
                 _podiumNames[i].color = mine ? new Color(0.9f, 0.55f, 0f) : PartyUIBuilder.Ink;
-                _podiumScores[i].text = rank.Score + " 枚金币";
+                _podiumScores[i].text = rank.Score + " " + unit;
             }
             _builder.Length = 0;
             for (int i = 3; i < sim.Ranking.Count && i < 7; i++)
@@ -68,11 +70,11 @@ namespace LobbySync.Demo.PartyIsland
                 PartyRank rank = sim.Ranking[i];
                 bool mine = rank.PlayerId == client.PlayerId;
                 if (i > 3) _builder.Append("　　");
-                _builder.Append(mine ? "<color=#e68a00><b>" : "").Append("第 ").Append(i + 1).Append(" 名 ").Append(client.NameOf(rank.PlayerId)).Append(' ').Append(rank.Score).Append(" 枚");
+                _builder.Append(mine ? "<color=#e68a00><b>" : "").Append("第 ").Append(i + 1).Append(" 名 ").Append(client.NameOf(rank.PlayerId)).Append(' ').Append(rank.Score).Append(' ').Append(unit);
                 _builder.Append(mine ? "</b></color>" : "");
             }
             _resultList.text = _builder.ToString();
-            _resultTitle.text = myRank == 0 ? "你是冠军！" : "本局排名";
+            _resultTitle.text = modeName + " · " + (myRank == 0 ? "你是冠军！" : "本局排名");
             _resultFooter.text = (myRank >= 0 ? "你是第 " + (myRank + 1) + " 名　·　" : "这局你在观战　·　") + secondsLeft + " 秒后回到主城";
         }
     }

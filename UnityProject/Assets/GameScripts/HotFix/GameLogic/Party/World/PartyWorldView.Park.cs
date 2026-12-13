@@ -221,7 +221,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             // 游乐园草岛底座（两块拼接沿 z=-4 与 x=56 零重叠；桥面略抬 1.8cm 压过草皮沿）
             Island(new Vector3(34f, -1f, -4f), new Vector3(74f, 0f, 20f), 0.35f, 0.35f, 0f, 0.35f);
-            Island(new Vector3(34f, -1f, -20f), new Vector3(56f, 0f, -4f), 0.35f, 0f, 0.35f, 0f);
+            Island(new Vector3(34f, -1f, -20f), new Vector3(56f, -0.004f, -4.12f), 0.35f, 0f, 0.35f, 0.12f);
 
             // 大桥（x 16~34, z 6~10）
             var bridgeCenter = new Vector3(25f, -0.332f, 8f);
@@ -284,7 +284,7 @@ namespace LobbySync.Demo.PartyIsland
                         ParkMesh("park-tower-" + i, ParkMeshes.RoundedBox(size, 0.08f), center, b.Group == ParkGroup.GlassWalk ? ParkAssetList.Metal : "stone");
                         break;
                     case ParkBlockKind.Deck:
-                        ParkMesh("park-deck-" + i, ParkMeshes.RoundedBox(size, 0.05f), center, "wood");
+                        ParkMesh("park-deck-" + i, ParkMeshes.RoundedBox(new Vector3(Mathf.Max(0.1f, size.x - 0.04f), size.y, Mathf.Max(0.1f, size.z - 0.04f)), 0.05f), center, "wood");
                         break;
                     case ParkBlockKind.Glass:
                         ParkMesh("park-glass-panel-" + i, ParkMeshes.GlassPanel(size), center, ParkAssetList.Glass, null, false);
@@ -296,24 +296,24 @@ namespace LobbySync.Demo.PartyIsland
                         break;
                 }
             }
-            // 玻璃栈道支撑柱、东端电梯导柱与水滑梯入口门框（纯视觉，不增加逻辑碰撞）
-            foreach (float px in new[] { 60.5f, 65.0f, 69.5f })
+            // 玻璃栈道支撑柱、东端电梯导柱与水滑梯入口门框（柱脚远离水滑梯滑道）
+            foreach (float px in new[] { 64.5f, 67.2f, 69.8f })
             {
-                float bottomY = px < 64f ? -0.6f : -1.5f;
+                float bottomY = -1.5f;
                 float h = 5.8f - bottomY;
                 foreach (float pz in new[] { -10.08f, -11.92f })
                     ParkMesh("park-glass-pillar", PartyMeshes.Box(new Vector3(0.24f, h, 0.24f)), new Vector3(px, bottomY + h * 0.5f, pz), ParkAssetList.Metal);
             }
-            foreach (float ex in new[] { 71.06f, 72.94f })
+            foreach (float ex in new[] { 70.82f, 73.18f })
                 foreach (float pz in new[] { -11.94f, -10.06f })
-                    ParkMesh("park-elev-guide", PartyMeshes.Box(new Vector3(0.18f, 7.8f, 0.18f)), new Vector3(ex, 2.4f, pz), "mint");
+                    ParkMesh("park-elev-guide", PartyMeshes.Box(new Vector3(0.18f, 8.95f, 0.18f)), new Vector3(ex, 2.975f, pz), "mint");
             foreach (float pz in new[] { -11.94f, -10.06f })
-                ParkMesh("park-elev-top-x", PartyMeshes.Box(new Vector3(2.06f, 0.16f, 0.16f)), new Vector3(72.0f, 6.3f, pz), "mint");
-            foreach (float ex in new[] { 71.06f, 72.94f })
-                ParkMesh("park-elev-top-z", PartyMeshes.Box(new Vector3(0.16f, 0.16f, 2.06f)), new Vector3(ex, 6.3f, -11.0f), "mint");
-            ParkMesh("park-wslide-post-l", PartyMeshes.Box(new Vector3(0.20f, 1.15f, 0.20f)), new Vector3(57.58f, 4.05f, -7.02f), ParkAssetList.Trim);
-            ParkMesh("park-wslide-post-r", PartyMeshes.Box(new Vector3(0.20f, 1.15f, 0.20f)), new Vector3(58.92f, 4.05f, -7.02f), ParkAssetList.Trim);
-            ParkMesh("park-wslide-lintel", PartyMeshes.Box(new Vector3(1.54f, 0.22f, 0.24f)), new Vector3(58.25f, 4.60f, -7.02f), ParkAssetList.Trim);
+                ParkMesh("park-elev-top-x", PartyMeshes.Box(new Vector3(2.54f, 0.16f, 0.16f)), new Vector3(72.0f, 7.45f, pz), "mint");
+            foreach (float ex in new[] { 70.82f, 73.18f })
+                ParkMesh("park-elev-top-z", PartyMeshes.Box(new Vector3(0.16f, 0.16f, 2.06f)), new Vector3(ex, 7.45f, -11.0f), "mint");
+            ParkMesh("park-wslide-post-l", PartyMeshes.Box(new Vector3(0.20f, 1.24f, 0.20f)), new Vector3(57.32f, 4.12f, -6.92f), ParkAssetList.Trim);
+            ParkMesh("park-wslide-post-r", PartyMeshes.Box(new Vector3(0.20f, 1.24f, 0.20f)), new Vector3(59.18f, 4.12f, -6.92f), ParkAssetList.Trim);
+            ParkMesh("park-wslide-lintel", PartyMeshes.Box(new Vector3(2.06f, 0.22f, 0.24f)), new Vector3(58.25f, 4.70f, -6.92f), ParkAssetList.Trim);
         }
 
         void BuildParkGateAndSigns()
@@ -363,8 +363,8 @@ namespace LobbySync.Demo.PartyIsland
             // 主城桥头路牌（去游乐园）和游乐园西口路牌（回广场）
             Transform toPark = SpawnDirectionalSign("park-sign-to-park", new Vector3(15.2f, 1.15f, 5.2f), 25f, "park_sign_to_park");
             RegisterInteractiveProp(InteractKind.PropFlagSign, "看路牌", "前往游乐园", new Vector3(15.2f, 0f, 5.2f), toPark, 2.4f, 1.95f);
-            Transform toPlaza = SpawnDirectionalSign("park-sign-to-plaza", new Vector3(36.4f, 1.15f, 4.9f), 25f, "park_sign_to_plaza");
-            RegisterInteractiveProp(InteractKind.PropFlagSign, "看路牌", "返回主城广场", new Vector3(36.4f, 0f, 4.9f), toPlaza, 2.4f, 1.95f);
+            Transform toPlaza = SpawnDirectionalSign("park-sign-to-plaza", new Vector3(36.4f, 1.15f, 5.9f), 25f, "park_sign_to_plaza");
+            RegisterInteractiveProp(InteractKind.PropFlagSign, "看路牌", "返回主城广场", new Vector3(36.4f, 0f, 5.9f), toPlaza, 2.4f, 1.95f);
         }
 
         Transform SpawnDirectionalSign(string name, Vector3 pos, float yaw, string matName)
@@ -461,10 +461,10 @@ namespace LobbySync.Demo.PartyIsland
                 pivot.SetParent(parkRoot, false);
                 pivot.localPosition = s.Pivot.ToVector3();
                 pivot.localRotation = Quaternion.Euler(0f, s.YawDeg, 0f);
-                var ropeL = ParkMesh("rope-l", ParkMeshes.Rope(), new Vector3(-0.26f, 0f, 0f), ParkAssetList.Rope, pivot);
-                ropeL.transform.localScale = new Vector3(1f, len, 1f);
-                var ropeR = ParkMesh("rope-r", ParkMeshes.Rope(), new Vector3(0.26f, 0f, 0f), ParkAssetList.Rope, pivot);
-                ropeR.transform.localScale = new Vector3(1f, len, 1f);
+                var ropeL = ParkMesh("rope-l", ParkMeshes.Rope(), new Vector3(-0.36f, 0.14f, 0f), ParkAssetList.Rope, pivot);
+                ropeL.transform.localScale = new Vector3(1f, len + 0.14f, 1f);
+                var ropeR = ParkMesh("rope-r", ParkMeshes.Rope(), new Vector3(0.36f, 0.14f, 0f), ParkAssetList.Rope, pivot);
+                ropeR.transform.localScale = new Vector3(1f, len + 0.14f, 1f);
                 ParkMesh("seat", ParkMeshes.SwingSeat(), new Vector3(0f, -len, 0f), "coral", pivot);
                 parkSwings.Add(new SwingVisual { Pivot = pivot });
             }
@@ -480,7 +480,7 @@ namespace LobbySync.Demo.PartyIsland
             for (int c = 0; c < PartyParkLevel.CoasterCars; c++)
             {
                 string model = c == 0 ? ParkAssetList.CoasterFront : ParkAssetList.CoasterCar;
-                Transform car = SpawnParkModel(model, Vector3.zero, 0f, new Vector3(1.05f, 0.78f, c == 0 ? 1.42f : 1.28f));
+                Transform car = SpawnParkModel(model, Vector3.zero, 0f, new Vector3(1.32f, 0.78f, c == 0 ? 1.46f : 1.32f));
                 car.name = "park-coaster-car-" + c;
                 parkCoasterCars.Add(car);
             }
@@ -495,7 +495,7 @@ namespace LobbySync.Demo.PartyIsland
                 var holder = new GameObject("park-trampoline-" + i).transform;
                 holder.SetParent(parkRoot, false);
                 holder.localPosition = new Vector3(c.x, 0f, c.z);
-                ParkMesh("mat", PartyMeshes.Box(new Vector3(sz.x + 0.6f, 0.03f, sz.z + 0.6f), 2f), new Vector3(0f, 0.015f, 0f), "park_soft_mat", holder, false);
+                ParkMesh("mat", PartyMeshes.Box(new Vector3(sz.x + 0.36f, 0.03f, sz.z + 0.36f), 2f), new Vector3(0f, 0.015f, 0f), "park_soft_mat", holder, false);
                 ParkMesh("frame", ParkMeshes.TrampolineFrame(sz.x, sz.z, 0.34f), Vector3.zero, i == 0 ? "coral" : "gold", holder);
                 Transform topDecor = SpawnFit("opt_trampoline_top", new Vector3(c.x, 0.02f, c.z), i * 90f, new Vector3(sz.x * 1.04f, 0.34f, sz.z * 1.04f));
                 if (topDecor != null) topDecor.SetParent(holder, true);
@@ -511,9 +511,9 @@ namespace LobbySync.Demo.PartyIsland
             {
                 FixBox f = PartyParkLevel.Fountains[i];
                 Vector3 fc = ((f.Min + f.Max) * Fix64.Half).ToVector3();
-                var basePos = new Vector3(fc.x, -0.55f, fc.z);
+                var basePos = new Vector3(fc.x, -0.60f, fc.z);
                 ParkMesh("park-fountain-base-" + i, ParkMeshes.Cone(0.65f, 0.45f, 0.65f, 10), basePos, ParkAssetList.PoolEdge);
-                parkFountains.Add(new Vector3(fc.x, 0.05f, fc.z));
+                parkFountains.Add(new Vector3(fc.x, 0.09f, fc.z));
             }
             // 假山瀑布：山顶岩石溢流口 + 双层弯曲水流落入乱石环绕的半透明清澈水潭
             ParkMesh("park-waterfall-crest", ParkMeshes.RoundedBox(new Vector3(2.8f, 0.52f, 1.8f), 0.1f), new Vector3(67.2f, 4.74f, 9.2f), "park_rock");
@@ -526,9 +526,9 @@ namespace LobbySync.Demo.PartyIsland
             GameObject wfBasin = ParkMesh("park-waterfall-basin", ParkMeshes.PoolWater(3.2f, 2.3f, 0.6f), new Vector3(67.2f, 0.14f, 4.65f), "basin_water", null, false);
             wfBasin.GetComponent<Renderer>().material.SetVector("_PoolBounds", new Vector4(67.2f, 4.65f, 1.6f, 1.15f));
             Transform rock1 = SpawnFit("opt_rock_pile_01", new Vector3(65.1f, 0f, 5.1f), 25f, new Vector3(1.6f, 1.2f, 1.5f));
-            if (rock1 != null) RegisterInteractiveProp(InteractKind.PropHarvestGem, "敲敲", "瀑布晶石", new Vector3(65.1f, 0f, 5.1f), rock1, 2.4f, 1.15f);
+            if (rock1 != null) RegisterInteractiveProp(InteractKind.PropHarvestGem, "敲敲", "瀑布晶石", new Vector3(65.1f, 0f, 5.1f), rock1, 2.4f, 1.15f, hasSolidCollider: true);
             Transform rock2 = SpawnFit("opt_rock_pile_02", new Vector3(69.3f, 0f, 5.1f), -35f, new Vector3(1.6f, 1.2f, 1.5f));
-            if (rock2 != null) RegisterInteractiveProp(InteractKind.PropHarvestGem, "敲敲", "瀑布晶石", new Vector3(69.3f, 0f, 5.1f), rock2, 2.4f, 1.15f);
+            if (rock2 != null) RegisterInteractiveProp(InteractKind.PropHarvestGem, "敲敲", "瀑布晶石", new Vector3(69.3f, 0f, 5.1f), rock2, 2.4f, 1.15f, hasSolidCollider: true);
             parkWaterfalls.Add(new WaterfallSpot { Position = new Vector3(67.2f, 0.08f, 5.1f), Tangent = Vector3.right, HalfWidth = 1.0f });
         }
 
@@ -552,7 +552,7 @@ namespace LobbySync.Demo.PartyIsland
             // 小房子家具 (x 36~44, z -20~-13)：升级为 gmsassets 精美 _90 家具，与 6 号家园画风统一
             Transform bedTr = SpawnFit("opt_brbed", new Vector3(37.4f, 0.04f, -18.9f), 90f, new Vector3(1.4f, 0.95f, 2.0f))
                 ?? SpawnParkModel(ParkAssetList.Bed, new Vector3(37.4f, 0f, -18.9f), 90f, new Vector3(1.4f, 0.52f, 2.0f));
-            RegisterInteractiveProp(InteractKind.PropBed, "躺下", "小屋暖床", new Vector3(37.4f, 0f, -18.9f), bedTr, 2.3f, 1.15f);
+            RegisterInteractiveProp(InteractKind.PropBed, "躺下", "小屋暖床", new Vector3(37.4f, 0f, -18.9f), bedTr, 2.3f, 1.15f, 0, false, 90f);
             if (SpawnFit("opt_dorm_diningtable", new Vector3(41.6f, 0.04f, -17.9f), 0f, new Vector3(1.2f, 0.78f, 1.2f)) == null)
                 SpawnParkModel(ParkAssetList.Table, new Vector3(41.6f, 0f, -17.9f), 0f, new Vector3(1.2f, 0.75f, 1.2f));
             SpawnFit("opt_brcarpet02", new Vector3(40.0f, 0.045f, -16.5f), 0f, new Vector3(2.2f, 0.05f, 1.6f));
@@ -579,7 +579,7 @@ namespace LobbySync.Demo.PartyIsland
             {
                 ParkSeat s = PartyParkLevel.Seats[i];
                 Vector3 sp = new Vector3(s.Position.X.ToFloat(), 0.04f, s.Position.Z.ToFloat());
-                if (SpawnFit(i % 2 == 0 ? "opt_brchair_a" : "opt_brdeskchair", sp, s.YawDeg, new Vector3(0.76f, 0.88f, 0.76f)) == null)
+                if (SpawnFit("opt_brchair_a", sp, s.YawDeg, new Vector3(0.74f, 0.86f, 0.74f)) == null)
                     SpawnParkModel(ParkAssetList.Chair, new Vector3(sp.x, 0f, sp.z), s.YawDeg, null, 2f);
             }
 
@@ -604,7 +604,7 @@ namespace LobbySync.Demo.PartyIsland
                 if (d.Model == ParkAssetList.Lantern)
                     RegisterInteractiveProp(InteractKind.PropLamp, "开关灯", "乐园路灯", pos, decorTr, 2.3f, 2.72f);
                 else if (d.Model == ParkAssetList.Bench)
-                    RegisterInteractiveProp(InteractKind.PropBenchSit, "坐下", "游乐园长椅", pos, decorTr, 2.4f, 1.1f, 0, false, d.Yaw);
+                    RegisterInteractiveProp(InteractKind.PropBenchSit, "坐下", "游乐园长椅", pos, decorTr, 2.4f, 1.1f, 0, false, d.Yaw + 180f);
                 else if (d.Model == ParkAssetList.Lounger)
                     RegisterInteractiveProp(InteractKind.PropBeachTowel, "躺下", "泳池躺椅", pos, decorTr, 2.4f, 1.0f, 2, false, d.Yaw);
                 else if (d.Model == ParkAssetList.Tree || d.Model == ParkAssetList.Palm)
@@ -615,14 +615,14 @@ namespace LobbySync.Demo.PartyIsland
                 else if (d.Model == ParkAssetList.Trash)
                     RegisterInteractiveProp(InteractKind.PropTrash, "清理", "环保垃圾桶", pos, decorTr, 2.2f, 1.15f);
                 else if (d.Model == ParkAssetList.Parasol)
-                    RegisterInteractiveProp(InteractKind.PropBeachTowel, "乘凉", "泳池遮阳伞", pos, decorTr, 2.3f, 1.75f, 0, true);
+                    RegisterInteractiveProp(InteractKind.PropToy, "旋转伞", "泳池遮阳伞", pos, decorTr, 2.3f, 1.75f, 0, true);
                 else if (d.Model == ParkAssetList.Rock)
-                    RegisterInteractiveProp(InteractKind.PropHarvestGem, "敲敲", "假山奇石", pos, decorTr, 2.3f, 1.1f, 0, true);
+                    RegisterInteractiveProp(InteractKind.PropHarvestGem, "敲敲", "假山奇石", pos, decorTr, 2.3f, 1.1f, 0, true, hasSolidCollider: true);
                 else if (d.Model == ParkAssetList.RideEntrance)
                     RegisterInteractiveProp(InteractKind.PropFlagSign, "参观", "过山车入口牌坊", pos, decorTr, 2.8f, 2.2f);
             }
             // 仅在严格空旷、远离道路和游乐设施的草地角落点缀少量嘉年华帐篷，绝不穿模。
-            var parkTentSpots = new[] { new Vector3(38.0f, 0f, 14.5f), new Vector3(64.5f, 0f, -14.5f) };
+            var parkTentSpots = new[] { new Vector3(38.0f, 0f, 14.5f) };
             for (int i = 0; i < parkTentSpots.Length; i++)
             {
                 Vector3 spot = parkTentSpots[i];
@@ -634,7 +634,7 @@ namespace LobbySync.Demo.PartyIsland
             }
             for (int i = 0; i < ParkDecorPlan.Buoys.GetLength(0); i++)
             {
-                var pos = new Vector3(ParkDecorPlan.Buoys[i, 0], -0.15f, ParkDecorPlan.Buoys[i, 1]);
+                var pos = new Vector3(ParkDecorPlan.Buoys[i, 0], 0.02f, ParkDecorPlan.Buoys[i, 1]);
                 Transform buoy = SpawnParkModel(ParkAssetList.Buoy, pos, i * 45f, null, 0.55f);
                 parkBuoys.Add(buoy);
                 parkBuoyOrigins.Add(pos);
@@ -647,7 +647,7 @@ namespace LobbySync.Demo.PartyIsland
                 Transform bundle = SpawnFit(parkBalloonModels[i % parkBalloonModels.Length], basePos, i * 37f, new Vector3(1.25f, 2.2f, 1.25f));
                 if (bundle != null)
                 {
-                    balloons.Add(bundle);
+                    TrackBalloon(bundle);
                     if (basePos.y < 1.2f)
                         RegisterInteractiveProp(InteractKind.PropBalloon, "拍拍", "游乐园气球束", new Vector3(basePos.x, 0f, basePos.z), bundle, 2.4f, 2.1f);
                     continue;

@@ -181,8 +181,10 @@ namespace LobbySync.Demo.PartyIsland
                 if (Weather != null) Weather.FogDistanceScale = Mathf.Lerp(1.65f, 3.6f, tAlt);
                 for (int i = 0; i < treeModels.Count; i++)
                 {
-                    float y = Mathf.Lerp(treeModels[i].localScale.y, 1.7f, 1f - Mathf.Exp(-9f * deltaTime));
-                    treeModels[i].localScale = new Vector3(1.7f, y, 1.7f);
+                    if (treeModels[i] == null) continue;
+                    Vector3 bs = i < treeBaseScales.Count ? treeBaseScales[i] : Vector3.one * 1.7f;
+                    float y = Mathf.Lerp(treeModels[i].localScale.y, bs.y, 1f - Mathf.Exp(-9f * deltaTime));
+                    treeModels[i].localScale = new Vector3(bs.x, y, bs.z);
                 }
                 return;
             }
@@ -246,12 +248,14 @@ namespace LobbySync.Demo.PartyIsland
             float length = Mathf.Max(0.01f, ab.magnitude);
             for (int i = 0; i < treeModels.Count; i++)
             {
+                if (treeModels[i] == null) continue;
+                Vector3 bs = i < treeBaseScales.Count ? treeBaseScales[i] : Vector3.one * 1.7f;
                 var t = new Vector2(treeModels[i].localPosition.x, treeModels[i].localPosition.z);
                 float along = Vector2.Dot(t - a, ab) / length;
                 float side = Mathf.Abs((t.x - a.x) * ab.y - (t.y - a.y) * ab.x) / length;
                 bool blocking = along > 0.5f && along < length - 0.8f && side < 1.5f;
-                float y = Mathf.Lerp(treeModels[i].localScale.y, blocking ? 0.45f : 1.7f, 1f - Mathf.Exp(-9f * deltaTime));
-                treeModels[i].localScale = new Vector3(1.7f, y, 1.7f);
+                float y = Mathf.Lerp(treeModels[i].localScale.y, blocking ? bs.y * 0.28f : bs.y, 1f - Mathf.Exp(-9f * deltaTime));
+                treeModels[i].localScale = new Vector3(bs.x, y, bs.z);
             }
         }
 
@@ -296,6 +300,14 @@ namespace LobbySync.Demo.PartyIsland
             float rad = Mathf.Lerp(8.5f, 16.5f, arch);
             float camY = balloonRideAnchor.y + Mathf.Lerp(4.2f, 16.0f, arch);
             Vector3 desiredPos = new Vector3(orbitCenter.x + Mathf.Cos(balloonRideAngle) * rad, camY, orbitCenter.z + Mathf.Sin(balloonRideAngle) * rad);
+            Vector2 toTower = new Vector2(desiredPos.x - 2.0f, desiredPos.z - 56.0f);
+            float distSq = toTower.sqrMagnitude;
+            if (distSq < 6.5f * 6.5f && desiredPos.y < 14.5f)
+            {
+                Vector2 dir = distSq > 1e-4f ? toTower.normalized : new Vector2(0f, -1f);
+                desiredPos.x = 2.0f + dir.x * 6.5f;
+                desiredPos.z = 56.0f + dir.y * 6.5f;
+            }
             Vector3 lookTarget = new Vector3(balloonRideAnchor.x * 0.45f + 1.5f, 2.2f, balloonRideAnchor.z * 0.65f + 8f);
             Camera.farClipPlane = 850f;
             QualitySettings.shadowDistance = 160f;

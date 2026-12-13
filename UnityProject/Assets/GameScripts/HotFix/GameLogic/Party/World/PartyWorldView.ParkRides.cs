@@ -155,9 +155,14 @@ namespace LobbySync.Demo.PartyIsland
                 if (hasItem && actorHeldItems.TryGetValue(actor.Id, out GameObject heldObj) && heldObj != null)
                 {
                     PartyPlayer p = sim.GetPlayer(actor.Id);
-                    bool drinking = p != null && item.Kind == CarryKind.Drink && p.State == PartyPlayerState.Emote;
-                    heldObj.transform.localPosition = drinking ? new Vector3(0.08f, 0.72f, 0.36f) : new Vector3(0.26f, 0.56f, 0.32f);
-                    heldObj.transform.localRotation = drinking ? Quaternion.Euler(-38f, 0f, 0f) : Quaternion.identity;
+                    bool hideHeld = p != null && (p.Ride.Riding || p.State == PartyPlayerState.Swimming || (actor.Id == client.PlayerId && HomeSitActive));
+                    if (heldObj.activeSelf == hideHeld) heldObj.SetActive(!hideHeld);
+                    if (!hideHeld)
+                    {
+                        bool drinking = p != null && item.Kind == CarryKind.Drink && p.State == PartyPlayerState.Emote;
+                        heldObj.transform.localPosition = drinking ? new Vector3(0.08f, 0.72f, 0.36f) : new Vector3(0.26f, 0.56f, 0.32f);
+                        heldObj.transform.localRotation = drinking ? Quaternion.Euler(-38f, 0f, 0f) : Quaternion.identity;
+                    }
                 }
             }
 

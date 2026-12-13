@@ -171,6 +171,22 @@ namespace LobbySync.Demo.PartyIsland
                         fx.BalloonWarp(at + Vector3.up * 0.35f);
                         Play("spring", at, 0.85f, e.A);
                         break;
+                    case PartyEventKind.ModeChanged:
+                        Play("click", at, 0.7f, e.B);
+                        break;
+                    case PartyEventKind.CrownPickup:
+                        fx.Confetti(at + Vector3.up * 0.4f);
+                        Play("spring", at, 0.95f, e.A);
+                        break;
+                    case PartyEventKind.CrownPoint:
+                        fx.Coin(at);
+                        Play("coin", at, 0.8f, e.B);
+                        break;
+                    case PartyEventKind.TurfFlip:
+                        TriggerTurfFlipVisual(e.B);
+                        fx.Dust(at, 4);
+                        Play("park_item_pop", at, 0.48f, e.B);
+                        break;
                 }
             }
         }    }

@@ -95,6 +95,8 @@ namespace LobbySync.Demo.PartyIsland
         public void EnableDetail(string outputFolder) { folder = outputFolder; specialMode = 12; enabledRun = true; Run().Forget(); }
         /// <summary>--shots-quality2 目录：奶油糖果风全景、彩虹钢琴步道、拍立得自拍模式、六岛全览快速传送、夜景流萤串灯、日落生态海面与雨天湿滑反光。</summary>
         public void EnableQuality2(string outputFolder) { folder = outputFolder; specialMode = 13; enabledRun = true; Run().Forget(); }
+        /// <summary>--shots-audit 目录：滑梯/水滑梯坐姿与穿模修复、床卧姿、六岛碰撞体与摆件审计、皇冠争夺战与彩虹抢地盘专项截图。</summary>
+        public void EnableAudit(string outputFolder) { folder = outputFolder; specialMode = 14; enabledRun = true; Run().Forget(); }
 
         public void EnablePerf() => logPerformance = true;
 
@@ -219,7 +221,7 @@ namespace LobbySync.Demo.PartyIsland
             PartySettings.ResetToDefaults();
             Directory.CreateDirectory(folder);
             if (layoutOnly) prefix = Screen.width + "x" + Screen.height + "_";
-            deadline = Time.realtimeSinceStartup + (layoutOnly ? 150f : (specialMode == 4 ? 460f : (specialMode == 10 ? 360f : 330f)));
+            deadline = Time.realtimeSinceStartup + (layoutOnly ? 150f : (specialMode == 4 ? 460f : (specialMode == 14 ? 420f : (specialMode == 10 ? 360f : 330f))));
 
             if (!layoutOnly)
             {
@@ -337,6 +339,7 @@ namespace LobbySync.Demo.PartyIsland
             else if (specialMode == 11) await HomeShots();
             else if (specialMode == 12) await DetailShots();
             else if (specialMode == 13) await Quality2Shots();
+            else if (specialMode == 14) await AuditShots();
             Debug.Log("[截图] 完成：第 " + client.Sync.World.Frame + " 帧，打完 " + sim.RoundsCompleted + " 局");
             Application.Quit();
         }
@@ -1513,6 +1516,320 @@ namespace LobbySync.Demo.PartyIsland
             rig.Distance = 7.4f;
             await WaitRealtime(2.1f);
             await Shot("07_rain_wet_sheen", 0.25f);
+
+            PartyWeatherSource.ShotLockOverride = -1;
+            PartyWeatherSource.LocalWeatherOverride = -2;
+            PartyWeatherSource.TimeOverride = -1;
+        }
+
+        async UniTask WarpToIslandForShot(byte island)
+        {
+            emote = island;
+            Tap(PartyInput.Warp);
+            await WaitRealtime(0.32f);
+            emote = 0;
+        }
+
+        async UniTask ClimbStairsTo(float x, float z, float seconds = 10f, float near = 0.45f)
+        {
+            walkTarget = new Vector2(x, z);
+            sprint = false;
+            float until = Time.realtimeSinceStartup + seconds;
+            float nextHop = Time.realtimeSinceStartup + 0.15f;
+            while (Time.realtimeSinceStartup < until && (MyPosition - walkTarget.Value).magnitude > near)
+            {
+                PartyPlayer meP = sim.GetPlayer(client.PlayerId);
+                if (meP != null && meP.State == PartyPlayerState.Riding) break;
+                if (Time.realtimeSinceStartup >= nextHop)
+                {
+                    Tap(PartyInput.Jump);
+                    nextHop = Time.realtimeSinceStartup + 0.42f;
+                }
+                await UniTask.Yield();
+            }
+            walkTarget = null;
+        }
+
+        async UniTask AuditShots()
+        {
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Sunny;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
+            PartyCameraRig rig = game.View.Rig;
+            rig.StopCinematic();
+
+            // 1. 滑梯坐姿动画与坡度贴合：传送至东岛滑梯旁并登阶滑下（即时检测 Riding，避免 WaitEvent 超时错过滑道中段）
+            await WarpToIslandForShot(2);
+            await WalkTo(38.0f, -1.3f, 10f, 0.5f, true);
+            await ClimbStairsTo(38.0f, -5.65f, 12f, 0.35f);
+            float enterUntil = Time.realtimeSinceStartup + 2.5f;
+            while (Time.realtimeSinceStartup < enterUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp != null && mp.State == PartyPlayerState.Riding) break;
+                walkTarget = new Vector2(38.0f, -6.0f);
+                await UniTask.Yield();
+            }
+            walkTarget = null;
+            rig.Yaw = -55f;
+            rig.Pitch = 20f;
+            rig.Distance = 5.4f;
+            float slideUntil = Time.realtimeSinceStartup + 1.2f;
+            while (Time.realtimeSinceStartup < slideUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp == null || mp.State != PartyPlayerState.Riding || mp.Slide.S.ToFloat() >= 1.8f) break;
+                await UniTask.Yield();
+            }
+            await Shot("01_slide_sit_pose", 0.02f);
+            float exitUntil = Time.realtimeSinceStartup + 4.0f;
+            while (Time.realtimeSinceStartup < exitUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp == null || mp.State != PartyPlayerState.Riding) break;
+                await UniTask.Yield();
+            }
+            await WaitRealtime(0.3f);
+
+            // 2. 水滑梯塔台入口净空 + 曲线坐姿下滑
+            await WalkTo(54.0f, 1.0f, 10f, 0.6f, true);
+            await WalkTo(58.25f, -0.3f, 8f, 0.45f, false);
+            await ClimbStairsTo(58.25f, -6.5f, 14f, 0.35f);
+            enterUntil = Time.realtimeSinceStartup + 2.5f;
+            while (Time.realtimeSinceStartup < enterUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp != null && mp.State == PartyPlayerState.Riding) break;
+                walkTarget = new Vector2(58.25f, -7.1f);
+                await UniTask.Yield();
+            }
+            walkTarget = null;
+            rig.Yaw = -16f;
+            rig.Pitch = 14f;
+            rig.Distance = 5.8f;
+            slideUntil = Time.realtimeSinceStartup + 1.5f;
+            while (Time.realtimeSinceStartup < slideUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp == null || mp.State != PartyPlayerState.Riding || mp.Slide.S.ToFloat() >= 3.0f) break;
+                await UniTask.Yield();
+            }
+            await Shot("02_waterslide_clearance", 0.02f);
+            exitUntil = Time.realtimeSinceStartup + 5.0f;
+            while (Time.realtimeSinceStartup < exitUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp == null || mp.State != PartyPlayerState.Riding) break;
+                await UniTask.Yield();
+            }
+            await WaitRealtime(0.35f);
+
+            // 3. 秋千双绳坐姿（绕开西侧 A 字支架腿从正面走入）与无遮挡视角 + 过山车上车实拍
+            await WarpToIslandForShot(2);
+            await WalkTo(47.0f, -5.0f, 8f, 0.5f, true);
+            await WalkTo(50.0f, -5.3f, 6f, 0.45f, false);
+            await WalkTo(50.0f, -6.8f, 5f, 0.35f, false);
+            float swingTryUntil = Time.realtimeSinceStartup + 5.0f;
+            float swingStart = Time.realtimeSinceStartup;
+            float nextSwingGrab = 0f;
+            while (Time.realtimeSinceStartup < swingTryUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp != null && mp.State == PartyPlayerState.Riding) break;
+                walkTarget = new Vector2(Time.realtimeSinceStartup - swingStart < 2.2f ? 50.0f : 52.0f, -6.9f);
+                if (Time.realtimeSinceStartup >= nextSwingGrab)
+                {
+                    Tap(PartyInput.Grab);
+                    nextSwingGrab = Time.realtimeSinceStartup + 0.3f;
+                }
+                await UniTask.Yield();
+            }
+            // 秋千双绳用前推输入蓄力摆动（按 Jump 会直接跳下秋千！）
+            walkTarget = new Vector2(50.0f, -2.0f);
+            sprint = false;
+            rig.Yaw = 26f;
+            rig.Pitch = 18f;
+            rig.Distance = 5.4f;
+            await WaitRealtime(0.85f);
+            await Shot("03_swing_coaster_fit", 0.05f);
+            walkTarget = null;
+            float swingLeaveUntil = Time.realtimeSinceStartup + 2.0f;
+            while (Time.realtimeSinceStartup < swingLeaveUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp == null || mp.State != PartyPlayerState.Riding) break;
+                Tap(PartyInput.Jump);
+                await WaitRealtime(0.25f);
+            }
+            await WaitRealtime(0.45f);
+
+            // 3b. 过山车车厢坐姿贴合度
+            await WalkTo(47.0f, -4.5f, 6f, 0.5f, true);
+            await WalkTo(47.0f, 1.5f, 8f, 0.5f, true);
+            await WalkTo(50.5f, 3.4f, 8f, 0.45f, false);
+            float coasterTryUntil = Time.realtimeSinceStartup + 36.0f;
+            float nextCoasterGrab = 0f;
+            float nextCoasterHop = Time.realtimeSinceStartup + 0.4f;
+            while (Time.realtimeSinceStartup < coasterTryUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp != null && mp.State == PartyPlayerState.Riding && mp.Ride.Kind == Rides.RideKind.Coaster) break;
+                walkTarget = new Vector2(50.5f, 4.1f);
+                if (Time.realtimeSinceStartup >= nextCoasterHop)
+                {
+                    Tap(PartyInput.Jump);
+                    nextCoasterHop = Time.realtimeSinceStartup + 0.65f;
+                }
+                if (Time.realtimeSinceStartup >= nextCoasterGrab)
+                {
+                    Tap(PartyInput.Grab);
+                    nextCoasterGrab = Time.realtimeSinceStartup + 0.35f;
+                }
+                await UniTask.Yield();
+            }
+            walkTarget = null;
+            float runUntil = Time.realtimeSinceStartup + 8.5f;
+            while (Time.realtimeSinceStartup < runUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp == null || mp.State != PartyPlayerState.Riding) break;
+                if (sim.Coaster.Phase == Rides.CoasterPhase.Running && sim.Coaster.Travelled.ToFloat() >= 4.0f) break;
+                await UniTask.Yield();
+            }
+            rig.Yaw = -35f;
+            rig.Pitch = 24f;
+            rig.Distance = 8.2f;
+            await WaitRealtime(0.25f);
+            await Shot("03b_coaster_rider_fit", 0.05f);
+            // 等过山车回到站台（CanLeave == true）再跳下，避免中途滞留在车厢中影响后续截图
+            float leaveUntil = Time.realtimeSinceStartup + 34.0f;
+            float nextLeaveJump = 0f;
+            while (Time.realtimeSinceStartup < leaveUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp == null || mp.State != PartyPlayerState.Riding) break;
+                if (sim.Coaster.CanLeave && Time.realtimeSinceStartup >= nextLeaveJump)
+                {
+                    Tap(PartyInput.Jump);
+                    nextLeaveJump = Time.realtimeSinceStartup + 0.35f;
+                }
+                await UniTask.Yield();
+            }
+            await WaitRealtime(0.45f);
+
+            // 4. 小屋暖床仰卧休眠姿态（经中庭通道绕开秋千与蹦床再进入小屋，不穿枕头/被面）
+            await WalkTo(47.0f, 1.5f, 8f, 0.6f, true);
+            await WalkTo(41.2f, -4.5f, 8f, 0.6f, true);
+            await WalkTo(40.0f, -11.5f, 10f, 0.5f, true);
+            await WalkTo(39.4f, -16.8f, 8f, 0.45f, false);
+            await WalkTo(38.6f, -18.5f, 6f, 0.4f, false);
+            await WaitRealtime(0.35f);
+            ClickUiButton("m_btn_Interact");
+            rig.Yaw = -35f;
+            rig.Pitch = 24f;
+            rig.Distance = 4.6f;
+            await WaitRealtime(0.5f);
+            await Shot("04_bed_lie_pose", 0.1f);
+            game.View.ClearWorldSeat();
+            await WaitRealtime(2.4f);
+
+            // 5. 主城广场、竞技场围栏朝向、告示牌与彩虹钢琴高度
+            await WarpToIslandForShot(1);
+            await Look("05_hub_arena_colliders", new Vector3(11.5f, 9.2f, 13.5f), new Vector3(9.5f, 0.6f, -5.5f), 0.7f);
+
+            // 6. 东游乐园水池喷泉、瀑布底座与玻璃栈道电梯护栏
+            await Look("06_park_audit_fixes", new Vector3(61.5f, 8.6f, -21.5f), new Vector3(65.5f, 2.0f, -4.5f), 0.7f);
+
+            // 7. 西岛摊位、旗帜、海滨篝火与缓坡浅滩
+            await Look("07_west_beach_audit", new Vector3(-20.5f, 11.5f, 3.5f), new Vector3(-42.0f, 0.6f, 3.0f), 0.7f);
+
+            // 8. 北岛锚定热气球、天梯与灯塔顶灯
+            await Look("08_north_sky_audit", new Vector3(-16.5f, 16.5f, 25.0f), new Vector3(2.0f, 7.2f, 46.5f), 0.7f);
+
+            // 9. 6号梦幻家园室内透视（齐高书架 + 地毯地板）与庭院可步入凉亭、暖木围栏、珊瑚雨棚
+            await WarpToIslandForShot(6);
+            PartySettings.Home.ApplyStarterLayout(false);
+            PartySettings.Wallet.Coins += 100;
+            PartySettings.Home.TryUnlock(15, PartySettings.Wallet);
+            PartySettings.Home.TryUnlock(22, PartySettings.Wallet);
+            if (!PartySettings.Home.TryPlace(15, 16, 13, 2, out _))
+            {
+                for (int gz = 13; gz >= 4 && PartySettings.Home.CountPlaced(15) == 0; gz--)
+                    for (int gx = 11; gx <= 19 && PartySettings.Home.CountPlaced(15) == 0; gx++)
+                        PartySettings.Home.TryPlace(15, gx, gz, 2, out _);
+            }
+            if (!PartySettings.Home.TryPlace(22, 1, 3, 0, out _))
+            {
+                for (int gz = 0; gz <= 16 && PartySettings.Home.CountPlaced(22) == 0; gz++)
+                    for (int gx = 0; gx <= 6 && PartySettings.Home.CountPlaced(22) == 0; gx++)
+                        PartySettings.Home.TryPlace(22, gx, gz, 0, out _);
+            }
+            game.View.RebuildHomeFurniture(0);
+            await WaitRealtime(0.3f);
+            await WalkTo(38.5f, -37.0f, 8f, 0.5f, true);
+            await WalkTo(46.2f, -36.5f, 8f, 0.45f, false);
+            rig.Yaw = 15f;
+            rig.Pitch = 36f;
+            rig.Distance = 9.0f;
+            await WaitRealtime(0.75f);
+            await Shot("09_south_home_audit", 0.05f);
+
+            await WalkTo(38.5f, -37.0f, 8f, 0.5f, false);
+            await WalkTo(35.0f, -39.5f, 8f, 0.45f, false);
+            rig.Yaw = 146f;
+            rig.Pitch = 24f;
+            rig.Distance = 9.4f;
+            await WaitRealtime(0.55f);
+            await Shot("09b_home_courtyard_gazebo", 0.05f);
+
+            // 10. 竞技场新玩法1：皇冠争夺战（CrownHold）
+            await WarpToIslandForShot(1);
+            float waitIdle = Time.realtimeSinceStartup + 28f;
+            while (sim.Phase != PartyGamePhase.Idle && Time.realtimeSinceStartup < waitIdle) await UniTask.Yield();
+            int guard = 0;
+            while (sim.CurrentMode != PartyMiniGameMode.CrownHold && sim.Phase == PartyGamePhase.Idle && guard++ < 6)
+            {
+                Tap(PartyInput.SwitchMode);
+                await WaitRealtime(0.22f);
+            }
+            await WalkTo(8.5f, -6.5f, 10f, 0.6f, true);
+            float waitPlay = Time.realtimeSinceStartup + 18f;
+            while (sim.Phase != PartyGamePhase.Playing && Time.realtimeSinceStartup < waitPlay) await UniTask.Yield();
+            float seekUntil = Time.realtimeSinceStartup + 4.0f;
+            while (Time.realtimeSinceStartup < seekUntil && sim.Phase == PartyGamePhase.Playing)
+            {
+                walkTarget = new Vector2(sim.CrownX.ToFloat(), sim.CrownZ.ToFloat());
+                sprint = true;
+                if (sim.CrownHolderId != 0 && sim.GetPlayer(sim.CrownHolderId)?.Score >= 1) break;
+                await UniTask.Yield();
+            }
+            walkTarget = null;
+            rig.Yaw = -22f;
+            rig.Pitch = 30f;
+            rig.Distance = 10.2f;
+            await WaitRealtime(0.45f);
+            await Shot("10_minigame_crownhold", 0.1f);
+
+            // 11. 竞技场新玩法2：彩虹抢地盘（ColorTurf）
+            waitIdle = Time.realtimeSinceStartup + 35f;
+            while (sim.Phase != PartyGamePhase.Idle && Time.realtimeSinceStartup < waitIdle) await UniTask.Yield();
+            guard = 0;
+            while (sim.CurrentMode != PartyMiniGameMode.ColorTurf && sim.Phase == PartyGamePhase.Idle && guard++ < 6)
+            {
+                Tap(PartyInput.SwitchMode);
+                await WaitRealtime(0.22f);
+            }
+            await WalkTo(6.0f, -9.5f, 8f, 0.6f, true);
+            waitPlay = Time.realtimeSinceStartup + 18f;
+            while (sim.Phase != PartyGamePhase.Playing && Time.realtimeSinceStartup < waitPlay) await UniTask.Yield();
+            await WalkTo(7.2f, -9.2f, 3.0f, 0.45f, true);
+            await WalkTo(9.2f, -7.2f, 3.0f, 0.45f, true);
+            await WalkTo(11.2f, -5.2f, 3.0f, 0.45f, true);
+            rig.Yaw = 18f;
+            rig.Pitch = 36f;
+            rig.Distance = 13.5f;
+            await WaitRealtime(0.35f);
+            await Shot("11_minigame_colorturf", 0.1f);
 
             PartyWeatherSource.ShotLockOverride = -1;
             PartyWeatherSource.LocalWeatherOverride = -2;

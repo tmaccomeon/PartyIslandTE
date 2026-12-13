@@ -62,10 +62,10 @@ namespace LobbySync.Demo.PartyIsland
             Sign(ParkGroup.Market, 38.5f, 2.32f, 11.9f, 0f, false),     // 门楣上（门朝南）
             Sign(ParkGroup.House, 40f, 2.32f, -12.9f, 180f, false),     // 门朝北
             Sign(ParkGroup.Cafe, 50f, 2.32f, -12.9f, 180f, false),
-            Sign(ParkGroup.Rockery, 63.5f, 0f, 5.2f, 0f, true),
+            Sign(ParkGroup.Rockery, 62.6f, 0f, 5.2f, 0f, true),
             Sign(ParkGroup.Slide, 36.2f, 0f, -1.4f, 0f, true),
             Sign(ParkGroup.Trampoline, 44f, 0f, -6.2f, 0f, true),
-            Sign(ParkGroup.Swing, 47.5f, 0f, -4.6f, 0f, true),
+            Sign(ParkGroup.Swing, 48.6f, 0f, -4.6f, 0f, true),
             Sign(ParkGroup.Coaster, 56.6f, 0f, 3.5f, 0f, true),
             Sign(ParkGroup.WaterPark, 61.2f, 0f, -3.3f, 0f, true),
             Sign(ParkGroup.GlassWalk, 53.2f, 0f, -1.2f, 0f, true)
@@ -83,26 +83,26 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>装饰物（模型名见 ParkAssetList）。关键实体柱/椅/树干同步在 PartyArchipelagoLevel 加碰撞。</summary>
         public static readonly ParkDecorItem[] Decor =
         {
-            D(ParkAssetList.Lantern, 36.5f, 4.9f), D(ParkAssetList.Lantern, 44.6f, 4.1f), D(ParkAssetList.Lantern, 39.2f, -5.2f),
-            D(ParkAssetList.Lantern, 45.6f, -10.4f), D(ParkAssetList.Lantern, 52.5f, -10.5f), D(ParkAssetList.Lantern, 47f, -0.1f),
+            D(ParkAssetList.Lantern, 36.5f, 3.6f), D(ParkAssetList.Lantern, 44.6f, 4.1f), D(ParkAssetList.Lantern, 39.8f, -5.2f),
+            D(ParkAssetList.Lantern, 45.6f, -10.4f), D(ParkAssetList.Lantern, 52.5f, -10.5f), D(ParkAssetList.Lantern, 48.1f, -0.1f),
             D(ParkAssetList.Lantern, 56.4f, -0.1f), D(ParkAssetList.Lantern, 59.7f, 3.2f), D(ParkAssetList.Lantern, 61f, 14f),
-            D(ParkAssetList.Bench, 38.6f, 4.8f, 0f), D(ParkAssetList.Bench, 43f, 11.2f, 180f), D(ParkAssetList.Bench, 45.6f, -0.1f, 0f), D(ParkAssetList.Bench, 64.8f, 3.2f, 0f),
-            D(ParkAssetList.Trash, 43.2f, 11.2f), D(ParkAssetList.Trash, 55.2f, 2.9f),
+            D(ParkAssetList.Bench, 37.2f, 4.4f, 0f), D(ParkAssetList.Bench, 43f, 11.2f, 180f), D(ParkAssetList.Bench, 45.6f, -0.1f, 0f), D(ParkAssetList.Bench, 64.8f, 3.2f, 0f),
+            D(ParkAssetList.Trash, 44.2f, 11.2f), D(ParkAssetList.Trash, 55.2f, 2.9f),
             D(ParkAssetList.Tree, 35.2f, 2f), D(ParkAssetList.Tree, 35f, -6f), D(ParkAssetList.Tree, 35.2f, -11f), D(ParkAssetList.Tree, 45f, 19f),
-            D(ParkAssetList.Tree, 52f, 19f), D(ParkAssetList.Tree, 60f, 19f), D(ParkAssetList.Tree, 73f, 3f), D(ParkAssetList.Tree, 73f, -2f),
+            D(ParkAssetList.Tree, 52f, 19f), D(ParkAssetList.Tree, 60f, 19f), D(ParkAssetList.Tree, 73.2f, 3f), D(ParkAssetList.Tree, 73.2f, -1.3f),
             D(ParkAssetList.Tree, 34.8f, -18.5f), D(ParkAssetList.Tree, 55f, -16f),
-            D(ParkAssetList.Palm, 60.5f, -2.6f), D(ParkAssetList.Palm, 68f, -2.2f), D(ParkAssetList.Palm, 72.6f, -2.8f),
+            D(ParkAssetList.Palm, 59.5f, -2.6f), D(ParkAssetList.Palm, 66.2f, -2.2f), D(ParkAssetList.Palm, 72.6f, -3.4f),
             D(ParkAssetList.Lounger, 64.0f, -2.8f, 180f), D(ParkAssetList.Lounger, 67.6f, -2.8f, 180f), D(ParkAssetList.Lounger, 69.6f, -2.8f, 180f), D(ParkAssetList.Lounger, 71.2f, -2.8f, 180f),
             D(ParkAssetList.Parasol, 64.8f, -2.1f), D(ParkAssetList.Parasol, 70.4f, -2.3f),
-            D(ParkAssetList.Rock, 72.6f, 5.3f, 40f), D(ParkAssetList.Rock, 61.4f, 17.2f, 110f), D(ParkAssetList.Rock, 66f, 18.7f, 200f), D(ParkAssetList.Rock, 70f, 5.3f, 290f),
+            D(ParkAssetList.Rock, 72.6f, 5.3f, 40f), D(ParkAssetList.Rock, 61.4f, 17.2f, 110f), D(ParkAssetList.Rock, 66f, 18.7f, 200f), D(ParkAssetList.Rock, 70.8f, 5.3f, 290f),
             D(ParkAssetList.RideEntrance, 47.2f, 3.6f, 90f)
         };
 
         /// <summary>深水区的浮标（在水面上，不走 IsFree 检查）：x, z。</summary>
-        public static readonly float[,] Buoys = { { 70.5f, -6.5f }, { 72f, -17.5f }, { 68.5f, -18f } };
+        public static readonly float[,] Buoys = { { 69.2f, -7.8f }, { 72f, -17.5f }, { 68.5f, -18f } };
 
-        /// <summary>气球串：x, 底部高度, z。前两串绑在大门柱顶，第三串在广场边。</summary>
-        public static readonly float[,] Balloons = { { 35f, 4f, 5.5f }, { 35f, 4f, 10.5f }, { 44.3f, 0f, 11.4f } };
+        /// <summary>气球串：x, 底部高度, z。前两串放在门柱外侧避免被大门彩虹拱门穿模，第三串远离过山车。</summary>
+        public static readonly float[,] Balloons = { { 35f, 4f, 4.4f }, { 35f, 4f, 11.6f }, { 42.6f, 0f, 12.6f } };
 
         public static bool OnRoad(float x, float z, float pad)
         {

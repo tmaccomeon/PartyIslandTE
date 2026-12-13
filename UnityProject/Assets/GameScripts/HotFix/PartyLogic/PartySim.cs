@@ -5,11 +5,19 @@ using LobbySync.Physics;
 
 namespace LobbySync.Demo.PartyIsland
 {
+    /// <summary>主城沙地竞技场的三种多人竞技轮换玩法。</summary>
+    public enum PartyMiniGameMode : byte
+    {
+        CoinGrab = 0,
+        CrownHold = 1,
+        ColorTurf = 2
+    }
+
     /// <summary>玩家每帧的输入：摇杆方向、几个按键、想做的表情。一共 4 个字节。</summary>
     public struct PartyInput
     {
-        public const byte Jump = 1, Dash = 2, Grab = 4, Sprint = 8, GoHome = 16, Warp = 32;
-        public const byte AllButtons = Jump | Dash | Grab | Sprint | GoHome | Warp;
+        public const byte Jump = 1, Dash = 2, Grab = 4, Sprint = 8, GoHome = 16, Warp = 32, SwitchMode = 64;
+        public const byte AllButtons = Jump | Dash | Grab | Sprint | GoHome | Warp | SwitchMode;
         public const byte MaxEmote = 4;
 
         public sbyte X;
@@ -146,7 +154,15 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>过山车关门出站 / 回站开门：A 过山车号（现在只有 0）。</summary>
         CoasterDepart, CoasterArrive,
         /// <summary>传送回 6 号梦幻家园岛：A 玩家。</summary>
-        HomeTeleport
+        HomeTeleport,
+        /// <summary>竞技场切换玩法：A 切换者(0为自动轮换)，B PartyMiniGameMode。</summary>
+        ModeChanged,
+        /// <summary>皇冠争夺战捡起或抢走皇冠：A 新持有者(0为掉落)，B 原持有者。</summary>
+        CrownPickup,
+        /// <summary>皇冠争夺战每秒持有得分：A 持有者，B 当前积分。</summary>
+        CrownPoint,
+        /// <summary>彩虹抢地盘翻砖占领：A 占领者，B 地块序号(0..24)，C 原占领者。</summary>
+        TurfFlip
     }
 
     /// <summary>这一帧发生的事，只给表现层播特效和音效用，不影响逻辑，也不进快照。</summary>
@@ -174,6 +190,8 @@ namespace LobbySync.Demo.PartyIsland
         public int MinPlayersToStart;
         public int MaxCoins;
         public int CoinSpawnInterval;
+        public bool RotateModes = true;
+        public PartyMiniGameMode InitialMode = PartyMiniGameMode.CoinGrab;
 
         public PartyRules() : this(PartyConfig.Default) { }
 
@@ -227,10 +245,17 @@ namespace LobbySync.Demo.PartyIsland
         uint rng = 0x9E3779B9;
         int nextCoinId = 1;
 
+        public const int TurfCols = 5, TurfRows = 5, TurfCount = 25;
+        readonly int[] turfOwners = new int[TurfCount];
+        int crownScoreTick, crownStealCooldown;
+
         public PartySim(PartyRules rules = null, PartyConfig config = null)
         {
             this.config = config ?? PartyConfig.Default;
             this.rules = rules ?? new PartyRules(this.config);
+            CurrentMode = this.rules.InitialMode;
+            CrownX = F(9);
+            CrownZ = F(-7);
             dt = Fix64.FromRatio(1, this.rules.TickRate);
             PartyConfig c = this.config;
             WalkSpeed = Mmps(c.WalkSpeedMmps);
@@ -266,6 +291,20 @@ namespace LobbySync.Demo.PartyIsland
         public PartyGamePhase Phase { get; private set; }
         public int PhaseTimer { get; private set; }
         public int RoundsCompleted { get; private set; }
+        public PartyMiniGameMode CurrentMode { get; private set; }
+        public int CrownHolderId { get; private set; }
+        public Fix64 CrownX { get; private set; }
+        public Fix64 CrownZ { get; private set; }
+
+        public int GetTurfOwner(int index) => (index >= 0 && index < TurfCount) ? turfOwners[index] : 0;
+
+        public static void GetTurfTileCenter(int index, out Fix64 cx, out Fix64 cz)
+        {
+            int col = index % TurfCols;
+            int row = index / TurfCols;
+            cx = F(5 + col * 2);
+            cz = F(-11 + row * 2);
+        }
 
         int IndexOf(int playerId)
         {
@@ -307,6 +346,11 @@ namespace LobbySync.Demo.PartyIsland
         {
             int index = IndexOf(playerId);
             if (index < 0) return;
+            if (CrownHolderId == playerId)
+            {
+                FixBody leftBody = physics.GetBody(playerId);
+                DropCrownAt(leftBody != null ? leftBody.Position : new FixVec3(CrownX, Fix64.Zero, CrownZ), playerId);
+            }
             ParkOnPlayerLeft(players[index]);
             physics.RemoveBody(playerId);
             players.RemoveAt(index);
@@ -387,6 +431,13 @@ namespace LobbySync.Demo.PartyIsland
                 return;
             }
             player.HeldTicks = 0;
+
+            if ((pressed & PartyInput.SwitchMode) != 0 && Phase == PartyGamePhase.Idle && body.HeldBy == 0 && !player.Ride.Riding)
+            {
+                CurrentMode = (PartyMiniGameMode)(((int)CurrentMode + 1) % 3);
+                FixVec3 arenaCenter = (PartyLevel.ArenaArea.Min + PartyLevel.ArenaArea.Max) * Fix64.Half;
+                Emit(PartyEventKind.ModeChanged, player.Id, (int)CurrentMode, arenaCenter);
+            }
 
             // 一键回到 6 号「梦幻家园」岛（小游戏中或被抓住/骑乘时忽略，保持公平）
             if ((pressed & PartyInput.GoHome) != 0 && !player.InGame && !player.Ride.Riding && body.HeldBy == 0 &&
@@ -531,6 +582,11 @@ namespace LobbySync.Demo.PartyIsland
                             grabbed.State = PartyPlayerState.Normal;
                             grabbed.Emote = 0;
                             grabbed.HeldTicks = 0;
+                            if (Phase == PartyGamePhase.Playing && CurrentMode == PartyMiniGameMode.CrownHold && CrownHolderId == target)
+                            {
+                                if (player.InGame) TransferCrown(player.Id, target, body.Position);
+                                else DropCrownAt(body.Position, target);
+                            }
                         }
                         Emit(PartyEventKind.Grab, player.Id, target, body.Position);
                     }
@@ -578,6 +634,11 @@ namespace LobbySync.Demo.PartyIsland
             victim.State = PartyPlayerState.Stunned;
             victim.Timer = stunTicks;
             victim.Emote = 0;
+            if (Phase == PartyGamePhase.Playing && CurrentMode == PartyMiniGameMode.CrownHold && CrownHolderId == victim.Id)
+            {
+                if (attacker.InGame) TransferCrown(attacker.Id, victim.Id, body.Position);
+                else DropCrownAt(body.Position, victim.Id);
+            }
             attacker.State = PartyPlayerState.Normal;
             attacker.Timer = 0;
             Emit(PartyEventKind.Hit, attacker.Id, victim.Id, body.Position);
@@ -668,16 +729,21 @@ namespace LobbySync.Demo.PartyIsland
                     PhaseTimer = rules.PlayTicks;
                     coins.Clear();
                     ranking.Clear();
+                    CrownHolderId = 0;
+                    CrownX = F(9);
+                    CrownZ = F(-7);
+                    crownScoreTick = 0;
+                    crownStealCooldown = 0;
+                    Array.Clear(turfOwners, 0, TurfCount);
                     for (int i = 0; i < players.Count; i++)
                     {
                         players[i].InGame = physics.IsInside(PartyLevel.ArenaTrigger, players[i].Id);
                         players[i].Score = 0;
                     }
-                    Emit(PartyEventKind.GameStart, 0, 0, center);
+                    Emit(PartyEventKind.GameStart, 0, (int)CurrentMode, center);
                     break;
 
                 case PartyGamePhase.Playing:
-                    if (coins.Count < rules.MaxCoins && PhaseTimer % rules.CoinSpawnInterval == 0) SpawnCoin();
                     for (int i = 0; i < players.Count; i++)
                     {
                         PartyPlayer p = players[i];
@@ -689,22 +755,158 @@ namespace LobbySync.Demo.PartyIsland
                             p.Score = 0;
                         }
                     }
-                    CollectCoins();
+                    if (CurrentMode == PartyMiniGameMode.CoinGrab)
+                    {
+                        if (coins.Count < rules.MaxCoins && PhaseTimer % rules.CoinSpawnInterval == 0) SpawnCoin();
+                        CollectCoins();
+                    }
+                    else if (CurrentMode == PartyMiniGameMode.CrownHold)
+                    {
+                        UpdateCrownHold();
+                    }
+                    else if (CurrentMode == PartyMiniGameMode.ColorTurf)
+                    {
+                        UpdateColorTurf();
+                    }
                     if (--PhaseTimer > 0) break;
                     Phase = PartyGamePhase.Results;
                     PhaseTimer = rules.ResultTicks;
                     coins.Clear();
+                    CrownHolderId = 0;
+                    if (CurrentMode == PartyMiniGameMode.ColorTurf)
+                    {
+                        for (int i = 0; i < players.Count; i++)
+                        {
+                            PartyPlayer p = players[i];
+                            if (p.InGame && p.Score > 0) p.TotalCoins += Math.Max(1, p.Score / 2);
+                        }
+                    }
                     BuildRanking();
+                    if (CurrentMode == PartyMiniGameMode.ColorTurf && ranking.Count > 0 && ranking[0].Score > 0)
+                    {
+                        PartyPlayer top = GetPlayer(ranking[0].PlayerId);
+                        if (top != null) top.TotalCoins += 3;
+                    }
                     RoundsCompleted++;
-                    Emit(PartyEventKind.GameEnd, ranking.Count > 0 ? ranking[0].PlayerId : 0, 0, center);
+                    Emit(PartyEventKind.GameEnd, ranking.Count > 0 ? ranking[0].PlayerId : 0, (int)CurrentMode, center);
                     break;
 
                 case PartyGamePhase.Results:
                     if (--PhaseTimer > 0) break;
                     Phase = PartyGamePhase.Idle;
                     PhaseTimer = rules.IdleCooldownTicks;
+                    Array.Clear(turfOwners, 0, TurfCount);
                     for (int i = 0; i < players.Count; i++) players[i].InGame = false;
+                    if (rules.RotateModes)
+                    {
+                        CurrentMode = (PartyMiniGameMode)(((int)CurrentMode + 1) % 3);
+                        Emit(PartyEventKind.ModeChanged, 0, (int)CurrentMode, center);
+                    }
                     break;
+            }
+        }
+
+        void DropCrownAt(FixVec3 pos, int prevHolder)
+        {
+            Fix64 cx = pos.X < F(5) ? F(5) : (pos.X > F(13) ? F(13) : pos.X);
+            Fix64 cz = pos.Z < F(-11) ? F(-11) : (pos.Z > F(-3) ? F(-3) : pos.Z);
+            CrownHolderId = 0;
+            CrownX = cx;
+            CrownZ = cz;
+            crownScoreTick = 0;
+            crownStealCooldown = 20;
+            Emit(PartyEventKind.CrownPickup, 0, prevHolder, new FixVec3(cx, Fix64.One, cz));
+        }
+
+        void TransferCrown(int newHolderId, int prevHolderId, FixVec3 pos)
+        {
+            CrownHolderId = newHolderId;
+            CrownX = pos.X;
+            CrownZ = pos.Z;
+            crownScoreTick = 0;
+            crownStealCooldown = 20;
+            Emit(PartyEventKind.CrownPickup, newHolderId, prevHolderId, new FixVec3(pos.X, pos.Y + F(2), pos.Z));
+        }
+
+        void UpdateCrownHold()
+        {
+            if (crownStealCooldown > 0) crownStealCooldown--;
+            if (CrownHolderId != 0)
+            {
+                PartyPlayer holder = GetPlayer(CrownHolderId);
+                FixBody hb = physics.GetBody(CrownHolderId);
+                bool invalid = holder == null || hb == null || !holder.InGame || holder.State == PartyPlayerState.Stunned ||
+                    holder.Ride.Riding || hb.HeldBy != 0 ||
+                    hb.Position.X < F(3) || hb.Position.X > F(15) || hb.Position.Z < F(-13) || hb.Position.Z > F(-1) ||
+                    hb.Position.Y < -Fix64.One || hb.Position.Y > F(5);
+                if (invalid)
+                {
+                    DropCrownAt(hb != null ? hb.Position : new FixVec3(CrownX, Fix64.Zero, CrownZ), CrownHolderId);
+                    return;
+                }
+                CrownX = hb.Position.X;
+                CrownZ = hb.Position.Z;
+                if (++crownScoreTick >= rules.TickRate)
+                {
+                    crownScoreTick = 0;
+                    holder.Score++;
+                    holder.TotalCoins++;
+                    Emit(PartyEventKind.CrownPoint, holder.Id, holder.Score, new FixVec3(hb.Position.X, hb.Position.Y + F(2), hb.Position.Z));
+                }
+                return;
+            }
+            if (crownStealCooldown > 0) return;
+            Fix64 bestDist = F(12, 10) * F(12, 10);
+            int picker = 0;
+            FixVec3 pickPos = FixVec3.Zero;
+            for (int i = 0; i < players.Count; i++)
+            {
+                PartyPlayer p = players[i];
+                if (!p.InGame || p.State == PartyPlayerState.Stunned || p.Ride.Riding) continue;
+                FixBody b = physics.GetBody(p.Id);
+                if (b == null || b.HeldBy != 0 || b.Position.Y > F(2) || b.Position.Y < -Fix64.One) continue;
+                Fix64 dx = b.Position.X - CrownX, dz = b.Position.Z - CrownZ;
+                Fix64 d = dx * dx + dz * dz;
+                if (d <= bestDist)
+                {
+                    bestDist = d;
+                    picker = p.Id;
+                    pickPos = b.Position;
+                }
+            }
+            if (picker != 0) TransferCrown(picker, 0, pickPos);
+        }
+
+        void UpdateColorTurf()
+        {
+            for (int i = 0; i < players.Count; i++)
+            {
+                PartyPlayer p = players[i];
+                if (!p.InGame || p.State == PartyPlayerState.Stunned || p.Ride.Riding) continue;
+                FixBody b = physics.GetBody(p.Id);
+                if (b == null || b.HeldBy != 0 || b.Position.Y > F(2) || b.Position.Y < -Fix64.One) continue;
+                if (b.Position.X < F(4) || b.Position.X >= F(14) || b.Position.Z < F(-12) || b.Position.Z >= F(-2)) continue;
+                int col = ((b.Position.X - F(4)) / F(2)).ToIntFloor();
+                int row = ((b.Position.Z - F(-12)) / F(2)).ToIntFloor();
+                if (col < 0) col = 0; else if (col >= TurfCols) col = TurfCols - 1;
+                if (row < 0) row = 0; else if (row >= TurfRows) row = TurfRows - 1;
+                int idx = row * TurfCols + col;
+                if (turfOwners[idx] != p.Id)
+                {
+                    int prev = turfOwners[idx];
+                    turfOwners[idx] = p.Id;
+                    GetTurfTileCenter(idx, out Fix64 cx, out Fix64 cz);
+                    Emit(PartyEventKind.TurfFlip, p.Id, idx, new FixVec3(cx, Fix64.Zero, cz), prev);
+                }
+            }
+            for (int i = 0; i < players.Count; i++)
+                if (players[i].InGame) players[i].Score = 0;
+            for (int t = 0; t < TurfCount; t++)
+            {
+                int owner = turfOwners[t];
+                if (owner == 0) continue;
+                PartyPlayer op = GetPlayer(owner);
+                if (op != null && op.InGame) op.Score++;
             }
         }
 
@@ -800,6 +1002,13 @@ namespace LobbySync.Demo.PartyIsland
                 writer.WriteInt(ranking[i].PlayerId);
                 writer.WriteInt(ranking[i].Score);
             }
+            writer.WriteByte((byte)CurrentMode);
+            writer.WriteInt(CrownHolderId);
+            writer.WriteFix(CrownX);
+            writer.WriteFix(CrownZ);
+            writer.WriteInt(crownScoreTick);
+            writer.WriteInt(crownStealCooldown);
+            for (int i = 0; i < TurfCount; i++) writer.WriteInt(turfOwners[i]);
         }
 
         public void Load(ByteReader reader)
@@ -842,6 +1051,13 @@ namespace LobbySync.Demo.PartyIsland
             ranking.Clear();
             int rankCount = reader.ReadInt();
             for (int i = 0; i < rankCount; i++) ranking.Add(new PartyRank { PlayerId = reader.ReadInt(), Score = reader.ReadInt() });
+            CurrentMode = (PartyMiniGameMode)reader.ReadByte();
+            CrownHolderId = reader.ReadInt();
+            CrownX = reader.ReadFix();
+            CrownZ = reader.ReadFix();
+            crownScoreTick = reader.ReadInt();
+            crownStealCooldown = reader.ReadInt();
+            for (int i = 0; i < TurfCount; i++) turfOwners[i] = reader.ReadInt();
             events.Clear();
         }
     }
