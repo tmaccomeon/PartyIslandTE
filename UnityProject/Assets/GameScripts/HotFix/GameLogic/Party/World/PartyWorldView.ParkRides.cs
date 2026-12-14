@@ -258,7 +258,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             if (parkOccluders == null || parkFadeTargets.Count == 0 || !TryGetActorPosition(client.PlayerId, out Vector3 focus)) return;
 
-            bool restoreAll = Aerial.Active || OverviewPosition.HasValue;
+            bool restoreAll = Aerial.Active || OverviewPosition.HasValue || RidePov.Active;
             if (restoreAll)
             {
                 for (int i = 0; i < parkFadeTargets.Count; i++)

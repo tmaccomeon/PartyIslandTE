@@ -640,6 +640,9 @@ namespace LobbySync.Demo.PartyIsland
                     if (actor.TeamRing != null && actor.TeamRing.gameObject.activeSelf) actor.TeamRing.gameObject.SetActive(false);
                     continue;
                 }
+                bool hideLocalModelForPov = actor.Id == client.PlayerId && RidePov.Active;
+                if (actor.Model != null && actor.Model != actor.Root && actor.Model.gameObject.activeSelf == hideLocalModelForPov)
+                    actor.Model.gameObject.SetActive(!hideLocalModelForPov);
                 PartyPlayer actorPlayer = actor.IsPlayer ? sim.GetPlayer(actor.Id) : null;
                 FixBody actorBody = sim.Physics.GetBody(actor.Id);
                 Quaternion? coasterFacing = null;
@@ -728,7 +731,7 @@ namespace LobbySync.Demo.PartyIsland
                     bool lieHide = sittingHere && sleepingHere;
                     float ground = sittingHere ? sitTargetFloorY : GroundHeightBelow(position);
                     float height = Mathf.Max(0f, position.y - ground);
-                    bool show = !swimmingHide && !rideHide && !lieHide && ground > -50f && (actorBody == null || actorBody.HeldBy == 0);
+                    bool show = !hideLocalModelForPov && !swimmingHide && !rideHide && !lieHide && ground > -50f && (actorBody == null || actorBody.HeldBy == 0);
                     float shrink = Mathf.Clamp01(1f - height / 6f);
                     if (actor.Shadow != null)
                     {

@@ -103,6 +103,8 @@ namespace LobbySync.Demo.PartyIsland
         public void EnableLan(string outputFolder) { folder = outputFolder; specialMode = 16; enabledRun = true; Run().Forget(); }
         /// <summary>--shots-feat3 目录：角色二段跳、房主环境同步面板、海滨摩天轮日/夜全景与乘坐特写和大地图验证。</summary>
         public void EnableFeat3(string outputFolder) { folder = outputFolder; specialMode = 17; enabledRun = true; Run().Forget(); }
+        /// <summary>--shots-pov 目录：过山车、摩天轮（日/夜）、水滑梯与秋千第一视角及一键切换第三视角验证。</summary>
+        public void EnablePov(string outputFolder) { folder = outputFolder; specialMode = 18; enabledRun = true; Run().Forget(); }
 
         public void EnablePerf() => logPerformance = true;
 
@@ -349,6 +351,7 @@ namespace LobbySync.Demo.PartyIsland
             else if (specialMode == 14) await AuditShots();
             else if (specialMode == 15) await Fix4Shots();
             else if (specialMode == 17) await Feat3Shots();
+            else if (specialMode == 18) await PovShots();
             Debug.Log("[截图] 完成：第 " + client.Sync.World.Frame + " 帧，打完 " + sim.RoundsCompleted + " 局");
             Application.Quit();
         }
@@ -1561,6 +1564,7 @@ namespace LobbySync.Demo.PartyIsland
 
         async UniTask AuditShots()
         {
+            game.View.RidePov.DisableAutoForShot = true;
             PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
             PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Sunny;
             PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
@@ -1843,6 +1847,7 @@ namespace LobbySync.Demo.PartyIsland
             PartyWeatherSource.ShotLockOverride = -1;
             PartyWeatherSource.LocalWeatherOverride = -2;
             PartyWeatherSource.TimeOverride = -1;
+            game.View.RidePov.DisableAutoForShot = false;
         }
 
         async UniTask Fix4Shots()
@@ -1957,6 +1962,7 @@ namespace LobbySync.Demo.PartyIsland
 
         async UniTask Feat3Shots()
         {
+            game.View.RidePov.DisableAutoForShot = true;
             PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
             PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Sunny;
             PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
@@ -2087,6 +2093,182 @@ namespace LobbySync.Demo.PartyIsland
             await WaitRealtime(0.18f);
             await Shot("09_home_sit_and_vfx_coin", 0f);
             game.View.ClearHomeSit();
+
+            PartyWeatherSource.ShotLockOverride = -2;
+            PartyWeatherSource.LocalWeatherOverride = -2;
+            PartyWeatherSource.TimeOverride = -1;
+            game.View.RidePov.DisableAutoForShot = false;
+        }
+
+        async UniTask PovShots()
+        {
+            game.View.RidePov.DisableAutoForShot = false;
+            game.View.RidePov.PreferredFirstPerson = true;
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Sunny;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
+            PartyCameraRig rig = game.View.Rig;
+            rig.StopCinematic();
+
+            // 1. 过山车第一视角：登上 2 号游乐园并乘坐 11.4m 双落差过山车，过顶俯冲时拍第一视角
+            await WarpToIslandForShot(2);
+            await WaitRealtime(0.45f);
+            float waitCd = Time.realtimeSinceStartup + 4.5f;
+            while (sim.Phase == PartyGamePhase.Countdown && Time.realtimeSinceStartup < waitCd) await UniTask.Yield();
+            game.Hud.ClearGoSplashForShot();
+
+            await WalkTo(43.2f, 6.0f, 6f, 0.55f, true);
+            await WalkTo(47.0f, 4.0f, 6f, 0.5f, true);
+            await WalkTo(50.5f, 3.8f, 6f, 0.45f, false);
+            float coasterTryUntil = Time.realtimeSinceStartup + 36.0f;
+            float nextCoasterGrab = 0f;
+            float nextCoasterHop = Time.realtimeSinceStartup + 0.4f;
+            while (Time.realtimeSinceStartup < coasterTryUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp != null && mp.State == PartyPlayerState.Riding && mp.Ride.Kind == Rides.RideKind.Coaster) break;
+                walkTarget = new Vector2(50.5f, 4.1f);
+                if (Time.realtimeSinceStartup >= nextCoasterHop)
+                {
+                    Tap(PartyInput.Jump);
+                    nextCoasterHop = Time.realtimeSinceStartup + 0.65f;
+                }
+                if (Time.realtimeSinceStartup >= nextCoasterGrab)
+                {
+                    Tap(PartyInput.Grab);
+                    nextCoasterGrab = Time.realtimeSinceStartup + 0.35f;
+                }
+                await UniTask.Yield();
+            }
+            walkTarget = null;
+            float dropUntil = Time.realtimeSinceStartup + 24.0f;
+            while (Time.realtimeSinceStartup < dropUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp == null || mp.State != PartyPlayerState.Riding) break;
+                if (sim.Coaster.Phase == Rides.CoasterPhase.Running && sim.Coaster.Travelled.ToFloat() >= 19.6f) break;
+                await UniTask.Yield();
+            }
+            await WaitRealtime(0.22f);
+            await Shot("01_pov_coaster_drop", 0f);
+
+            // 2. 一键切换第三视角：验证底部按钮文字、角色模型重新显现与平滑过渡
+            ClickUiButton("m_btn_RidePov");
+            await WaitRealtime(0.55f);
+            await Shot("02_pov_coaster_toggle_3rd", 0f);
+            ClickUiButton("m_btn_RidePov");
+
+            float leaveUntil = Time.realtimeSinceStartup + 34.0f;
+            float nextLeaveJump = 0f;
+            while (Time.realtimeSinceStartup < leaveUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp == null || mp.State != PartyPlayerState.Riding) break;
+                if (sim.Coaster.CanLeave && Time.realtimeSinceStartup >= nextLeaveJump)
+                {
+                    Tap(PartyInput.Jump);
+                    nextLeaveJump = Time.realtimeSinceStartup + 0.35f;
+                }
+                await UniTask.Yield();
+            }
+            await WaitRealtime(0.45f);
+
+            // 3. 摩天轮日间第一视角全景（走向北岸栈桥上车并升空，俯瞰六岛与大海）
+            await WalkTo(53.0f, 18.2f, 8f, 0.5f, true);
+            await WalkTo(53.0f, 23.6f, 6f, 0.5f, false);
+            await WaitRealtime(0.25f);
+            Tap(PartyInput.Grab);
+            await WaitEvent(PartyEventKind.RideEnter, true, 3.0f);
+            float ferrisClimbUntil = Time.realtimeSinceStartup + 16.5f;
+            while (Time.realtimeSinceStartup < ferrisClimbUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp == null || mp.State != PartyPlayerState.Riding) break;
+                Vector3 pos = sim.Physics.GetBody(client.PlayerId)?.Position.ToVector3() ?? Vector3.zero;
+                if (pos.y >= 14.3f) break;
+                await UniTask.Yield();
+            }
+            await WaitRealtime(0.35f);
+            await Shot("03_pov_ferris_day_panorama", 0f);
+
+            // 4. 摩天轮夜间高空第一视角 + 微偏西南俯瞰全岛灯火、彩虹拱门与星空夜海
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Night;
+            game.View.RidePov.SetLookOffsetForShot(6f, -6f);
+            await WaitRealtime(0.90f);
+            await Shot("04_pov_ferris_night_lights", 0f);
+
+            Tap(PartyInput.Jump);
+            await WaitEvent(PartyEventKind.RideExit, true, 2.5f);
+            await WaitRealtime(0.35f);
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+
+            // 5. 水滑梯第一视角俯冲
+            await WarpToIslandForShot(2);
+            await WaitRealtime(0.35f);
+            await WalkTo(54.0f, 1.0f, 8f, 0.6f, true);
+            await WalkTo(58.25f, -0.3f, 8f, 0.45f, false);
+            await ClimbStairsTo(58.25f, -6.5f, 14f, 0.35f);
+            float enterUntil = Time.realtimeSinceStartup + 2.5f;
+            while (Time.realtimeSinceStartup < enterUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp != null && mp.State == PartyPlayerState.Riding) break;
+                walkTarget = new Vector2(58.25f, -7.1f);
+                await UniTask.Yield();
+            }
+            walkTarget = null;
+            float wsUntil = Time.realtimeSinceStartup + 2.0f;
+            while (Time.realtimeSinceStartup < wsUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp == null || mp.State != PartyPlayerState.Riding || mp.Slide.S.ToFloat() >= 2.8f) break;
+                await UniTask.Yield();
+            }
+            await Shot("05_pov_waterslide_rush", 0.02f);
+            float wsExitUntil = Time.realtimeSinceStartup + 5.0f;
+            while (Time.realtimeSinceStartup < wsExitUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp == null || mp.State != PartyPlayerState.Riding) break;
+                await UniTask.Yield();
+            }
+            await WaitRealtime(0.35f);
+
+            // 6. 双人秋千第一视角前荡高飞
+            await WarpToIslandForShot(2);
+            await WaitRealtime(0.35f);
+            await WalkTo(47.0f, -5.0f, 8f, 0.5f, true);
+            await WalkTo(50.0f, -5.3f, 6f, 0.45f, false);
+            await WalkTo(50.0f, -6.8f, 5f, 0.35f, false);
+            float swingTryUntil = Time.realtimeSinceStartup + 5.0f;
+            float swingStart = Time.realtimeSinceStartup;
+            float nextSwingGrab = 0f;
+            while (Time.realtimeSinceStartup < swingTryUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp != null && mp.State == PartyPlayerState.Riding) break;
+                walkTarget = new Vector2(Time.realtimeSinceStartup - swingStart < 2.2f ? 50.0f : 52.0f, -6.9f);
+                if (Time.realtimeSinceStartup >= nextSwingGrab)
+                {
+                    Tap(PartyInput.Grab);
+                    nextSwingGrab = Time.realtimeSinceStartup + 0.3f;
+                }
+                await UniTask.Yield();
+            }
+            walkTarget = new Vector2(50.0f, 6.0f);
+            sprint = false;
+            float swingSoarUntil = Time.realtimeSinceStartup + 5.5f;
+            while (Time.realtimeSinceStartup < swingSoarUntil)
+            {
+                PartyPlayer mp = sim.GetPlayer(client.PlayerId);
+                if (mp == null || mp.State != PartyPlayerState.Riding || mp.Ride.Kind != Rides.RideKind.Swing) break;
+                int rid = mp.Ride.RideId;
+                if (rid >= 0 && rid < sim.Swings.Count && sim.Swings[rid].Angle.ToFloat() >= 0.40f && sim.Swings[rid].AngVel.ToFloat() >= 0f)
+                    break;
+                await UniTask.Yield();
+            }
+            await Shot("06_pov_swing_soar", 0.02f);
+            walkTarget = null;
 
             PartyWeatherSource.ShotLockOverride = -2;
             PartyWeatherSource.LocalWeatherOverride = -2;

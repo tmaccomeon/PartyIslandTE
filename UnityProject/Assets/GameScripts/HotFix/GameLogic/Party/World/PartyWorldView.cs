@@ -265,6 +265,37 @@ namespace LobbySync.Demo.PartyIsland
         public PartyAudio Audio { get; }
         public PartyCameraRig Rig { get; }
         public PartyAerialCamera Aerial { get; } = new PartyAerialCamera();
+        public PartyRidePov RidePov { get; } = new PartyRidePov();
+        float rideWindTimer;
+
+        void RestoreRidePovCameraDefaults()
+        {
+            if (Camera != null)
+            {
+                Camera.nearClipPlane = 0.25f;
+                Camera.farClipPlane = 650f;
+            }
+            if (Weather != null) Weather.FogDistanceScale = 1f;
+            PartySettings.ApplyQuality();
+        }
+
+        public bool ToggleRideFirstPerson()
+        {
+            if (sim == null || client == null) return false;
+            PartyPlayer me = sim.GetPlayer(client.PlayerId);
+            if (me == null || me.State != PartyPlayerState.Riding || !PartyRidePov.SupportsFirstPerson(me.Ride.Kind))
+                return false;
+            Vector3 pos = Camera != null ? Camera.transform.position : Vector3.zero;
+            Quaternion rot = Camera != null ? Camera.transform.rotation : Quaternion.identity;
+            bool next = RidePov.Toggle(me.Ride.Kind, pos, rot);
+            if (!next)
+            {
+                RestoreRidePovCameraDefaults();
+                if (Camera != null) Rig.BlendFrom(pos, rot, 0.42f);
+            }
+            PlayUi("click");
+            return true;
+        }
 
         public void SetAerialMode(bool active)
         {
@@ -415,7 +446,7 @@ namespace LobbySync.Demo.PartyIsland
             }
             if (interactBeacon != null)
             {
-                bool show = CurrentInteract.Valid && CurrentInteract.Kind != InteractKind.PetCompanion && !HomeSitActive && !BalloonRideActive;
+                bool show = CurrentInteract.Valid && CurrentInteract.Kind != InteractKind.PetCompanion && CurrentInteract.Kind != InteractKind.LockstepStandUp && !HomeSitActive && !BalloonRideActive && !RidePov.Active;
                 if (interactBeacon.gameObject.activeSelf != show) interactBeacon.gameObject.SetActive(show);
                 if (show)
                 {

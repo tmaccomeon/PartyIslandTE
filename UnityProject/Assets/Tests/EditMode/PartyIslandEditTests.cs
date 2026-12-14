@@ -64,6 +64,9 @@ namespace LobbySync.DemoEditTests
             Assert.IsNotNull(hud, "IslandHudUI.prefab 应该存在");
             Assert.IsNotNull(hud.transform.Find("m_btn_QuickToy"), "IslandHudUI.prefab 缺少 m_btn_QuickToy 快捷玩具按钮");
             Assert.IsNotNull(hud.transform.Find("m_btn_Photo"), "IslandHudUI.prefab 缺少 m_btn_Photo 拍照按钮");
+            var ridePovBtn = hud.transform.Find("m_btn_RidePov");
+            Assert.IsNotNull(ridePovBtn, "IslandHudUI.prefab 缺少 m_btn_RidePov 视角切换按钮");
+            Assert.IsFalse(ridePovBtn.gameObject.activeSelf, "m_btn_RidePov 默认未乘坐时应隐藏");
 
             var photo = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/AssetRaw/UI/PhotoUI.prefab");
             Assert.IsNotNull(photo, "PhotoUI.prefab 应该已经生成");
@@ -80,6 +83,71 @@ namespace LobbySync.DemoEditTests
             Assert.IsNotNull(minimap, "MinimapUI.prefab 应该已经生成");
             for (int i = 1; i <= 6; i++)
                 Assert.IsNotNull(minimap.transform.Find("m_go_BigPanel/m_rect_Card/m_btn_Warp" + i), "MinimapUI.prefab 缺少全岛传送按钮 m_btn_Warp" + i);
+        }
+
+        [Test]
+        public void 游乐设施第一视角_支持判断与自动进入切换关闭生命周期()
+        {
+            Assert.IsTrue(LobbySync.Demo.PartyIsland.PartyRidePov.SupportsFirstPerson(LobbySync.Demo.PartyIsland.Rides.RideKind.Coaster));
+            Assert.IsTrue(LobbySync.Demo.PartyIsland.PartyRidePov.SupportsFirstPerson(LobbySync.Demo.PartyIsland.Rides.RideKind.FerrisWheel));
+            Assert.IsTrue(LobbySync.Demo.PartyIsland.PartyRidePov.SupportsFirstPerson(LobbySync.Demo.PartyIsland.Rides.RideKind.Slide));
+            Assert.IsTrue(LobbySync.Demo.PartyIsland.PartyRidePov.SupportsFirstPerson(LobbySync.Demo.PartyIsland.Rides.RideKind.WaterSlide));
+            Assert.IsTrue(LobbySync.Demo.PartyIsland.PartyRidePov.SupportsFirstPerson(LobbySync.Demo.PartyIsland.Rides.RideKind.Swing));
+            Assert.IsFalse(LobbySync.Demo.PartyIsland.PartyRidePov.SupportsFirstPerson(LobbySync.Demo.PartyIsland.Rides.RideKind.Seat));
+            Assert.IsFalse(LobbySync.Demo.PartyIsland.PartyRidePov.SupportsFirstPerson(LobbySync.Demo.PartyIsland.Rides.RideKind.None));
+
+            var pov = new LobbySync.Demo.PartyIsland.PartyRidePov();
+            var pos = new UnityEngine.Vector3(1f, 2f, 3f);
+            var rot = UnityEngine.Quaternion.identity;
+
+            // 上过山车自动进入第一视角
+            Assert.IsTrue(pov.SyncRideState(LobbySync.Demo.PartyIsland.Rides.RideKind.Coaster, false, pos, rot, out bool ended1));
+            Assert.IsFalse(ended1);
+            Assert.AreEqual(LobbySync.Demo.PartyIsland.Rides.RideKind.Coaster, pov.ActiveKind);
+
+            // 一键切回第三视角并记住偏好
+            Assert.IsFalse(pov.Toggle(LobbySync.Demo.PartyIsland.Rides.RideKind.Coaster, pos, rot));
+            Assert.IsFalse(pov.Active);
+            Assert.IsFalse(pov.PreferredFirstPerson);
+
+            // 切回第一视角
+            Assert.IsTrue(pov.Toggle(LobbySync.Demo.PartyIsland.Rides.RideKind.Coaster, pos, rot));
+            Assert.IsTrue(pov.Active);
+            Assert.IsTrue(pov.PreferredFirstPerson);
+
+            // 被航拍/其他镜头接管或下车时自动退出第一视角
+            Assert.IsFalse(pov.SyncRideState(LobbySync.Demo.PartyIsland.Rides.RideKind.Coaster, true, pos, rot, out bool ended2));
+            Assert.IsTrue(ended2);
+            Assert.IsFalse(pov.SyncRideState(LobbySync.Demo.PartyIsland.Rides.RideKind.None, false, pos, rot, out _));
+        }
+
+        [Test]
+        public void 游乐设施第一视角_转头范围限制与过山车舒适侧倾抑制()
+        {
+            var pov = new LobbySync.Demo.PartyIsland.PartyRidePov();
+
+            // 摩天轮支持 360 度无限制环顾与俯仰限幅
+            pov.ApplyLookInput(100f, -50f, 0.016f, LobbySync.Demo.PartyIsland.Rides.RideKind.FerrisWheel);
+            Assert.AreEqual(UnityEngine.Mathf.Repeat(100f * 2.8f + 180f, 360f) - 180f, pov.LookYawOffset, 0.01f);
+            Assert.LessOrEqual(pov.LookPitchOffset, 55f);
+            Assert.GreaterOrEqual(pov.LookPitchOffset, -45f);
+
+            // 过山车限幅在 ±65°，静止超 1.35 秒后温和回正
+            pov.SetLookOffsetForShot(0f, 0f);
+            pov.ApplyLookInput(60f, 30f, 0.016f, LobbySync.Demo.PartyIsland.Rides.RideKind.Coaster);
+            Assert.LessOrEqual(pov.LookYawOffset, 65f);
+            Assert.GreaterOrEqual(pov.LookYawOffset, 60f);
+            float peakYaw = pov.LookYawOffset;
+            pov.ApplyLookInput(0f, 0f, 1.5f, LobbySync.Demo.PartyIsland.Rides.RideKind.Coaster);
+            pov.ApplyLookInput(0f, 0f, 0.5f, LobbySync.Demo.PartyIsland.Rides.RideKind.Coaster);
+            Assert.Less(pov.LookYawOffset, peakYaw, "过山车停止转头后应自动温和回正");
+
+            // 26° 侧倾经 0.65 舒适阻尼后约保留 16.9°
+            UnityEngine.Quaternion banked = UnityEngine.Quaternion.Euler(15f, 45f, 26f);
+            UnityEngine.Quaternion comfort = LobbySync.Demo.PartyIsland.PartyRidePov.ComputeComfortCoasterRotation(banked, 0.65f);
+            UnityEngine.Quaternion upright = UnityEngine.Quaternion.LookRotation(banked * UnityEngine.Vector3.forward, UnityEngine.Vector3.up);
+            float comfortRoll = UnityEngine.Mathf.Abs(UnityEngine.Vector3.SignedAngle(upright * UnityEngine.Vector3.up, comfort * UnityEngine.Vector3.up, banked * UnityEngine.Vector3.forward));
+            Assert.AreEqual(26f * 0.65f, comfortRoll, 0.6f);
         }
     }
 }

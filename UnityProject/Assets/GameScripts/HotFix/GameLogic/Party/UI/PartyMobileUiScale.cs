@@ -210,6 +210,8 @@ namespace LobbySync.Demo.PartyIsland
             SetButtonFont(root, "m_btn_Interact", 28, 20);
             Resize(root, "m_btn_QuickToy", new Vector2(0f, 64f), new Vector2(344f, 68f));
             SetButtonFont(root, "m_btn_QuickToy", 24, 19);
+            Resize(root, "m_btn_RidePov", new Vector2(0f, 240f), new Vector2(360f, 74f));
+            SetButtonFont(root, "m_btn_RidePov", 26, 20);
 
             Resize(root, "m_go_AerialBar", new Vector2(0f, 20f), new Vector2(760f, 126f));
             Resize(root, "m_go_AerialBar/m_go_AerialHelpBg", null, new Vector2(720f, 36f));

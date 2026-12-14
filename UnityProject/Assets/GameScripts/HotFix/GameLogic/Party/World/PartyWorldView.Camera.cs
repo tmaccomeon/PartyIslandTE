@@ -163,6 +163,17 @@ namespace LobbySync.Demo.PartyIsland
         void UpdateCamera(float deltaTime)
         {
             UpdateAmbientAudio(deltaTime);
+            bool otherCam = OverviewPosition.HasValue || Aerial.Active || HomeCameraActive || BalloonRideActive || PhotoCameraActive || WardrobeCameraActive || PetCameraActive;
+            PartyPlayer localCamPlayer = sim.GetPlayer(client.PlayerId);
+            Rides.RideKind currentRideKind = (localCamPlayer != null && localCamPlayer.State == PartyPlayerState.Riding)
+                ? localCamPlayer.Ride.Kind
+                : Rides.RideKind.None;
+            bool ridePovActive = RidePov.SyncRideState(currentRideKind, otherCam, Camera.transform.position, Camera.transform.rotation, out bool povJustEnded);
+            if (povJustEnded)
+            {
+                RestoreRidePovCameraDefaults();
+                if (!otherCam) Rig.BlendFrom(Camera.transform.position, Camera.transform.rotation, 0.45f);
+            }
             if (OverviewPosition.HasValue)
             {
                 Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, 60f, 1f - Mathf.Exp(-8f * deltaTime));
@@ -229,6 +240,11 @@ namespace LobbySync.Demo.PartyIsland
                 Camera.transform.rotation = Quaternion.Slerp(Camera.transform.rotation, Quaternion.LookRotation(focusPt - Camera.transform.position), 1f - Mathf.Exp(-10f * deltaTime));
                 return;
             }
+            if (ridePovActive && localCamPlayer != null)
+            {
+                UpdateRideFirstPersonCamera(localCamPlayer, mine, deltaTime);
+                return;
+            }
             Vector3 focus = mine.Root.position;
             FixBody body = sim.Physics.GetBody(client.PlayerId);
             bool grounded = body == null || body.Grounded;
@@ -247,7 +263,6 @@ namespace LobbySync.Demo.PartyIsland
             Rig.Update(Camera, focus, grounded, deltaTime, ClearDistance);
 
             float targetFov = 60f;
-            PartyPlayer localCamPlayer = sim.GetPlayer(client.PlayerId);
             if (localCamPlayer != null && localCamPlayer.State == PartyPlayerState.Riding)
             {
                 if (localCamPlayer.Ride.Kind == Rides.RideKind.Coaster)
@@ -280,6 +295,154 @@ namespace LobbySync.Demo.PartyIsland
                 bool blocking = along > 0.5f && along < length - 0.8f && side < 1.5f;
                 float y = Mathf.Lerp(treeModels[i].localScale.y, blocking ? bs.y * 0.28f : bs.y, 1f - Mathf.Exp(-9f * deltaTime));
                 treeModels[i].localScale = new Vector3(bs.x, y, bs.z);
+            }
+        }
+
+        void UpdateRideFirstPersonCamera(PartyPlayer localP, Actor mine, float deltaTime)
+        {
+            marker.gameObject.SetActive(false);
+
+            if (!CameraInputBlocked)
+            {
+                if (InputDevice != null)
+                {
+                    Vector2 look = InputDevice.LookDelta;
+                    RidePov.ApplyLookInput(look.x, look.y, deltaTime, localP.Ride.Kind);
+                }
+#if ENABLE_LEGACY_INPUT_MANAGER
+                else
+                {
+                    float dx = Input.GetMouseButton(1) ? Input.GetAxis("Mouse X") : 0f;
+                    float dy = Input.GetMouseButton(1) ? Input.GetAxis("Mouse Y") : 0f;
+                    if (Input.GetKey(KeyCode.Q)) dx -= 24f * deltaTime;
+                    if (Input.GetKey(KeyCode.E)) dx += 24f * deltaTime;
+                    RidePov.ApplyLookInput(dx, dy, deltaTime, localP.Ride.Kind);
+                }
+#endif
+            }
+
+            Vector3 eyePos = mine.Root.position + Vector3.up * 0.92f;
+            Quaternion seatRot = mine.Root.rotation;
+            float targetFov = 66f;
+            float shakeAmp = 0f;
+            float windIntensity = 0f;
+            bool waterSpray = false;
+            bool wantScenicRange = false;
+
+            switch (localP.Ride.Kind)
+            {
+                case Rides.RideKind.Coaster:
+                {
+                    if (parkCoasterCars.Count > 0)
+                    {
+                        int carIdx = Mathf.Clamp(localP.Ride.Seat / 2, 0, parkCoasterCars.Count - 1);
+                        Transform car = parkCoasterCars[carIdx];
+                        if (car != null)
+                        {
+                            float sideX = (localP.Ride.Seat % 2 == 0) ? -0.30f : 0.30f;
+                            eyePos = car.position + car.rotation * new Vector3(sideX, 1.06f, 0.16f);
+                            seatRot = PartyRidePov.ComputeComfortCoasterRotation(car.rotation, 0.65f);
+                            float spd = sim.Coaster.Phase == Rides.CoasterPhase.Running ? sim.Coaster.Speed.ToFloat() : 0f;
+                            float spdT = Mathf.InverseLerp(2.2f, 6.8f, spd);
+                            targetFov = Mathf.Lerp(68f, 88f, spdT);
+                            bool diving = car.forward.y < -0.18f && spd > 2.6f;
+                            shakeAmp = spd > 2.4f ? (diving ? 0.030f : Mathf.Lerp(0.006f, 0.015f, spdT)) : 0f;
+                            windIntensity = (spd > 3.2f || diving) ? Mathf.Max(spdT, diving ? 0.75f : 0f) : 0f;
+                        }
+                    }
+                    wantScenicRange = true;
+                    break;
+                }
+                case Rides.RideKind.FerrisWheel:
+                {
+                    Rides.FerrisWheelConfig fc = sim.Park.FerrisWheel;
+                    int perCabin = Mathf.Max(1, fc.SeatsPerCabin);
+                    int cabin = ((localP.Ride.Seat / perCabin) % fc.CabinCount + fc.CabinCount) % fc.CabinCount;
+                    int side = localP.Ride.Seat % perCabin;
+                    Vector3 pin = (cabin >= 0 && cabin < ferrisCabins.Count && ferrisCabins[cabin] != null)
+                        ? ferrisCabins[cabin].position
+                        : (mine.Root.position + Vector3.up * fc.CabinDropY.ToFloat());
+                    float sideShift = fc.SeatSideOffset.ToFloat() * (2 * side - (perCabin - 1));
+                    // 贴近南向全景大窗且居中微偏，避开四角立柱（±0.74, ±0.54），默认正南俯瞰游乐园与大海
+                    eyePos = pin + new Vector3(sideShift * 0.35f, -0.96f, -0.26f);
+                    float swayRoll = Mathf.Sin(Time.time * 1.4f + cabin) * 0.6f;
+                    seatRot = Quaternion.Euler(10f, 180f, swayRoll);
+                    targetFov = 68f;
+                    wantScenicRange = true;
+                    break;
+                }
+                case Rides.RideKind.Slide:
+                case Rides.RideKind.WaterSlide:
+                {
+                    bool isWater = localP.Ride.Kind == Rides.RideKind.WaterSlide;
+                    ParkPolyline path = isWater
+                        ? (waterSlidePolyline ??= new ParkPolyline(PartyParkLevel.WaterSlidePath, false))
+                        : (slidePolyline ??= new ParkPolyline(PartyParkLevel.SlidePath, false));
+                    path.Sample(localP.Slide.S.ToFloat(), out _, out _, out _, out float tx, out float ty, out float tz);
+                    var dir = new Vector3(tx, ty, tz);
+                    if (dir.sqrMagnitude < 1e-6f) dir = mine.Root.forward;
+                    else dir.Normalize();
+                    float horiz = Mathf.Sqrt(dir.x * dir.x + dir.z * dir.z);
+                    float yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+                    float rawPitch = horiz > 1e-4f ? Mathf.Atan2(-dir.y, horiz) * Mathf.Rad2Deg : 0f;
+                    Vector3 flatFwd = new Vector3(dir.x, 0f, dir.z);
+                    if (flatFwd.sqrMagnitude > 1e-6f) flatFwd.Normalize();
+                    eyePos = mine.Root.position + Vector3.up * 0.88f + flatFwd * 0.14f;
+                    seatRot = Quaternion.Euler(Mathf.Clamp(rawPitch * 0.72f, -38f, 15f), yaw, 0f);
+                    float sSpd = localP.Slide.Speed.ToFloat();
+                    float spdT = Mathf.InverseLerp(2.8f, 8.8f, sSpd);
+                    targetFov = Mathf.Lerp(66f, isWater ? 80f : 78f, spdT);
+                    shakeAmp = sSpd > 3.5f ? 0.012f * spdT : 0f;
+                    windIntensity = sSpd > 4.2f ? spdT : 0f;
+                    waterSpray = isWater;
+                    break;
+                }
+                case Rides.RideKind.Swing:
+                {
+                    int rid = localP.Ride.RideId;
+                    float len = (rid >= 0 && rid < PartyParkLevel.Swings.Length) ? PartyParkLevel.Swings[rid].RopeLength.ToFloat() : 2.5f;
+                    Transform piv = (rid >= 0 && rid < parkSwings.Count) ? parkSwings[rid].Pivot : null;
+                    // 镜头放在两根秋千绳（±0.36, z=0）后方 0.38m 处，双绳自然框住画面左右边缘，前荡抬头更有飞翔临场感
+                    eyePos = piv != null
+                        ? piv.TransformPoint(new Vector3(0f, -len + 0.94f, -0.38f))
+                        : (mine.Root.position + Vector3.up * 0.94f);
+                    float yawDeg = (rid >= 0 && rid < PartyParkLevel.Swings.Length) ? PartyParkLevel.Swings[rid].YawDeg : 0f;
+                    float swingRad = (rid >= 0 && rid < sim.Swings.Count) ? sim.Swings[rid].Angle.ToFloat() : 0f;
+                    float swingVel = (rid >= 0 && rid < sim.Swings.Count) ? Mathf.Abs(sim.Swings[rid].AngVel.ToFloat()) : 0f;
+                    float swingPitch = Mathf.Clamp(-swingRad * Mathf.Rad2Deg * 0.55f - 4f, -34f, 18f);
+                    seatRot = Quaternion.Euler(swingPitch, yawDeg, 0f);
+                    targetFov = Mathf.Lerp(68f, 76f, Mathf.Clamp01(swingVel / 2.0f));
+                    break;
+                }
+            }
+
+            Quaternion finalRot = seatRot * Quaternion.Euler(RidePov.LookPitchOffset, RidePov.LookYawOffset, 0f);
+            if (PartySettings.Shake && shakeAmp > 0f)
+            {
+                float t = Time.unscaledTime * 52f;
+                eyePos += finalRot * new Vector3(Mathf.Sin(t), Mathf.Sin(t * 1.37f + 0.8f), 0f) * shakeAmp;
+            }
+
+            Camera.nearClipPlane = 0.12f;
+            Camera.farClipPlane = wantScenicRange ? 850f : 650f;
+            if (Weather != null) Weather.FogDistanceScale = wantScenicRange ? 2.2f : 1f;
+            if (wantScenicRange) QualitySettings.shadowDistance = Mathf.Max(QualitySettings.shadowDistance, 160f);
+
+            RidePov.ApplyBlendedPose(Camera, eyePos, finalRot, deltaTime);
+            Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, targetFov, 1f - Mathf.Exp(-7.5f * deltaTime));
+
+            Vector3 camFwd = Camera.transform.forward;
+            if (camFwd.x * camFwd.x + camFwd.z * camFwd.z > 1e-4f)
+                Rig.Yaw = Mathf.Atan2(camFwd.x, camFwd.z) * Mathf.Rad2Deg;
+
+            if (windIntensity > 0.15f)
+            {
+                rideWindTimer -= deltaTime;
+                if (rideWindTimer <= 0f)
+                {
+                    rideWindTimer = waterSpray ? 0.06f : 0.045f;
+                    fx?.RideWindStreaks(Camera.transform.position, Camera.transform.forward, Camera.transform.right, Camera.transform.up, waterSpray ? 3 : 5, waterSpray);
+                }
             }
         }
 

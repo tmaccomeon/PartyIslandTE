@@ -671,13 +671,17 @@ namespace LobbySync.Demo.PartyIsland
             {
                 float a = k * Mathf.PI * 2f / cabinCount - Mathf.PI * 0.5f;
                 Vector3 outer = new Vector3(r * Mathf.Cos(a), r * Mathf.Sin(a), 0f);
-                Vector3 inner = new Vector3(0.45f * Mathf.Cos(a), 0.45f * Mathf.Sin(a), 0f);
+                wheelGeo.Tube(outer + Vector3.forward * -rimZ, outer + Vector3.forward * rimZ, 0.07f, 8);
+
+                // 辐条错开座舱半格（+22.5°），让每只观景座舱正前方拥有完整无遮挡的 45° 全景视野
+                float aSpoke = (k + 0.5f) * Mathf.PI * 2f / cabinCount - Mathf.PI * 0.5f;
+                Vector3 spokeOuter = new Vector3(r * Mathf.Cos(aSpoke), r * Mathf.Sin(aSpoke), 0f);
+                Vector3 spokeInner = new Vector3(0.45f * Mathf.Cos(aSpoke), 0.45f * Mathf.Sin(aSpoke), 0f);
                 for (int side = -1; side <= 1; side += 2)
                 {
                     Vector3 zOff = Vector3.forward * (side * rimZ);
-                    spokeGeo.Tube(inner + zOff, outer + zOff, 0.075f, 8);
+                    spokeGeo.Tube(spokeInner + zOff, spokeOuter + zOff, 0.075f, 8);
                 }
-                wheelGeo.Tube(outer + Vector3.forward * -rimZ, outer + Vector3.forward * rimZ, 0.07f, 8);
             }
             ParkMesh("ferris-wheel-rims", wheelGeo.ToMesh("FerrisRims"), Vector3.zero, ParkAssetList.Trim, ferrisRotor);
             ParkMesh("ferris-wheel-spokes", spokeGeo.ToMesh("FerrisSpokes"), Vector3.zero, "gold", ferrisRotor);

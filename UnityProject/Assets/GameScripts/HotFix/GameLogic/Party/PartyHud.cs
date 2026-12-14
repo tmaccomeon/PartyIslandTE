@@ -64,6 +64,7 @@ namespace LobbySync.Demo.PartyIsland
         public Action OnToggleAerial;
         public Action OnToggleAerialOrbit;
         public Action OnToggleAerialPhoto;
+        public Action OnToggleRidePov;
         public Func<PartyWorldView> ViewProvider;
         public Action OnInteractRequested;
         public Action<int> OnAppearanceSaved;
@@ -104,6 +105,7 @@ namespace LobbySync.Demo.PartyIsland
         public void ToggleTouchChat() => hudUI?.ToggleTouchChat();
         public void SetEnvPanelOpen(bool open) => hudUI?.SetEnvPanelOpen(open);
         public void TriggerInteract() => OnInteractRequested?.Invoke();
+        public void ToggleRidePov() => OnToggleRidePov?.Invoke();
         public void OpenWardrobe() => ShowWardrobe(!WardrobeVisible);
         public void OpenPet() => ShowPet(!PetVisible);
         public void OpenShop() => ShowShop(!ShopVisible);

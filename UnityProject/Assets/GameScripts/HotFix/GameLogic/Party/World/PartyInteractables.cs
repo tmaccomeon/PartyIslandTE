@@ -162,9 +162,10 @@ namespace LobbySync.Demo.PartyIsland
             if (view.WorldSeatActive)
                 return new InteractOption { Kind = InteractKind.LockstepStandUp, Verb = "起身", TargetName = "休息座位", Param = 2, WorldPos = myPos + Vector3.up * 0.9f };
 
-            // 1. 正在乘坐游乐设施 / 坐在椅子上 -> 起身 / 下车
+            // 1. 正在乘坐游乐设施 / 坐在椅子上 -> 起身 / 下车（滑梯与水滑梯自动滑到底离开，不显示起身按钮）
             if (me.State == PartyPlayerState.Riding)
             {
+                if (me.Ride.Kind == RideKind.Slide || me.Ride.Kind == RideKind.WaterSlide) return default;
                 bool isRide = me.Ride.Kind == RideKind.Coaster || me.Ride.Kind == RideKind.FerrisWheel;
                 string rideName = me.Ride.Kind == RideKind.FerrisWheel ? "摩天轮" : (me.Ride.Kind == RideKind.Coaster ? "过山车" : (me.Ride.Kind == RideKind.Swing ? "秋千" : "座位"));
                 return new InteractOption { Kind = InteractKind.LockstepStandUp, Verb = isRide ? "下车" : "起身", TargetName = rideName, WorldPos = myPos + Vector3.up * 0.9f };

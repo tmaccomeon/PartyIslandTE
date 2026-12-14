@@ -489,6 +489,20 @@ namespace LobbySync.Demo.PartyIsland
                 quickTxt.rectTransform.offsetMax = new Vector2(-12f, -6f);
             }
             quickToyBtn.gameObject.SetActive(false);
+
+            // 乘坐游乐设施时的第一/第三视角一键切换按钮（仅乘坐过山车/摩天轮/滑梯/水滑梯/秋千时出现）
+            RectTransform ridePovBtn = Box("m_btn_RidePov", hud, BC, BC, new Vector2(0f, 204f), new Vector2(288f, 54f));
+            MakeButton(assets, ridePovBtn, "button", "V 切第三视角", 20, font);
+            Text ridePovTxt = ridePovBtn.Find("m_text_Label")?.GetComponent<Text>();
+            if (ridePovTxt != null)
+            {
+                ridePovTxt.resizeTextForBestFit = true;
+                ridePovTxt.resizeTextMinSize = 14;
+                ridePovTxt.resizeTextMaxSize = 20;
+                ridePovTxt.rectTransform.offsetMin = new Vector2(12f, 6f);
+                ridePovTxt.rectTransform.offsetMax = new Vector2(-12f, -6f);
+            }
+            ridePovBtn.gameObject.SetActive(false);
         }
 
         /// <summary>小游戏窗口：横幅、计时条、比分、中间倒计时大字。</summary>

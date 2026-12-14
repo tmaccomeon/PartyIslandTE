@@ -115,6 +115,7 @@ namespace LobbySync.Demo.PartyIsland
             hud.OnToggleAerial = ToggleAerialMode;
             hud.OnToggleAerialOrbit = () => { if (view != null && view.Aerial.Active) { view.Aerial.AutoOrbit = !view.Aerial.AutoOrbit; view.PlayUi("click"); } };
             hud.OnToggleAerialPhoto = () => { if (view != null && view.Aerial.Active) { view.Aerial.PhotoMode = !view.Aerial.PhotoMode; view.PlayUi("click"); } };
+            hud.OnToggleRidePov = ToggleRidePov;
             hud.IsHostController = IsRoomHost;
             hud.OnTimePresetSelected = ApplyTimePreset;
             hud.OnWeatherPresetSelected = ApplyWeatherPreset;
@@ -181,6 +182,7 @@ namespace LobbySync.Demo.PartyIsland
                 else if (args[i] == "--shots-fix4" && hasValue) shotDirector.EnableFix4(args[i + 1]);
                 else if (args[i] == "--shots-lan" && hasValue) shotDirector.EnableLan(args[i + 1]);
                 else if (args[i] == "--shots-feat3" && hasValue) shotDirector.EnableFeat3(args[i + 1]);
+                else if (args[i] == "--shots-pov" && hasValue) shotDirector.EnablePov(args[i + 1]);
                 else if (args[i] == "--time" && hasValue && int.TryParse(args[i + 1], out int timePreset))
                     PartyWeatherSource.TimeOverride = timePreset;
                 else if (args[i] == "--replay-hash" && hasValue)
@@ -302,6 +304,12 @@ namespace LobbySync.Demo.PartyIsland
             bool next = !view.Aerial.Active;
             view.SetAerialMode(next);
             view.PlayUi(next ? "open" : "close");
+        }
+
+        void ToggleRidePov()
+        {
+            if (view == null || !view.Alive || !view.ToggleRideFirstPerson()) return;
+            hud?.Toast(view.RidePov.Active ? "已切换第一视角（拖动画面自由环顾）" : "已切换第三视角");
         }
 
         void HandleLocalPetAction(int actionKind)
@@ -480,7 +488,14 @@ namespace LobbySync.Demo.PartyIsland
                     else if (Input.GetKeyDown(KeyCode.Q) && !view.Aerial.Active && !view.BalloonRideActive) hud.TriggerQuickToy();
                     else if (Input.GetKeyDown(KeyCode.T)) CycleTimePreset();
                     else if (Input.GetKeyDown(KeyCode.Y)) CycleWeatherPreset();
-                    else if (Input.GetKeyDown(KeyCode.V)) ToggleAerialMode();
+                    else if (Input.GetKeyDown(KeyCode.V))
+                    {
+                        if (!view.Aerial.Active && view.ToggleRideFirstPerson())
+                            hud?.Toast(view.RidePov.Active ? "已切换第一视角（拖动画面自由环顾）" : "已切换第三视角");
+                        else
+                            ToggleAerialMode();
+                    }
+                    else if (Input.GetKeyDown(KeyCode.Tab)) ToggleRidePov();
                     else if (view.Aerial.Active)
                     {
                         if (Input.GetKeyDown(KeyCode.R)) { view.Aerial.AutoOrbit = !view.Aerial.AutoOrbit; view.PlayUi("click"); }

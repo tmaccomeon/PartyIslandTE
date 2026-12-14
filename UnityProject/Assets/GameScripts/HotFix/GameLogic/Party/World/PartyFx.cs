@@ -60,6 +60,7 @@ namespace LobbySync.Demo.PartyIsland
             Make("warp_ring", "fx_circle_rainbow", 0.85f, 0.4f, 1.15f, -0.15f, new Color(1f, 0.96f, 0.78f, 0.95f), new Color(0.62f, 0.92f, 1f, 0.85f), 0.22f, true);
             Make("dj_ring", "fx_circle", 0.65f, 0.08f, 2.05f, 0f, new Color(0.10f, 0.82f, 1.00f, 0.98f), new Color(1.00f, 0.30f, 0.78f, 0.98f), 0.04f, true);
             Make("dj_star", "fx_star", 0.72f, 3.8f, 0.54f, 0.12f, new Color(1.00f, 0.76f, 0.06f, 1.00f), new Color(1.00f, 0.24f, 0.66f, 1.00f), 0.24f);
+            Make("wind_streak", "fx_water_drop", 0.32f, 0.2f, 0.16f, 0f, new Color(0.95f, 0.99f, 1f, 0.55f), new Color(0.68f, 0.92f, 1f, 0.35f), 0.05f);
         }
 
         void Make(string name, string material, float life, float speed, float size, float gravity, Color colorA, Color colorB, float radius, bool flatRipple = false)
@@ -124,6 +125,13 @@ namespace LobbySync.Demo.PartyIsland
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = assets.GetMaterial(material) ?? assets.GetMaterial("fx_star");
             if (flatRipple) renderer.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
+            else if (name == "wind_streak")
+            {
+                renderer.renderMode = ParticleSystemRenderMode.Stretch;
+                renderer.lengthScale = 5.5f;
+                renderer.velocityScale = 0.12f;
+                renderer.cameraVelocityScale = 0f;
+            }
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             systems[name] = ps;
         }
@@ -684,6 +692,28 @@ namespace LobbySync.Demo.PartyIsland
             Emit("dj_star", position + Vector3.up * 0.24f, 14);
             Emit("confetti", position + Vector3.up * 0.28f, 8);
             Emit("spark", position + Vector3.up * 0.28f, 8);
+        }
+
+        public void RideWindStreaks(Vector3 eyePos, Vector3 forward, Vector3 right, Vector3 up, int count, bool waterSpray)
+        {
+            string key = waterSpray ? "splash" : "wind_streak";
+            if (!systems.TryGetValue(key, out ParticleSystem ps)) return;
+            int emitCount = waterSpray ? count : Mathf.Max(count, 5);
+            for (int i = 0; i < emitCount; i++)
+            {
+                float side = (i % 2 == 0 ? 1f : -1f) * (waterSpray ? Random.Range(0.95f, 1.85f) : Random.Range(0.65f, 1.45f));
+                float vOff = Random.Range(-0.45f, 0.55f);
+                float ahead = waterSpray ? Random.Range(2.8f, 5.2f) : Random.Range(2.2f, 4.6f);
+                var ep = new ParticleSystem.EmitParams
+                {
+                    position = eyePos + forward * ahead + right * side + up * vOff,
+                    velocity = -forward * Random.Range(14f, 20f) + (waterSpray ? Vector3.up * Random.Range(0.2f, 1.0f) : Vector3.zero),
+                    startSize = waterSpray ? Random.Range(0.14f, 0.24f) : Random.Range(0.14f, 0.22f),
+                    startLifetime = Random.Range(0.24f, 0.36f),
+                    startColor = waterSpray ? new Color(0.78f, 0.96f, 1f, 0.72f) : new Color(0.95f, 0.99f, 1f, 0.92f)
+                };
+                ps.Emit(ep, 1);
+            }
         }
     }
 }
