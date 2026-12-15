@@ -211,5 +211,67 @@ namespace LobbySync.DemoEditTests
                 UnityEngine.Object.DestroyImmediate(tempRoot);
             }
         }
+
+        [Test]
+        public void 新岛传送_驾驶触屏与外海帆船防穿模回归()
+        {
+            var src = new LobbySync.Demo.PartyIsland.PartyInputSource();
+            src.QueueWarp(7);
+            var w7 = src.Read(false);
+            Assert.IsTrue((w7.Buttons & LobbySync.Demo.PartyIsland.PartyInput.Warp) != 0, "7号赛跑岛应触发 Warp");
+            Assert.AreEqual(7, w7.Emote, "7号岛 Emote 携带编号应为 7");
+
+            src.QueueWarp(8);
+            var w8 = src.Read(false);
+            Assert.IsTrue((w8.Buttons & LobbySync.Demo.PartyIsland.PartyInput.Warp) != 0, "8号赛车岛应触发 Warp");
+            Assert.AreEqual(8, w8.Emote, "8号岛 Emote 携带编号应为 8");
+
+            src.QueueWarp(0);
+            src.QueueWarp(9);
+            var stale = src.Read(false);
+            Assert.AreEqual(8, stale.Emote, "越界岛号不应覆盖有效队列");
+
+            var touches = new LobbySync.Demo.PartyIsland.ScriptedTouchSource { ScreenSize = new UnityEngine.Vector2(1600f, 900f), Dpi = 160f };
+            var touchInput = new LobbySync.Demo.PartyIsland.TouchInput(touches) { SuppressEmoteTray = true };
+            var emoteRect = new UnityEngine.Rect(1300f, 160f, 104f, 104f);
+            touchInput.Model.SetButtonRect(LobbySync.Demo.PartyIsland.TouchButtonId.Emote, emoteRect);
+            touches.Begin(1, emoteRect.center, 0f).Hold(0.05f);
+            for (int f = 0; f < 6; f++)
+            {
+                touchInput.Tick(1f / 60f, false);
+                Assert.IsFalse(touchInput.EmoteTrayOpen, "驾驶抑制期间点击漂移/表情键不能弹出表情盘");
+            }
+
+            touchInput.SuppressEmoteTray = false;
+            touches.Clear();
+            touches.Begin(2, emoteRect.center, 0f).Hold(0.05f);
+            for (int f = 0; f < 6; f++) touchInput.Tick(1f / 60f, false);
+            Assert.IsTrue(touchInput.EmoteTrayOpen, "非驾驶状态下点击表情键应正常打开表情盘");
+
+            var islandRects = new[]
+            {
+                new UnityEngine.Rect(-16f, -16f, 32f, 32f),
+                new UnityEngine.Rect(30f, -24f, 44f, 48f),
+                new UnityEngine.Rect(-68f, -22f, 46f, 44f),
+                new UnityEngine.Rect(-24f, 26f, 48f, 38f),
+                new UnityEngine.Rect(-24f, -54f, 48f, 36f),
+                new UnityEngine.Rect(27f, -52f, 32f, 28f),
+                new UnityEngine.Rect(-82f, -74f, 56f, 48f),
+                new UnityEngine.Rect(-118f, 26f, 96f, 72f)
+            };
+            for (int deg = 0; deg < 360; deg++)
+            {
+                float rad = deg * UnityEngine.Mathf.Deg2Rad;
+                float bx = LobbySync.Demo.PartyIsland.PartyWorldView.CruisingBoatCenterXZ.x + UnityEngine.Mathf.Cos(rad) * LobbySync.Demo.PartyIsland.PartyWorldView.CruisingBoatRadiusX;
+                float bz = LobbySync.Demo.PartyIsland.PartyWorldView.CruisingBoatCenterXZ.y + UnityEngine.Mathf.Sin(rad) * LobbySync.Demo.PartyIsland.PartyWorldView.CruisingBoatRadiusZ;
+                for (int r = 0; r < islandRects.Length; r++)
+                {
+                    UnityEngine.Rect ir = islandRects[r];
+                    float ox = UnityEngine.Mathf.Max(ir.xMin - bx, bx - ir.xMax, 0f);
+                    float oz = UnityEngine.Mathf.Max(ir.yMin - bz, bz - ir.yMax, 0f);
+                    Assert.GreaterOrEqual(ox * ox + oz * oz, 8f * 8f, $"航船角度 {deg}° 位置 ({bx:F1},{bz:F1}) 过于贴近/侵入岛 #{r + 1}");
+                }
+            }
+        }
     }
 }

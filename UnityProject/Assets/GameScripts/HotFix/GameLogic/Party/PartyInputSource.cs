@@ -23,10 +23,12 @@ namespace LobbySync.Demo.PartyIsland
             emoteUntil = Time.unscaledTime + 0.3f;
         }
 
-        /// <summary>请求确定性传送到 1~6 号岛屿，附带目标岛编号在 Emote 字节中广播。</summary>
+        public bool HasQueuedWarp => queuedWarpIsland != 0 && Time.unscaledTime < warpUntil;
+
+        /// <summary>请求确定性传送到 1~8 号岛屿，附带目标岛编号在 Emote 字节中广播。</summary>
         public void QueueWarp(byte island)
         {
-            if (island < 1 || island > 6) return;
+            if (island < 1 || island > 8) return;
             queuedWarpIsland = island;
             warpUntil = Time.unscaledTime + 0.25f;
         }

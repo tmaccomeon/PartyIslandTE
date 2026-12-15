@@ -212,6 +212,12 @@ namespace LobbySync.Demo.PartyIsland
             SetButtonFont(root, "m_btn_QuickToy", 24, 19);
             Resize(root, "m_btn_RidePov", new Vector2(0f, 240f), new Vector2(360f, 74f));
             SetButtonFont(root, "m_btn_RidePov", 26, 20);
+            Resize(root, "m_go_RaceBanner", new Vector2(0f, -16f), new Vector2(640f, 114f));
+            Resize(root, "m_go_RaceBanner/m_text_RaceMain", new Vector2(0f, -10f), new Vector2(604f, 38f));
+            SetTextFont(root, "m_go_RaceBanner/m_text_RaceMain", 25, true, 18);
+            Resize(root, "m_go_RaceBanner/m_text_RaceSub", new Vector2(0f, -48f), new Vector2(604f, 28f));
+            SetTextFont(root, "m_go_RaceBanner/m_text_RaceSub", 18, true, 13);
+            Resize(root, "m_go_RaceBanner/m_go_RaceBar", new Vector2(0f, 12f), new Vector2(520f, 14f));
 
             Resize(root, "m_go_AerialBar", new Vector2(0f, 20f), new Vector2(760f, 126f));
             Resize(root, "m_go_AerialBar/m_go_AerialHelpBg", null, new Vector2(720f, 36f));
@@ -235,7 +241,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             const string safe = "m_rect_SafeArea";
             SetButtonFont(root, safe + "/m_go_Actions/m_btn_Jump", 40, 30, 1.05f, new Vector2(4f, 4f), new Vector2(-4f, -4f));
-            SetButtonFont(root, safe + "/m_go_Actions/m_btn_Dash", 30, 24, 1.05f, new Vector2(4f, 4f), new Vector2(-4f, -4f));
+            SetButtonFont(root, safe + "/m_go_Actions/m_btn_Dash", 28, 18, 0.95f, new Vector2(4f, 4f), new Vector2(-4f, -4f));
             SetButtonFont(root, safe + "/m_go_Actions/m_btn_Grab", 30, 24, 1.05f, new Vector2(4f, 4f), new Vector2(-4f, -4f));
             SetButtonFont(root, safe + "/m_go_Actions/m_btn_Emote", 30, 24, 1.05f, new Vector2(4f, 4f), new Vector2(-4f, -4f));
             SetButtonFont(root, safe + "/m_go_TopRight/m_btn_Chat", 30, 24, 1.05f, new Vector2(4f, 4f), new Vector2(-4f, -4f));

@@ -491,10 +491,10 @@ namespace LobbySync.Demo.PartyIsland
                 main.playOnAwake = false;
                 main.loop = false;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
-                main.startLifetime = 0.22f;
-                main.startSpeed = 4.8f;
-                main.startSize = 0.26f;
-                main.startColor = new Color(0.28f, 0.85f, 1f, 0.85f);
+                main.startLifetime = 0.28f;
+                main.startSpeed = 7.5f;
+                main.startSize = 0.42f;
+                main.startColor = new Color(0.22f, 0.88f, 1f, 0.95f);
                 var em = ps.emission;
                 em.enabled = false;
                 var pr = exGo.GetComponent<ParticleSystemRenderer>();
@@ -538,8 +538,11 @@ namespace LobbySync.Demo.PartyIsland
                 Evp.brakeInput = 0f;
                 Evp.steerInput = 0f;
                 Evp.handbrakeInput = 0f;
+                Evp.maxSpeedForward = Spec.MaxSpeedForward;
+                Evp.maxDriveForce = Spec.MaxDriveForce;
                 Evp.enabled = activePhysics;
             }
+            if (!activePhysics) NitroActive = false;
             if (EvpTires != null) EvpTires.enabled = activePhysics;
             if (EvpAudio != null)
             {
@@ -561,34 +564,50 @@ namespace LobbySync.Demo.PartyIsland
             // S / Down：若向前行驶则刹车，否则自动挂倒挡
             float finalThrottle = throttle;
             float finalBrake = brake;
-            if (brake > 0.05f && fwdSpeed < 1.2f && throttle <= 0.05f)
+            if (brake > 0.05f && fwdSpeed < 0.8f && throttle <= 0.05f)
             {
-                finalThrottle = -brake * 0.72f;
+                finalThrottle = -brake * 0.78f;
                 finalBrake = 0f;
             }
+            // 单指可触发氮气：按住氮气且未按刹车时自动全油门，并动态解限速与动力上限
+            bool firingNitro = wantNitro && Nitro > 0.04f && brake <= 0.05f;
+            if (firingNitro && finalThrottle < 1f)
+            {
+                finalThrottle = 1f;
+                finalBrake = 0f;
+            }
+            Evp.maxSpeedForward = firingNitro ? Spec.MaxSpeedForward * 1.48f : Spec.MaxSpeedForward;
+            Evp.maxDriveForce = firingNitro ? Spec.MaxDriveForce * 1.65f : Spec.MaxDriveForce;
             Evp.throttleInput = Mathf.Clamp(finalThrottle, -1f, 1f);
             Evp.brakeInput = Mathf.Clamp01(finalBrake);
             Evp.steerInput = Mathf.Clamp(steer, -1f, 1f);
             Evp.handbrakeInput = Mathf.Clamp01(handbrake);
 
-            bool firingNitro = wantNitro && Nitro > 0.04f && finalThrottle > 0.1f;
+            bool wasNitro = NitroActive;
             NitroActive = firingNitro;
             if (firingNitro)
             {
-                Nitro = Mathf.Max(0f, Nitro - deltaTime * 0.34f);
-                if (Rigidbody.velocity.magnitude < Spec.MaxSpeedForward * 1.25f)
-                    Rigidbody.AddForce(Transform.forward * (Spec.Mass * 8.2f), ForceMode.Force);
+                Nitro = Mathf.Max(0f, Nitro - deltaTime * 0.28f);
+                if (!wasNitro && Rigidbody.velocity.magnitude < Spec.MaxSpeedForward * 1.30f)
+                    Rigidbody.AddForce(Transform.forward * (Spec.Mass * 2.2f), ForceMode.Impulse);
+                if (Rigidbody.velocity.magnitude < Spec.MaxSpeedForward * 1.45f)
+                    Rigidbody.AddForce(Transform.forward * (Spec.Mass * 16.5f), ForceMode.Force);
                 nitroFxTimer -= deltaTime;
                 if (nitroFxTimer <= 0f)
                 {
-                    nitroFxTimer = 0.045f;
+                    nitroFxTimer = 0.025f;
                     for (int i = 0; i < exhaustFlames.Length; i++)
-                        if (exhaustFlames[i] != null) exhaustFlames[i].Emit(1);
+                        if (exhaustFlames[i] != null) exhaustFlames[i].Emit(2);
+                }
+                if (turboSrc != null && !turboSrc.mute && !turboSrc.isPlaying && turboSrc.clip != null)
+                {
+                    turboSrc.volume = 0.45f;
+                    turboSrc.Play();
                 }
             }
             else
             {
-                Nitro = Mathf.Min(1f, Nitro + deltaTime * 0.12f);
+                Nitro = Mathf.Min(1f, Nitro + deltaTime * 0.14f);
             }
 
             // 音频开关音量跟随设置
@@ -619,12 +638,15 @@ namespace LobbySync.Demo.PartyIsland
                 Mathf.Clamp(nearPos.z, 34f, 88f));
             Quaternion rot = Quaternion.Euler(0f, fallbackYaw, 0f);
             bool evpWasEnabled = Evp != null && Evp.enabled;
+            NitroActive = false;
             if (Evp != null)
             {
                 Evp.throttleInput = 0f;
                 Evp.brakeInput = 0f;
                 Evp.steerInput = 0f;
                 Evp.handbrakeInput = 0f;
+                Evp.maxSpeedForward = Spec.MaxSpeedForward;
+                Evp.maxDriveForce = Spec.MaxDriveForce;
                 if (evpWasEnabled) Evp.enabled = false;
                 if (Evp.wheels != null)
                 {

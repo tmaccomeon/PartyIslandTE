@@ -36,6 +36,8 @@ namespace LobbySync.Demo.PartyIsland
 
         /// <summary>表情盘（四个表情按钮）是否展开。界面按它显示或隐藏表情盘。</summary>
         public bool EmoteTrayOpen { get; private set; }
+        /// <summary>驾驶/航拍时复用“表情”键（漂移/下降），禁止弹出表情盘。</summary>
+        public bool SuppressEmoteTray { get; set; }
 
         public Vector2 Move => Model.Move;
         public bool Jump => Model.IsHeld(TouchButtonId.Jump);
@@ -58,14 +60,14 @@ namespace LobbySync.Demo.PartyIsland
         {
             Source.Refresh(unscaledDeltaTime);
 
-            if (blocked)
+            if (blocked || SuppressEmoteTray)
             {
                 EmoteTrayOpen = false;
                 emote = 0;
             }
             Model.Enabled = !blocked;
             for (int i = 0; i < PartyInput.MaxEmote; i++)
-                Model.SetButtonEnabled(TouchButtonId.Emote1 + i, EmoteTrayOpen);
+                Model.SetButtonEnabled(TouchButtonId.Emote1 + i, !SuppressEmoteTray && EmoteTrayOpen);
             Model.Update(Source);
 
             float dpi = Source.Dpi > 1f ? Source.Dpi : 160f;
@@ -77,12 +79,15 @@ namespace LobbySync.Demo.PartyIsland
             openChat = Model.WasClicked(TouchButtonId.Chat);
 
             // 点“表情”展开或收起表情盘；点盘里的一个表情就发出去并收起（下一帧生效）
-            if (Model.WasClicked(TouchButtonId.Emote)) EmoteTrayOpen = !EmoteTrayOpen;
-            for (int i = 0; i < PartyInput.MaxEmote; i++)
+            if (!SuppressEmoteTray && Model.WasClicked(TouchButtonId.Emote)) EmoteTrayOpen = !EmoteTrayOpen;
+            if (!SuppressEmoteTray)
             {
-                if (!Model.WasClicked(TouchButtonId.Emote1 + i)) continue;
-                emote = (byte)(i + 1);
-                EmoteTrayOpen = false;
+                for (int i = 0; i < PartyInput.MaxEmote; i++)
+                {
+                    if (!Model.WasClicked(TouchButtonId.Emote1 + i)) continue;
+                    emote = (byte)(i + 1);
+                    EmoteTrayOpen = false;
+                }
             }
         }
     }

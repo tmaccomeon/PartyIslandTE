@@ -536,7 +536,7 @@ namespace LobbySync.Demo.PartyIsland
                 string shortName = !string.IsNullOrEmpty(opt.TargetName) && opt.TargetName.Length > 8 ? opt.TargetName.Substring(0, 8) + "…" : opt.TargetName;
                 bool isSlidePov = canRidePov && (me.Ride.Kind == Rides.RideKind.Slide || me.Ride.Kind == Rides.RideKind.WaterSlide);
                 string want = canVehiclePov
-                    ? "WASD 驾驶 · Shift 氮气 · Space 漂移 · R 扶正 · V 切视角 · F 下车"
+                    ? "W 油门 · S 刹车/倒车 · Shift 氮气 · Space 漂移 · R 扶正 · V 切视角 · F 下车"
                     : canRidePov
                     ? (isSlidePov ? "V 切换第一/第三视角 · 拖动环顾四周 · 享受俯冲滑行" : "拖动环顾四周 · V 切换第一/第三视角 · 空格/F 下车")
                     : (showInteract && body.Grounded) ? ("发现 [" + shortName + "] · F 使用 · B 装扮 · G 商场 · H 家园")

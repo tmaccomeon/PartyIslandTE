@@ -79,10 +79,16 @@ namespace LobbySync.Demo.PartyIsland
             }
             string kmh = Mathf.RoundToInt(activeVehicle.SpeedKmh).ToString().PadLeft(3, ' ');
             string best = PartySettings.BestLapSeconds > 0f ? (" · 最佳 " + PartySettings.BestLapSeconds.ToString("00.0") + "s") : "";
-            main = activeVehicle.Spec.DisplayName + " · " + kmh + " km/h · 第 " + currentDriveLap + " 圈 " + currentLapTimer.ToString("00.0") + "s" + best;
-            sub = vehicleFirstPerson
-                ? "第一视角驾驶 · Shift 氮气 · Space 漂移 · V 切第三视角 · F 下车"
-                : "WASD 驾驶 · Shift 氮气 · Space 漂移 · R 扶正 · V 切第一视角 · F 下车";
+            string nitroTag = activeVehicle.NitroActive ? "⚡氮气 · " : "";
+            main = nitroTag + activeVehicle.Spec.DisplayName + " · " + kmh + " km/h · 第 " + currentDriveLap + " 圈 " + currentLapTimer.ToString("00.0") + "s" + best;
+            bool touch = InputDevice is TouchInput || PlatformProfiles.Current.UseTouchControls;
+            sub = touch
+                ? (vehicleFirstPerson
+                    ? "第一视角 · 左摇杆转向 · 油门 · 刹车/倒车 · 氮气 · 漂移"
+                    : "左摇杆转向 · 油门加速 · 刹车/倒车 · 氮气冲刺 · 漂移过弯")
+                : (vehicleFirstPerson
+                    ? "第一视角 · W 油门 · S 刹车/倒车 · Shift 氮气 · Space 漂移 · V 切视角 · F 下车"
+                    : "W 油门 · S 刹车/倒车 · A/D 转向 · Shift 氮气 · Space 漂移 · R 扶正 · V 切视角 · F 下车");
             bar01 = activeVehicle.Nitro;
         }
 
@@ -470,7 +476,10 @@ namespace LobbySync.Demo.PartyIsland
             currentLapTimer = 0f;
             PlayUi("start");
             BroadcastDrivingPose(true);
-            hud?.Toast("已驾驶「" + activeVehicle.Spec.DisplayName + "」！WASD 驾驶 · Shift 氮气 · V 切视角 · F 下车");
+            bool touchMode = InputDevice is TouchInput || PlatformProfiles.Current.UseTouchControls;
+            hud?.Toast(touchMode
+                ? "已驾驶「" + activeVehicle.Spec.DisplayName + "」！左摇杆转向 · 油门/刹车倒车/氮气/漂移"
+                : "已驾驶「" + activeVehicle.Spec.DisplayName + "」！W 油门 · S 刹车/倒车 · Shift 氮气 · V 切视角 · F 下车");
             return true;
         }
 
@@ -655,7 +664,10 @@ namespace LobbySync.Demo.PartyIsland
             if (vehicleLockstepSyncTimer > 0f) vehicleLockstepSyncTimer -= deltaTime;
 
             ReadDrivingControls(out float throttle, out float brake, out float steer, out float handbrake, out bool wantNitro);
+            bool wasNitro = activeVehicle.NitroActive;
             activeVehicle.ApplyLocalControls(throttle, brake, steer, handbrake, wantNitro, deltaTime, nightGlow);
+            if (!wasNitro && activeVehicle.NitroActive && activeVehicle.Transform != null)
+                Play("race_boost", activeVehicle.Transform.position, 0.85f, activeVehicle.Index);
 
             // 检查是否压过 3 处赛道氮气充能垫
             Vector3 carPos = activeVehicle.Transform.position;
@@ -857,7 +869,7 @@ namespace LobbySync.Demo.PartyIsland
                 Vector3 camPos = activeVehicle.FirstPersonCamWorldPos;
                 Quaternion camRot = car.rotation * Quaternion.Euler(vehicleFirstPersonLookPitch, vehicleFirstPersonLookYaw, 0f);
                 Camera.nearClipPlane = 0.08f;
-                Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, 68f, 1f - Mathf.Exp(-10f * deltaTime));
+                Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, 68f + (activeVehicle.NitroActive ? 9f : 0f), 1f - Mathf.Exp(-10f * deltaTime));
                 Camera.transform.SetPositionAndRotation(camPos, camRot);
                 return;
             }
@@ -873,7 +885,8 @@ namespace LobbySync.Demo.PartyIsland
 
             float kPos = 1f - Mathf.Exp(-10f * deltaTime);
             float kRot = 1f - Mathf.Exp(-11f * deltaTime);
-            Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, Mathf.Lerp(54f, 66f, speedRatio), 1f - Mathf.Exp(-7f * deltaTime));
+            float targetFov = Mathf.Lerp(54f, 66f, speedRatio) + (activeVehicle.NitroActive ? 10f : 0f);
+            Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, targetFov, 1f - Mathf.Exp(-7f * deltaTime));
             Camera.transform.position = Vector3.Lerp(Camera.transform.position, desiredPos, kPos);
             Camera.transform.rotation = Quaternion.Slerp(Camera.transform.rotation, desiredRot, kRot);
         }

@@ -67,6 +67,10 @@ namespace LobbySync.Demo.PartyIsland
             public bool AlwaysLit;
         }
 
+        public static readonly Vector2 CruisingBoatCenterXZ = new Vector2(-19f, 12f);
+        public const float CruisingBoatRadiusX = 152f;
+        public const float CruisingBoatRadiusZ = 136f;
+
         Transform livingRoot;
         readonly List<ButterflyAgent> livingButterflies = new List<ButterflyAgent>();
         readonly List<GullAgent> livingGulls = new List<GullAgent>();
@@ -446,9 +450,9 @@ namespace LobbySync.Demo.PartyIsland
                 livingBoats.Add(new CruisingBoatAgent
                 {
                     Root = b,
-                    Center = new Vector3(0f, -3.18f, 0f),
-                    RadiusX = 84f, RadiusZ = 70f,
-                    Angle = startAngles[i], Speed = 0.028f
+                    Center = new Vector3(CruisingBoatCenterXZ.x, -3.18f, CruisingBoatCenterXZ.y),
+                    RadiusX = CruisingBoatRadiusX, RadiusZ = CruisingBoatRadiusZ,
+                    Angle = startAngles[i], Speed = 0.018f
                 });
             }
         }

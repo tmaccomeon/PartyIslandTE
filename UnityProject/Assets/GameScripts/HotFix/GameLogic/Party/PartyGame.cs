@@ -425,7 +425,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             if (InputOverride != null) return InputOverride();
             if (session.HasAutoPilot) return session.ReadLocalInput(inputSource, null, false);
-            if (view != null && view.TryConsumeDriveSyncInput(out PartyInput driveSync)) return driveSync;
+            if ((inputSource == null || !inputSource.HasQueuedWarp) && view != null && view.TryConsumeDriveSyncInput(out PartyInput driveSync)) return driveSync;
             if (view != null && view.VehicleDriveActive) return default(PartyInput);
             if (view != null && (view.Aerial.Active || view.BalloonRideActive || view.PhotoCameraActive)) return default(PartyInput);
 
@@ -522,6 +522,8 @@ namespace LobbySync.Demo.PartyIsland
 #endif
             if (inputDevice != null)
             {
+                if (inputDevice is TouchInput touchDev)
+                    touchDev.SuppressEmoteTray = view != null && view.Alive && (view.VehicleDriveActive || view.Aerial.Active);
                 bool blocked = hud.IsTyping || hud.MenuOpen || hud.BigMapOpen;
                 inputDevice.Tick(Time.unscaledDeltaTime, blocked);
                 if (!hud.IsTyping && !hud.MenuOpen && inputDevice.OpenMapPressed) hud.ToggleBigMap();

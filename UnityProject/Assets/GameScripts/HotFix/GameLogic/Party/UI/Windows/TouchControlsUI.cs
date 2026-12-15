@@ -119,6 +119,7 @@ namespace LobbySync.Demo.PartyIsland
             if (_emoteBtnGo != null && _emoteBtnGo.activeSelf == aerial) _emoteBtnGo.SetActive(!aerial);
             if (_input != null)
             {
+                _input.SuppressEmoteTray = aerial || (view != null && view.VehicleDriveActive);
                 _input.Model.SetButtonEnabled(TouchButtonId.Grab, !aerial);
                 _input.Model.SetButtonEnabled(TouchButtonId.Emote, !aerial);
             }
@@ -139,7 +140,11 @@ namespace LobbySync.Demo.PartyIsland
                     _input.Model.SetButtonEnabled(TouchButtonId.Emote, true);
                 }
                 if (_jumpLabel != null && _jumpLabel.text != "油门") _jumpLabel.text = "油门";
-                if (_dashLabel != null && _dashLabel.text != "刹车") _dashLabel.text = "刹车";
+                if (_dashLabel != null)
+                {
+                    if (_dashLabel.text != "刹车\n倒车") _dashLabel.text = "刹车\n倒车";
+                    if (_dashLabel.alignment != TextAnchor.MiddleCenter) _dashLabel.alignment = TextAnchor.MiddleCenter;
+                }
                 if (_grabLabel != null && _grabLabel.text != "氮气") _grabLabel.text = "氮气";
                 if (_emoteLabel != null && _emoteLabel.text != "漂移") _emoteLabel.text = "漂移";
                 if (_dashImg != null) _dashImg.color = new Color(0.92f, 0.34f, 0.30f, 0.84f);
