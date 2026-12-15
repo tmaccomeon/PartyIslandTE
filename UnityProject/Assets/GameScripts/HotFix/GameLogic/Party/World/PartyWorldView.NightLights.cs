@@ -62,13 +62,18 @@ namespace LobbySync.Demo.PartyIsland
                 new Vector4(0f, 4.4f, -33.5f, 26f),     // 南岛阳光商场中央喷泉广场
                 new Vector4(0f, 4.2f, -45.5f, 22f),     // 南岛百货大楼商业街
                 new Vector4(35.5f, 4.0f, -35.0f, 20f),  // 6号梦幻家园庭院
-                new Vector4(47.0f, 3.8f, -37.0f, 18f)   // 6号梦幻家园小屋室内
+                new Vector4(47.0f, 3.8f, -37.0f, 18f),  // 6号梦幻家园小屋室内
+                new Vector4(-54.0f, 7.2f, -50.0f, 38f), // 7号赛跑田径岛体育场照明
+                new Vector4(-68.0f, 7.5f, 45.0f, 44f),  // 8号极速赛车岛发车区照明
+                new Vector4(-102.0f, 7.2f, 62.0f, 38f), // 8号极速赛车岛西弯道照明
+                new Vector4(-72.0f, 7.5f, 80.0f, 44f)   // 8号极速赛车岛北弯道照明
             };
             for (int i = 0; i < pointLights.Length; i++)
             {
+                float pk = i >= 12 ? 2.45f : 1.75f;
                 AddNightPointLight(holder, "night-area-" + i,
                     new Vector3(pointLights[i].x, pointLights[i].y, pointLights[i].z),
-                    new Color(1f, 0.80f, 0.48f), pointLights[i].w, 1.75f);
+                    new Color(1f, 0.80f, 0.48f), pointLights[i].w, pk);
             }
 
             // 2. 四岛道路与地标路灯发光灯球（主城灯柱改在 WorldBuilder 内随灯柱同生同灭；仅保留已落地灯柱/灯座）
@@ -83,11 +88,20 @@ namespace LobbySync.Demo.PartyIsland
                 new Vector3(-4.8f, 7.62f, 51.5f), new Vector3(7.6f, 7.62f, 51.5f),
                 new Vector3(-10.5f, 3.72f, 34.0f),
                 new Vector3(-5.5f, 2.38f, -25.8f), new Vector3(4.2f, 2.38f, -25.8f),
-                new Vector3(-6.8f, 2.38f, -39.5f), new Vector3(6.8f, 2.38f, -39.5f)
+                new Vector3(-6.8f, 2.38f, -39.5f), new Vector3(6.8f, 2.38f, -39.5f),
+                // 7号赛跑田径岛四角泛光灯 & 8号极速赛车岛赛道泛光灯（外偏出灯壳面向场内并放大光晕）
+                new Vector3(-77.2f, 7.35f, -68.2f), new Vector3(-31.2f, 7.35f, -68.2f),
+                new Vector3(-77.2f, 7.35f, -31.8f), new Vector3(-31.2f, 7.35f, -31.8f),
+                new Vector3(-110.0f, 7.55f, 35.0f), new Vector3(-110.0f, 7.55f, 89.0f),
+                new Vector3(-68.0f, 7.55f, 90.8f), new Vector3(-30.0f, 7.55f, 89.0f),
+                new Vector3(-30.0f, 7.55f, 49.0f), new Vector3(-70.0f, 7.55f, 59.0f)
             };
             Material glowBase = assets.GetMaterial("night_glow") ?? assets.GetMaterial("white");
             for (int i = 0; i < bulbSpots.Length; i++)
-                AddGlowBulbAndHalo(holder, "night-bulb-" + i, bulbSpots[i], 1.45f, 0.48f, glowBase, 1.85f);
+            {
+                bool tower = i >= 22;
+                AddGlowBulbAndHalo(holder, "night-bulb-" + i, bulbSpots[i], tower ? 2.65f : 1.45f, tower ? 0.62f : 0.48f, glowBase, tower ? 2.45f : 1.85f);
+            }
 
             // 3. 建筑暖色窗户（黑夜亮出温馨灯火，包含东岛商店/咖啡厅、西岛售票亭与北岛港湾/灯塔砖座及塔身舷窗）
             RegisterHideOnly(ParkGroup.Market, AddNightWindow(holder, new Vector3(36.0f, 1.6f, 12.0f), new Vector3(1.1f, 0.85f, 0.14f), 0f), new Vector3(36.0f, 1.6f, 12.0f));      // 小超市

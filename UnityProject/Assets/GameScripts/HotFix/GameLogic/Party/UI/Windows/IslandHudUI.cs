@@ -15,11 +15,11 @@ namespace LobbySync.Demo.PartyIsland
     [Window(UILayer.UI, "IslandHudUI")]
     public class IslandHudUI : UIWindow
     {
-        Text _statusText, _rosterText, _chatText, _grabLabel, _hintText, _aerialBtnText, _aerialAltText, _aerialOrbitText, _aerialPhotoText, _envBadgeText, _interactLabel, _quickToyLabel, _shopLabel, _ridePovLabel;
-        Image _stallDot, _dashFill, _grabIcon, _weatherIcon;
+        Text _statusText, _rosterText, _chatText, _grabLabel, _hintText, _aerialBtnText, _aerialAltText, _aerialOrbitText, _aerialPhotoText, _envBadgeText, _interactLabel, _quickToyLabel, _shopLabel, _ridePovLabel, _raceMainText, _raceSubText;
+        Image _stallDot, _dashFill, _grabIcon, _weatherIcon, _raceFill;
         InputField _chatField;
         RectTransform _rosterPanel, _chatPanel, _statusPanel, _gearRect, _aerialRect, _wardrobeRect, _petRect, _shopRect, _homeRect, _photoRect;
-        GameObject _emoteBar, _aerialBar, _photoRestoreBtn, _envPanel, _interactBtn, _quickToyBtn, _ridePovBtn;
+        GameObject _emoteBar, _aerialBar, _photoRestoreBtn, _envPanel, _interactBtn, _quickToyBtn, _ridePovBtn, _raceBanner;
         readonly Image[] _timeBtnImgs = new Image[4];
         readonly Image[] _weatherBtnImgs = new Image[6];
         bool _touchMode, _wasAerial, _wasPhoto;
@@ -97,6 +97,22 @@ namespace LobbySync.Demo.PartyIsland
                 _ridePovLabel.resizeTextForBestFit = true;
                 _ridePovLabel.resizeTextMinSize = 14;
                 _ridePovLabel.resizeTextMaxSize = 20;
+            }
+            _raceBanner = FindChild("m_go_RaceBanner")?.gameObject;
+            _raceMainText = _raceBanner != null ? FindChildComponent<Text>("m_go_RaceBanner/m_text_RaceMain") : null;
+            _raceSubText = _raceBanner != null ? FindChildComponent<Text>("m_go_RaceBanner/m_text_RaceSub") : null;
+            _raceFill = _raceBanner != null ? FindChildComponent<Image>("m_go_RaceBanner/m_go_RaceBar/m_img_RaceFill") : null;
+            if (_raceMainText != null)
+            {
+                _raceMainText.resizeTextForBestFit = true;
+                _raceMainText.resizeTextMinSize = 15;
+                _raceMainText.resizeTextMaxSize = 24;
+            }
+            if (_raceSubText != null)
+            {
+                _raceSubText.resizeTextForBestFit = true;
+                _raceSubText.resizeTextMinSize = 12;
+                _raceSubText.resizeTextMaxSize = 16;
             }
             string[] tNames = { "m_btn_TimeAuto", "m_btn_TimeDay", "m_btn_TimeSunset", "m_btn_TimeNight" };
             for (int i = 0; i < tNames.Length; i++) _timeBtnImgs[i] = FindChildComponent<Image>("m_go_EnvPanel/" + tNames[i]);
@@ -469,19 +485,45 @@ namespace LobbySync.Demo.PartyIsland
                 _interactLabel.text = (_touchMode ? "" : "F ") + opt.Verb + " " + opt.TargetName;
 
             int quickId = PartySettings.GetPreferredQuickUseItemId();
-            bool showQuickToy = quickId > 0 && view != null && !me.Ride.Riding && !view.Aerial.Active && !view.BalloonRideActive && !view.WardrobeCameraActive && !view.PetCameraActive && !view.HomeCameraActive
+            bool showQuickToy = quickId > 0 && view != null && !view.VehicleDriveActive && !me.Ride.Riding && !view.Aerial.Active && !view.BalloonRideActive && !view.WardrobeCameraActive && !view.PetCameraActive && !view.HomeCameraActive
                 && (PartyHud.Current == null || (!PartyHud.Current.MenuOpen && !PartyHud.Current.BigMapOpen))
                 && PartyShop.TryGetItem(quickId, out ShopItemDef quickDef);
             if (_quickToyBtn != null && _quickToyBtn.activeSelf != showQuickToy) _quickToyBtn.SetActive(showQuickToy);
             if (showQuickToy && _quickToyLabel != null && PartyShop.TryGetItem(quickId, out quickDef))
                 _quickToyLabel.text = (_touchMode ? "用·" : "Q 用·") + quickDef.Name + " ×" + PartySettings.Wallet.GetCount(quickId);
 
-            bool canRidePov = me.State == PartyPlayerState.Riding && PartyRidePov.SupportsFirstPerson(me.Ride.Kind) && view != null
-                && !view.Aerial.Active && !view.WardrobeCameraActive && !view.PetCameraActive && !view.HomeCameraActive && !view.PhotoCameraActive
-                && (PartyHud.Current == null || (!PartyHud.Current.MenuOpen && !PartyHud.Current.BigMapOpen));
-            if (_ridePovBtn != null && _ridePovBtn.activeSelf != canRidePov) _ridePovBtn.SetActive(canRidePov);
-            if (canRidePov && _ridePovLabel != null)
-                _ridePovLabel.text = view.RidePov.Active ? (_touchMode ? "切第三视角" : "V 切第三视角") : (_touchMode ? "切第一视角" : "V 切第一视角");
+            bool menuClosed = PartyHud.Current == null || (!PartyHud.Current.MenuOpen && !PartyHud.Current.BigMapOpen);
+            bool camFree = view != null && !view.Aerial.Active && !view.WardrobeCameraActive && !view.PetCameraActive && !view.HomeCameraActive && !view.PhotoCameraActive && menuClosed;
+            bool canRidePov = me.State == PartyPlayerState.Riding && PartyRidePov.SupportsFirstPerson(me.Ride.Kind) && camFree;
+            bool canVehiclePov = camFree && view.VehicleDriveActive;
+            bool showPovBtn = canRidePov || canVehiclePov;
+            if (_ridePovBtn != null && _ridePovBtn.activeSelf != showPovBtn) _ridePovBtn.SetActive(showPovBtn);
+            if (showPovBtn && _ridePovLabel != null)
+            {
+                bool isFirstPerson = canVehiclePov ? view.VehicleFirstPersonActive : view.RidePov.Active;
+                _ridePovLabel.text = isFirstPerson ? (_touchMode ? "切第三视角" : "V 切第三视角") : (_touchMode ? "切第一视角" : "V 切第一视角");
+            }
+
+            bool showRaceBanner = camFree && (view.VehicleDriveActive || view.SprintBannerVisible);
+            if (_raceBanner != null && _raceBanner.activeSelf != showRaceBanner) _raceBanner.SetActive(showRaceBanner);
+            if (showRaceBanner)
+            {
+                string rMain, rSub;
+                float rFill;
+                if (view.VehicleDriveActive)
+                {
+                    view.GetDrivingTelemetry(out rMain, out rSub, out rFill);
+                    if (_raceFill != null) _raceFill.color = rFill > 0.25f ? new Color(0.28f, 0.86f, 1f, 1f) : new Color(1f, 0.56f, 0.22f, 1f);
+                }
+                else
+                {
+                    view.GetSprintTelemetry(out rMain, out rSub, out rFill);
+                    if (_raceFill != null) _raceFill.color = new Color(1f, 0.78f, 0.24f, 1f);
+                }
+                if (_raceMainText != null && _raceMainText.text != rMain) _raceMainText.text = rMain;
+                if (_raceSubText != null && _raceSubText.text != rSub) _raceSubText.text = rSub;
+                if (_raceFill != null) _raceFill.fillAmount = Mathf.Clamp01(rFill);
+            }
 
             if (_shopLabel != null)
             {
@@ -493,7 +535,9 @@ namespace LobbySync.Demo.PartyIsland
             {
                 string shortName = !string.IsNullOrEmpty(opt.TargetName) && opt.TargetName.Length > 8 ? opt.TargetName.Substring(0, 8) + "…" : opt.TargetName;
                 bool isSlidePov = canRidePov && (me.Ride.Kind == Rides.RideKind.Slide || me.Ride.Kind == Rides.RideKind.WaterSlide);
-                string want = canRidePov
+                string want = canVehiclePov
+                    ? "WASD 驾驶 · Shift 氮气 · Space 漂移 · R 扶正 · V 切视角 · F 下车"
+                    : canRidePov
                     ? (isSlidePov ? "V 切换第一/第三视角 · 拖动环顾四周 · 享受俯冲滑行" : "拖动环顾四周 · V 切换第一/第三视角 · 空格/F 下车")
                     : (showInteract && body.Grounded) ? ("发现 [" + shortName + "] · F 使用 · B 装扮 · G 商场 · H 家园")
                     : (me.State == PartyPlayerState.Swimming ? SwimHint

@@ -9,9 +9,9 @@ namespace LobbySync.Demo.PartyIsland
     /// </summary>
     public sealed class PartyAerialCamera
     {
-        public const float MinAltitude = 16f, MaxAltitude = 95f;
+        public const float MinAltitude = 16f, MaxAltitude = 115f;
         public const float MinPitch = 24f, MaxPitch = 85f;
-        public const float MinX = -85f, MaxX = 95f, MinZ = -45f, MaxZ = 85f;
+        public const float MinX = -128f, MaxX = 95f, MinZ = -84f, MaxZ = 108f;
 
         public bool Active { get; private set; }
         public bool AutoOrbit { get; set; }

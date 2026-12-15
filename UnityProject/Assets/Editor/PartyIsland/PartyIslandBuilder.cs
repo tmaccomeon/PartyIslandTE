@@ -216,7 +216,23 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             { "fxprefab_vfx_coinburstlittle", "Effects/VFX_CoinBurstLittle.prefab" },
             { "fxprefab_vfx_dizzy_stars", "Effects/VFX_Dizzy_Stars.prefab" },
             { "fxprefab_vfx_spawn", "Effects/VFX_Spawn.prefab" },
-            { "prop_floating_island", "Props/FloatingIsland.fbx" }
+            { "prop_floating_island", "Props/FloatingIsland.fbx" },
+            // Batch 5: 赛跑田径岛 & EVP5 极速赛车岛车辆、赛道道具
+            { "veh_exotic1", "Vehicles/Exotic1_Real.prefab" },
+            { "veh_sports1", "Vehicles/Sports1_Real.prefab" },
+            { "veh_monster_pink", "Vehicles/Monster_Truck_Pink_Pre.prefab" },
+            { "veh_buggy", "Vehicles/Buggy.prefab" },
+            { "veh_sedan1", "Vehicles/Sedan1_Real.prefab" },
+            { "veh_muscle1", "Vehicles/Muscle1_Real.prefab" },
+            { "veh_sports2", "Vehicles/Sports2_Real.prefab" },
+            { "prop_finish_arch", "Props/Track/Prop-FinishLine_90.prefab" },
+            { "prop_finish_ribbon", "Props/Track/Prop-FinishLineRibbon_90.prefab" },
+            { "prop_podium", "Props/Track/Prop-Podium_90.prefab" },
+            { "prop_stadium_rows", "Props/Track/Prop-Stadium_Rows_90.prefab" },
+            { "prop_race_gantry", "Props/Track/StartFinish_low_90.prefab" },
+            { "prop_barrier_1", "Props/Track/Barrier1_90.prefab" },
+            { "prop_barrier_2", "Props/Track/Barrier2_90.prefab" },
+            { "prop_race_flag", "Props/Track/Flag_90.prefab" }
         };
 
         // 真实录音替换表：资源名 -> GmsAssets/Audio 下的 mp3（不含扩展名）。同名会覆盖合成/Kenney 版本。
@@ -238,7 +254,22 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             { "coin", "Audio/Interaction/SFX-Coin_Pick_Up" }, { "hit", "Audio/Interaction/SFX-Poof" },
             { "spring", "Audio/Interaction/SFX-Sparkle_Burst" }, { "respawn", "Audio/Interaction/SFX-Sparkle_Burst" },
             { "land", "Audio/Interaction/SFX-Box_Placed" }, { "start", "Audio/Interaction/SFX-Reward1" },
-            { "go", "Audio/Interaction/SFX-Reward2" }, { "end", "Audio/Interaction/SFX-Reward3" }
+            { "go", "Audio/Interaction/SFX-Reward2" }, { "end", "Audio/Interaction/SFX-Reward3" },
+            { "race_countdown", "Audio/Racing/SFX-start_countdown" }, { "race_cheer", "Audio/Racing/SFX-Cheering_1" },
+            { "race_boost", "Audio/Racing/Speed_boost" }, { "car_hit", "Audio/Racing/wheelcar-hit" }
+        };
+
+        const string EvpAudioRoot = "Assets/ThirdParty/EVP5/Audio/";
+        const string EvpVfxRoot = "Assets/ThirdParty/EVP5/Visual Effects/";
+        static readonly string[,] EvpSounds =
+        {
+            { "evp_engine", "Car Engine Run 01.wav" },
+            { "evp_engine_truck", "truck engine.wav" },
+            { "evp_skid", "skid loop 4.aiff" },
+            { "evp_turbo", "turbo.wav" },
+            { "evp_turbo_dump", "Turbo Dump.wav" },
+            { "evp_impact", "hood impact 7.wav" },
+            { "evp_bump", "tire impact low.aiff" }
         };
 
         // 脚步声顺序是地表编码：0 草地、1 木头、2 石头、3 泥/沙。PartyWorldView 按脚下地表选变体。
@@ -560,6 +591,52 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             return AssetDatabase.LoadAssetAtPath<AudioClip>(path);
         }
 
+        static AudioClip LoadDirectAudio(string path, AudioClipLoadType loadType, AudioCompressionFormat format, float quality = 0.55f)
+        {
+            var importer = AssetImporter.GetAtPath(path) as AudioImporter;
+            if (importer == null) { Debug.LogError("[派对小岛] 缺少音频资源 " + path); return null; }
+            AudioImporterSampleSettings s = importer.defaultSampleSettings;
+            if (s.loadType != loadType || s.compressionFormat != format)
+            {
+                s.loadType = loadType;
+                s.compressionFormat = format;
+                s.quality = quality;
+                importer.defaultSampleSettings = s;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+        }
+
+        static string EnsureCheckeredTexture()
+        {
+            string path = Art + "Textures/track_checkered.png";
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            const int size = 128;
+            const int cell = 32;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool white = ((x / cell) + (y / cell)) % 2 == 0;
+                    pixels[y * size + x] = white ? new Color32(246, 248, 252, 255) : new Color32(34, 40, 52, 255);
+                }
+            }
+            tex.SetPixels32(pixels);
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path);
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer != null)
+            {
+                importer.wrapMode = TextureWrapMode.Repeat;
+                importer.filterMode = FilterMode.Bilinear;
+                importer.SaveAndReimport();
+            }
+            return path;
+        }
+
         static void PutSound(PartyCatalog catalog, string name, IList<AudioClip> clips)
         {
             if (clips == null || clips.Count == 0) return;
@@ -749,7 +826,9 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 "Mobile/Particles/Additive",
                 "Mobile/Particles/Alpha Blended",
                 "Particles/Standard Unlit",
-                "Skybox/Panoramic"
+                "Skybox/Panoramic",
+                "Custom/EVP Tire Marks",
+                "Custom/EVP Particles Alpha Blended Shadows"
             };
 
             bool changed = false;
@@ -902,6 +981,13 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 else realSteps.Add(clip);
             }
             if (realSteps.Count == RealFootsteps.Length) PutSound(catalog, "step", realSteps);
+
+            for (int i = 0; i < EvpSounds.GetLength(0); i++)
+            {
+                AudioClip clip = LoadDirectAudio(EvpAudioRoot + EvpSounds[i, 1], AudioClipLoadType.DecompressOnLoad, AudioCompressionFormat.ADPCM, 0.52f);
+                if (clip == null) missing++;
+                else PutSound(catalog, EvpSounds[i, 0], new[] { clip });
+            }
 
             // 雷声换成真实录音；保留 3 个槽位（近/中/远），远景复用较柔和的第二声。
             var realThunder = new List<AudioClip>();
@@ -1092,6 +1178,12 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             water.SetVector("_IslandG", new Vector4(-1.25f, -16f, 3.0f, 4.8f));
             water.SetVector("_IslandH", new Vector4(43.0f, -37.0f, 14.5f, 13.5f));
             water.SetVector("_IslandI", new Vector4(25.5f, -34.0f, 4.0f, 2.8f));
+            // 7号“赛跑田径岛” + 两座连桥，以及 8号“极速赛车岛” + 连海浜大桥
+            water.SetVector("_IslandJ", new Vector4(-54.0f, -50.0f, 26.0f, 22.0f));
+            water.SetVector("_IslandK", new Vector4(-25.0f, -40.0f, 3.5f, 2.5f));
+            water.SetVector("_IslandL", new Vector4(-42.0f, -24.0f, 2.5f, 4.5f));
+            water.SetVector("_IslandM", new Vector4(-70.0f, 62.0f, 46.0f, 34.0f));
+            water.SetVector("_IslandN", new Vector4(-33.0f, 24.0f, 3.5f, 4.5f));
 
             string particles = Kenney + "Particles/";
             var materials = new Dictionary<string, Material>
@@ -1140,8 +1232,46 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 { "foliage_wind", CustomShaderMaterial("foliage_wind", "PartyIsland/FoliageWind") },
                 { "home_ghost_ok", ParkTransparent("home_ghost_ok", new Color(0.24f, 0.92f, 0.56f), 0.52f, 0.05f, null, false) },
                 { "home_ghost_bad", ParkTransparent("home_ghost_bad", new Color(0.98f, 0.34f, 0.34f), 0.55f, 0.05f, null, false) },
-                { "home_grid_mat", ParkTransparent("home_grid_mat", new Color(1f, 1f, 1f), 0.38f, 0.02f, null, false) }
+                { "home_grid_mat", ParkTransparent("home_grid_mat", new Color(1f, 1f, 1f), 0.38f, 0.02f, null, false) },
+                { "track_tartan", StylizedSolid("track_tartan", new Color(0.82f, 0.29f, 0.23f), 0.14f, 0.05f, 0.14f) },
+                { "track_asphalt", StylizedSolid("track_asphalt", new Color(0.20f, 0.23f, 0.28f), 0.18f, 0.07f, 0.10f) },
+                { "track_curb_red", StylizedSolid("track_curb_red", new Color(0.92f, 0.22f, 0.22f), 0.12f, 0.03f, 0.16f) },
+                { "track_curb_white", StylizedSolid("track_curb_white", new Color(0.96f, 0.97f, 0.99f), 0.12f, 0.03f, 0.16f) },
+                { "track_boost_pad", StylizedSolid("track_boost_pad", new Color(0.16f, 0.88f, 0.96f), 0.35f, 0.04f, 0.28f) }
             };
+            string checkerPath = EnsureCheckeredTexture();
+            var checkerTex = AssetDatabase.LoadAssetAtPath<Texture2D>(checkerPath);
+            if (checkerTex != null)
+            {
+                var checkerMat = new Material(WorldStylizedShader()) { mainTexture = checkerTex, color = Color.white };
+                if (checkerMat.HasProperty("_Glossiness")) checkerMat.SetFloat("_Glossiness", 0.12f);
+                if (checkerMat.HasProperty("_MacroStrength")) checkerMat.SetFloat("_MacroStrength", 0.02f);
+                materials["track_checkered"] = Save("track_checkered", checkerMat);
+            }
+            void CloneEvpMaterial(string key, string relPath, System.Action<Material> patch = null)
+            {
+                Material src = AssetDatabase.LoadAssetAtPath<Material>(EvpVfxRoot + relPath);
+                if (src == null) { Debug.LogError("[派对小岛] 缺少 EVP5 材质 " + EvpVfxRoot + relPath); missing++; return; }
+                var mat = new Material(src);
+                patch?.Invoke(mat);
+                materials[key] = Save(key, mat);
+            }
+            CloneEvpMaterial("evp_skidmarks", "Tire marks/Skidmarks.mat", m =>
+            {
+                Texture tex = m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null;
+                Shader sh = Shader.Find("Legacy Shaders/Particles/Alpha Blended");
+                if (sh != null) m.shader = sh;
+                if (tex != null && m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+                if (m.HasProperty("_TintColor")) m.SetColor("_TintColor", new Color(0.08f, 0.08f, 0.10f, 0.72f));
+            });
+            CloneEvpMaterial("evp_tire_smoke", "Tire particles/Tire Smoke.mat", m =>
+            {
+                Texture tex = m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null;
+                Shader sh = Shader.Find("Legacy Shaders/Particles/Alpha Blended");
+                if (sh != null) m.shader = sh;
+                if (tex != null && m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+                if (m.HasProperty("_TintColor")) m.SetColor("_TintColor", new Color(0.84f, 0.88f, 0.92f, 0.42f));
+            });
             // 克隆并修正第三方特效材质（保持 ThirdParty/GmsAssets 原文件只读，清除 _Usedepth 隐身缺陷、压低过曝与暗边）。
             void CloneExternalMaterial(string key, string relative, System.Action<Material> patch)
             {

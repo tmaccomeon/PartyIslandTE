@@ -212,7 +212,14 @@ namespace LobbySync.Demo.PartyIsland
                 _countdownText.color = go ? PartyUIBuilder.Gold : (countdownNumber <= 3 ? new Color(1f, 0.6f, 0.4f) : Color.white);
                 _countdownObject.transform.localScale = Vector3.one * (1f + _countdownPulse * 0.6f);
             }
-            if (_photoHidden || (PartyHud.Current != null && (PartyHud.Current.MenuOpen || PartyHud.Current.BigMapOpen)))
+            bool suppressPlazaBanner = false;
+            if (view != null)
+            {
+                if (view.VehicleDriveActive || view.SprintBannerVisible) suppressPlazaBanner = true;
+                else if (!inArena && (me == null || !me.InGame) && view.TryGetActorPosition(client.PlayerId, out Vector3 myWPos))
+                    suppressPlazaBanner = myWPos.x < -25f && (myWPos.z < -25f || myWPos.z > 25f);
+            }
+            if (_photoHidden || suppressPlazaBanner || (PartyHud.Current != null && (PartyHud.Current.MenuOpen || PartyHud.Current.BigMapOpen)))
             {
                 if (_bannerPanel.activeSelf) _bannerPanel.SetActive(false);
                 if (_timerBar.gameObject.activeSelf) _timerBar.gameObject.SetActive(false);

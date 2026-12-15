@@ -32,6 +32,7 @@ namespace LobbySync.Demo.PartyIsland
         public const int Sit = 1;
         public const int Sleep = 2;
         public const int BalloonRide = 3;
+        public const int Driving = 4;
     }
 
     public struct PartyPlayerPose
@@ -51,6 +52,9 @@ namespace LobbySync.Demo.PartyIsland
         public const int PropFx = 2;
         public const int LampSet = 3;
         public const int PianoFinish = 4;
+        public const int SprintRaceStart = 10;
+        public const int SprintRaceFinish = 11;
+        public const int CarHorn = 12;
     }
 
     [Serializable]
@@ -241,7 +245,7 @@ namespace LobbySync.Demo.PartyIsland
                 int yawDeg10 = args.ReadInt();
                 int floorYmm = args.ReadInt();
                 int seatUid = args.ReadInt();
-                if (kind <= PartyPlayerPoseKind.None || kind > PartyPlayerPoseKind.BalloonRide)
+                if (kind <= PartyPlayerPoseKind.None || kind > PartyPlayerPoseKind.Driving)
                     poses.Remove(account.PlayerId);
                 else
                     poses[account.PlayerId] = new PartyPlayerPose { Kind = kind, Xmm = xmm, Ymm = ymm, Zmm = zmm, YawDeg10 = yawDeg10, FloorYmm = floorYmm, SeatUid = seatUid };

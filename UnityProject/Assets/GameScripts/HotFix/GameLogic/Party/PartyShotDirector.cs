@@ -105,6 +105,8 @@ namespace LobbySync.Demo.PartyIsland
         public void EnableFeat3(string outputFolder) { folder = outputFolder; specialMode = 17; enabledRun = true; Run().Forget(); }
         /// <summary>--shots-pov 目录：过山车、摩天轮（日/夜）、水滑梯与秋千第一视角及一键切换第三视角验证。</summary>
         public void EnablePov(string outputFolder) { folder = outputFolder; specialMode = 18; enabledRun = true; Run().Forget(); }
+        /// <summary>--shots-race 目录：7 号赛跑田径岛、8 号极速赛车岛 EVP5 驾驶与第一/第三视角及八岛大地图专项验收。</summary>
+        public void EnableRace(string outputFolder) { folder = outputFolder; specialMode = 19; enabledRun = true; Run().Forget(); }
 
         public void EnablePerf() => logPerformance = true;
 
@@ -352,6 +354,7 @@ namespace LobbySync.Demo.PartyIsland
             else if (specialMode == 15) await Fix4Shots();
             else if (specialMode == 17) await Feat3Shots();
             else if (specialMode == 18) await PovShots();
+            else if (specialMode == 19) await RaceShots();
             Debug.Log("[截图] 完成：第 " + client.Sync.World.Frame + " 帧，打完 " + sim.RoundsCompleted + " 局");
             Application.Quit();
         }
@@ -2273,6 +2276,109 @@ namespace LobbySync.Demo.PartyIsland
             PartyWeatherSource.ShotLockOverride = -2;
             PartyWeatherSource.LocalWeatherOverride = -2;
             PartyWeatherSource.TimeOverride = -1;
+        }
+
+        async UniTask RaceShots()
+        {
+            game.View.RidePov.DisableAutoForShot = true;
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Sunny;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
+            PartyCameraRig rig = game.View.Rig;
+            rig.StopCinematic();
+            await WaitRealtime(0.45f);
+            game.Hud.ClearGoSplashForShot();
+
+            // 1. 八岛全景航拍：验证西南赛跑田径岛与西北极速赛车岛完整入镜与海岸泡沫正常
+            game.View.SetAerialMode(true);
+            game.View.Aerial.SuppressRestoreHint = false;
+            game.View.Aerial.SetPreset(new Vector3(-16f, 0f, 10f), 115f, -10f, 48f, false, false);
+            await Shot("01_archipelago_8islands_aerial", 0.75f);
+            game.View.SetAerialMode(false);
+            await WaitRealtime(0.35f);
+
+            // 2. 7 号赛跑田径岛全景：6 道红土塑胶跑道、终点拱门彩带、低栏、领奖台与看台
+            await WarpToIslandForShot(7);
+            await WaitRealtime(0.35f);
+            await Look("02_sprint_island_overview", new Vector3(-31f, 15.5f, -68f), new Vector3(-54f, 0.8f, -50f), 0.75f);
+
+            // 3. 7 号岛实时 2 圈赛跑冲刺：站在起跑线后 -> 发令开跑 -> 3 名 AI 陪跑员 + 顶部 RaceBanner 遥测条
+            await WalkTo(-51.5f, -40.4f, 6f, 0.45f, true);
+            await WaitRealtime(0.25f);
+            game.View.StartSprintRace(false, game.Hud);
+            await WaitRealtime(2.85f);
+            walkTarget = new Vector2(-64.5f, -40.4f);
+            sprint = true;
+            rig.Yaw = -92f;
+            rig.Pitch = 16f;
+            rig.Distance = 9.8f;
+            await WaitRealtime(1.35f);
+            await Shot("03_sprint_race_action", 0.05f);
+            walkTarget = null;
+            sprint = false;
+
+            // 4. 8 号极速赛车岛全景：GP 沥青闭合赛道、红白路肩、高净空龙门、维修区车棚与 AI 领航车
+            await WarpToIslandForShot(8);
+            await WaitRealtime(0.40f);
+            await Look("04_driving_circuit_aerial", new Vector3(-28f, 34f, 22f), new Vector3(-72f, 0.5f, 64f), 0.85f);
+
+            // 5. 维修区车库旁交互特写：[F] 驾驶 红焰超跑 + 5 辆 EVP5 真物理赛车同框接地检查
+            await WalkTo(-57.0f, 36.5f, 8f, 0.45f, true);
+            rig.Yaw = 152f;
+            rig.Pitch = 14f;
+            rig.Distance = 12.2f;
+            await WaitRealtime(0.55f);
+            await Shot("05_driving_pit_garage_interact", 0.1f);
+
+            // 6. 上车实机 EVP5 第三视角疾驰：从发车直道全速冲刺接近龙门 + 氮气加速 + 顶部车速遥测条
+            game.View.EnterVehicle(0, game.Hud);
+            game.View.StageActiveVehicleOnCircuitForShot(new Vector3(-47f, 0.24f, 43f), -90f);
+            game.View.VehicleScriptedOverride = true;
+            game.View.VehicleScriptedThrottle = 1f;
+            game.View.VehicleScriptedBrake = 0f;
+            game.View.VehicleScriptedSteer = 0f;
+            game.View.VehicleScriptedHandbrake = 0f;
+            game.View.VehicleScriptedNitro = true;
+            await WaitRealtime(0.55f);
+            game.Hud.ClearToastForShot();
+            await Shot("06_driving_evp_chase_action", 0.05f);
+
+            // 7. 切第一视角引擎盖机位：沿 GP 沥青西弯入弯，确认零角色穿模与“V 切第三视角”按钮
+            game.View.ToggleVehicleFirstPerson();
+            game.View.StageActiveVehicleOnCircuitFractionForShot(0.25f, 0f, true);
+            game.View.VehicleScriptedNitro = false;
+            game.View.VehicleScriptedThrottle = 0.65f;
+            game.View.VehicleScriptedSteer = 0.04f;
+            await WaitRealtime(0.45f);
+            game.Hud.ClearToastForShot();
+            await Shot("07_driving_first_person_pov", 0.05f);
+
+            // 8. 切换黑夜与第三视角：在发车沥青直道行驶，验证车头聚光灯柱+光束投地与赛道泛光灯塔照明
+            game.View.ToggleVehicleFirstPerson();
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Night;
+            game.View.VehicleScriptedThrottle = 0.65f;
+            game.View.VehicleScriptedSteer = 0f;
+            game.View.VehicleScriptedNitro = false;
+            game.View.StageActiveVehicleOnCircuitForShot(new Vector3(-47f, 0.08f, 43f), -90f);
+            await WaitRealtime(0.55f);
+            game.Hud.ClearToastForShot();
+            await Shot("08_driving_night_headlights", 0.05f);
+
+            // 9. 下车恢复白天，打开八岛全览大地图（含 8 岛图面标签与 2×4 Warp 1..8 按钮栏）
+            game.View.VehicleScriptedOverride = false;
+            game.View.ExitVehicle(game.Hud);
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            await WaitRealtime(0.45f);
+            game.Hud.SetBigMap(true);
+            await WaitRealtime(0.35f);
+            await Shot("09_bigmap_8islands_warp", 0.1f);
+            game.Hud.SetBigMap(false);
+            await WaitRealtime(0.20f);
+
+            PartyWeatherSource.ShotLockOverride = -2;
+            PartyWeatherSource.LocalWeatherOverride = -2;
+            PartyWeatherSource.TimeOverride = -1;
+            game.View.RidePov.DisableAutoForShot = false;
         }
 
         async UniTask Regions()

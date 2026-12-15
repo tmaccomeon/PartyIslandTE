@@ -101,12 +101,14 @@ namespace LobbySync.Demo.PartyIsland
             hud.OnPetActionRequested = HandleLocalPetAction;
             hud.OnGoHomeRequested = () =>
             {
+                if (view != null && view.Alive && view.VehicleDriveActive) view.ExitVehicle(hud);
                 inputSource?.QueueButton(PartyInput.GoHome, 0.15f);
                 hud?.Toast("已回到梦幻家园，快进小屋看看吧！");
             };
-            string[] islandNames = { "", "主城广场", "东游乐园", "西海滨岛", "北天空岛", "南商场岛", "梦幻家园" };
+            string[] islandNames = { "", "主城广场", "东游乐园", "西海滨岛", "北天空岛", "南商场岛", "梦幻家园", "赛跑田径岛", "极速赛车岛" };
             hud.OnWarpRequested = island =>
             {
+                if (view != null && view.Alive && view.VehicleDriveActive) view.ExitVehicle(hud);
                 if (view != null && view.Alive && view.Aerial.Active) view.SetAerialMode(false);
                 inputSource?.QueueWarp(island);
                 if (island >= 1 && island < islandNames.Length)
@@ -183,6 +185,7 @@ namespace LobbySync.Demo.PartyIsland
                 else if (args[i] == "--shots-lan" && hasValue) shotDirector.EnableLan(args[i + 1]);
                 else if (args[i] == "--shots-feat3" && hasValue) shotDirector.EnableFeat3(args[i + 1]);
                 else if (args[i] == "--shots-pov" && hasValue) shotDirector.EnablePov(args[i + 1]);
+                else if (args[i] == "--shots-race" && hasValue) shotDirector.EnableRace(args[i + 1]);
                 else if (args[i] == "--time" && hasValue && int.TryParse(args[i + 1], out int timePreset))
                     PartyWeatherSource.TimeOverride = timePreset;
                 else if (args[i] == "--replay-hash" && hasValue)
@@ -301,6 +304,11 @@ namespace LobbySync.Demo.PartyIsland
         void ToggleAerialMode()
         {
             if (view == null || !view.Alive) return;
+            if (view.VehicleDriveActive)
+            {
+                hud?.Toast("请先按 F 下车再开启航拍");
+                return;
+            }
             bool next = !view.Aerial.Active;
             view.SetAerialMode(next);
             view.PlayUi(next ? "open" : "close");
@@ -309,7 +317,8 @@ namespace LobbySync.Demo.PartyIsland
         void ToggleRidePov()
         {
             if (view == null || !view.Alive || !view.ToggleRideFirstPerson()) return;
-            hud?.Toast(view.RidePov.Active ? "已切换第一视角（拖动画面自由环顾）" : "已切换第三视角");
+            bool fp = view.VehicleDriveActive ? view.VehicleFirstPersonActive : view.RidePov.Active;
+            hud?.Toast(fp ? "已切换第一视角（拖动画面自由环顾）" : "已切换第三视角");
         }
 
         void HandleLocalPetAction(int actionKind)
@@ -416,6 +425,8 @@ namespace LobbySync.Demo.PartyIsland
         {
             if (InputOverride != null) return InputOverride();
             if (session.HasAutoPilot) return session.ReadLocalInput(inputSource, null, false);
+            if (view != null && view.TryConsumeDriveSyncInput(out PartyInput driveSync)) return driveSync;
+            if (view != null && view.VehicleDriveActive) return default(PartyInput);
             if (view != null && (view.Aerial.Active || view.BalloonRideActive || view.PhotoCameraActive)) return default(PartyInput);
 
             // 键盘给的是“相对镜头”的方向，这里按相机的水平角换算成世界方向再发出去。
@@ -447,27 +458,27 @@ namespace LobbySync.Demo.PartyIsland
 #if ENABLE_LEGACY_INPUT_MANAGER
             if (view != null && view.Alive && !hud.IsTyping && !hud.SettingsVisible && !hud.PauseVisible && !hud.BigMapOpen && !hud.LoginVisible)
             {
-                if (Input.GetKeyDown(KeyCode.B))
+                if (Input.GetKeyDown(KeyCode.B) && !view.VehicleDriveActive)
                 {
                     hud.OpenWardrobe();
                     view.PlayUi(hud.WardrobeVisible ? "open" : "close");
                 }
-                else if (Input.GetKeyDown(KeyCode.P))
+                else if (Input.GetKeyDown(KeyCode.P) && !view.VehicleDriveActive)
                 {
                     hud.OpenPet();
                     view.PlayUi(hud.PetVisible ? "open" : "close");
                 }
-                else if (Input.GetKeyDown(KeyCode.G))
+                else if (Input.GetKeyDown(KeyCode.G) && !view.VehicleDriveActive)
                 {
                     hud.OpenShop();
                     view.PlayUi(hud.ShopVisible ? "open" : "close");
                 }
-                else if (Input.GetKeyDown(KeyCode.H) && !view.Aerial.Active)
+                else if (Input.GetKeyDown(KeyCode.H) && !view.Aerial.Active && !view.VehicleDriveActive)
                 {
                     hud.OpenHome();
                     view.PlayUi(hud.HomeVisible ? "open" : "close");
                 }
-                else if (Input.GetKeyDown(KeyCode.C) && !view.Aerial.Active && !hud.WardrobeVisible && !hud.PetVisible && !hud.ShopVisible && !hud.HomeVisible && !hud.ArcadeVisible && !hud.MailboxVisible)
+                else if (Input.GetKeyDown(KeyCode.C) && !view.Aerial.Active && !view.VehicleDriveActive && !hud.WardrobeVisible && !hud.PetVisible && !hud.ShopVisible && !hud.HomeVisible && !hud.ArcadeVisible && !hud.MailboxVisible)
                 {
                     hud.OpenPhotoMode();
                     view.PlayUi(hud.PhotoVisible ? "open" : "close");
@@ -475,6 +486,8 @@ namespace LobbySync.Demo.PartyIsland
                 else if (!hud.WardrobeVisible && !hud.PetVisible && !hud.ShopVisible && !hud.HomeVisible && !hud.ArcadeVisible && !hud.MailboxVisible && !hud.PhotoVisible)
                 {
                     if (Input.GetKeyDown(KeyCode.F)) TriggerLocalInteract();
+                    else if (view.VehicleDriveActive && Input.GetKeyDown(KeyCode.H)) view.TriggerVehicleHorn();
+                    else if (view.VehicleDriveActive && Input.GetKeyDown(KeyCode.R)) view.ResetActiveVehicle(hud);
                     else if (Input.GetKeyDown(KeyCode.M))
                     {
                         if (session.LocalClient != null && session.LocalClient.Sim.Phase != PartyGamePhase.Idle)
@@ -485,13 +498,16 @@ namespace LobbySync.Demo.PartyIsland
                             view.PlayUi("click");
                         }
                     }
-                    else if (Input.GetKeyDown(KeyCode.Q) && !view.Aerial.Active && !view.BalloonRideActive) hud.TriggerQuickToy();
+                    else if (Input.GetKeyDown(KeyCode.Q) && !view.Aerial.Active && !view.BalloonRideActive && !view.VehicleDriveActive) hud.TriggerQuickToy();
                     else if (Input.GetKeyDown(KeyCode.T)) CycleTimePreset();
                     else if (Input.GetKeyDown(KeyCode.Y)) CycleWeatherPreset();
                     else if (Input.GetKeyDown(KeyCode.V))
                     {
                         if (!view.Aerial.Active && view.ToggleRideFirstPerson())
-                            hud?.Toast(view.RidePov.Active ? "已切换第一视角（拖动画面自由环顾）" : "已切换第三视角");
+                        {
+                            bool fp = view.VehicleDriveActive ? view.VehicleFirstPersonActive : view.RidePov.Active;
+                            hud?.Toast(fp ? "已切换第一视角（拖动画面自由环顾）" : "已切换第三视角");
+                        }
                         else
                             ToggleAerialMode();
                     }

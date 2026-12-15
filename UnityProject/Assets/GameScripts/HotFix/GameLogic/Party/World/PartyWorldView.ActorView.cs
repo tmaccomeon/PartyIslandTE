@@ -640,7 +640,12 @@ namespace LobbySync.Demo.PartyIsland
                     if (actor.TeamRing != null && actor.TeamRing.gameObject.activeSelf) actor.TeamRing.gameObject.SetActive(false);
                     continue;
                 }
-                bool hideLocalModelForPov = actor.Id == client.PlayerId && RidePov.Active;
+                bool drivingHere = false;
+                Vector3 drvSeatPos = default;
+                Quaternion drvCarRot = default;
+                if (actor.IsPlayer && GetDrivingAvatarPose(actor.Id, out drvSeatPos, out drvCarRot))
+                    drivingHere = true;
+                bool hideLocalModelForPov = drivingHere || (actor.Id == client.PlayerId && (RidePov.Active || VehicleFirstPersonActive));
                 if (actor.Model != null && actor.Model != actor.Root && actor.Model.gameObject.activeSelf == hideLocalModelForPov)
                     actor.Model.gameObject.SetActive(!hideLocalModelForPov);
                 PartyPlayer actorPlayer = actor.IsPlayer ? sim.GetPlayer(actor.Id) : null;
@@ -652,7 +657,12 @@ namespace LobbySync.Demo.PartyIsland
                 float sitTargetFloorY = 0f;
                 bool balloonRidingRemote = false;
 
-                if (actor.Id == client.PlayerId && HomeSitActive)
+                if (drivingHere)
+                {
+                    position = drvSeatPos;
+                    coasterFacing = drvCarRot;
+                }
+                else if (actor.Id == client.PlayerId && HomeSitActive)
                 {
                     float sitVel = actorBody != null ? new Vector2(actorBody.MoveVelocity.X.ToFloat(), actorBody.MoveVelocity.Z.ToFloat()).magnitude : 0f;
                     if (HomeCameraActive || Aerial.Active || BalloonRideActive || WardrobeCameraActive || PetCameraActive || actorPlayer == null || actorPlayer.State != PartyPlayerState.Normal ||
@@ -727,7 +737,7 @@ namespace LobbySync.Demo.PartyIsland
                 if (actor.Shadow != null || actor.TeamRing != null)
                 {
                     bool swimmingHide = actorPlayer != null && actorPlayer.State == PartyPlayerState.Swimming;
-                    bool rideHide = actorPlayer != null && actorPlayer.State == PartyPlayerState.Riding && actorPlayer.Ride.Kind != Rides.RideKind.Seat;
+                    bool rideHide = drivingHere || (actorPlayer != null && actorPlayer.State == PartyPlayerState.Riding && actorPlayer.Ride.Kind != Rides.RideKind.Seat);
                     bool lieHide = sittingHere && sleepingHere;
                     float ground = sittingHere ? sitTargetFloorY : GroundHeightBelow(position);
                     float height = Mathf.Max(0f, position.y - ground);
@@ -805,11 +815,13 @@ namespace LobbySync.Demo.PartyIsland
                     bool pushingCrate = player.State == PartyPlayerState.Normal && body.Grounded && body.Carrying == 0 && moveSpeed > 0.25f && IsPushingCrate(body, facing);
                     string state = (actor.Id == client.PlayerId && PhotoCameraActive)
                         ? PhotoPoseClipName(PhotoPoseIndex)
-                        : (sittingHome
-                            ? (sleepingHere ? "PartyLieRest" : "BenchSitIdleLoop")
-                            : (balloonRidingRemote
-                                ? "Cheer_loop"
-                                : ChooseHumanoidClip(player, body, localControl, moveSpeed, pushingCrate, actor.Clip == "Locomotion")));
+                        : (drivingHere
+                            ? "CarDriveIdle_loop"
+                            : (sittingHome
+                                ? (sleepingHere ? "PartyLieRest" : "BenchSitIdleLoop")
+                                : (balloonRidingRemote
+                                    ? "Cheer_loop"
+                                    : ChooseHumanoidClip(player, body, localControl, moveSpeed, pushingCrate, actor.Clip == "Locomotion"))));
                     float shownSpeed = deltaTime > 0.0001f ? new Vector2(moved.x, moved.z).magnitude / deltaTime : moveSpeed;
                     float effectiveSpeed = Mathf.Min(moveSpeed, Mathf.Lerp(moveSpeed, shownSpeed, 0.35f));
                     float walkRef = sim.Config.WalkSpeedMmps / 1000f;
@@ -848,7 +860,7 @@ namespace LobbySync.Demo.PartyIsland
                     }
                     if (actor.Humanoid.layerCount > 1)
                     {
-                        bool blockUpperHold = player.Ride.Riding || player.State == PartyPlayerState.Swimming || sittingHome;
+                        bool blockUpperHold = drivingHere || player.Ride.Riding || player.State == PartyPlayerState.Swimming || sittingHome;
                         string wantedUpper = body.Carrying != 0 ? "CarryOverhead" : (!blockUpperHold && sim.TryGetHeldItem(player.Id, out _) ? "ItemHold_loop" : null);
                         if (wantedUpper != null)
                         {
@@ -882,7 +894,7 @@ namespace LobbySync.Demo.PartyIsland
                     UpdateActorHeadLookAndGreeting(actor, player, position, hasLocalActor, localPosForGreet, deltaTime);
                     if (actor.FaceRenderer != null)
                     {
-                        string expression = (sittingHome || balloonRidingRemote || (actor.Id == client.PlayerId && PhotoCameraActive)) ? "happy" : AvatarFaceFor(player, body);
+                        string expression = (drivingHere || sittingHome || balloonRidingRemote || (actor.Id == client.PlayerId && PhotoCameraActive)) ? "happy" : AvatarFaceFor(player, body);
                         if (expression != actor.FaceExpression)
                         {
                             Material faceMaterial = assets.GetMaterial("avatar_face_" + actor.LookIndex + "_" + expression);
@@ -943,7 +955,7 @@ namespace LobbySync.Demo.PartyIsland
                     bool benchSitting = (player.State == PartyPlayerState.Riding && player.Ride.Kind == Rides.RideKind.Seat) || (sittingHome && !sleepingHere);
                     bool lyingDown = sittingHome && sleepingHere;
 
-                    float pitchX = actor.DashTilt + actor.SwimTilt + (sliding || swinging || coastering || ferrisRiding || benchSitting || lyingDown ? 0f : flipPitch);
+                    float pitchX = actor.DashTilt + actor.SwimTilt + (drivingHere || sliding || swinging || coastering || ferrisRiding || benchSitting || lyingDown ? 0f : flipPitch);
                     if (sliding)
                     {
                         ParkPolyline path = player.Ride.Kind == Rides.RideKind.WaterSlide
@@ -991,6 +1003,10 @@ namespace LobbySync.Demo.PartyIsland
                     else if (benchSitting)
                     {
                         modelLocalOffset = new Vector3(0f, -0.39f, 0.24f);
+                    }
+                    else if (drivingHere)
+                    {
+                        modelLocalOffset = new Vector3(0.20f, -0.44f, 0.08f);
                     }
                     else if (flipPitch > 0f)
                     {

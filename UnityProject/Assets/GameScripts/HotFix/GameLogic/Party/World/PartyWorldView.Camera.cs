@@ -111,6 +111,8 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     if (p.x > 28f && p.z < -23f)
                         track = "home";
+                    else if (VehicleDriveActive || (p.x < -25f && p.z < -25f) || (p.x < -23f && p.z > 26f))
+                        track = "game";
                     else if (parkOccluders != null && ParkOcclusionMath.IndoorGroup(parkOccluders, p.x, p.y + 0.8f, p.z) == ParkGroup.Cafe)
                         track = "cafe";
                     else if (p.x > 25f)
@@ -163,7 +165,7 @@ namespace LobbySync.Demo.PartyIsland
         void UpdateCamera(float deltaTime)
         {
             UpdateAmbientAudio(deltaTime);
-            bool otherCam = OverviewPosition.HasValue || Aerial.Active || HomeCameraActive || BalloonRideActive || PhotoCameraActive || WardrobeCameraActive || PetCameraActive;
+            bool otherCam = OverviewPosition.HasValue || Aerial.Active || HomeCameraActive || BalloonRideActive || PhotoCameraActive || WardrobeCameraActive || PetCameraActive || VehicleDriveActive;
             PartyPlayer localCamPlayer = sim.GetPlayer(client.PlayerId);
             Rides.RideKind currentRideKind = (localCamPlayer != null && localCamPlayer.State == PartyPlayerState.Riding)
                 ? localCamPlayer.Ride.Kind
@@ -211,6 +213,11 @@ namespace LobbySync.Demo.PartyIsland
             {
                 Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, 60f, 1f - Mathf.Exp(-8f * deltaTime));
                 UpdateBalloonScenicRide(deltaTime);
+                return;
+            }
+            if (VehicleDriveActive)
+            {
+                UpdateDrivingCamera(deltaTime);
                 return;
             }
             if (!actors.TryGetValue(client.PlayerId, out Actor mine)) return;

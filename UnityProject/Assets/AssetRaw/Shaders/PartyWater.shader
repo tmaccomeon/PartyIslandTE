@@ -25,6 +25,11 @@ Shader "PartyIsland/Water"
         _IslandG ("Island G (cx, cz, hx, hz)", Vector) = (-1.25, -16, 3.0, 4.8)
         _IslandH ("Island H (cx, cz, hx, hz)", Vector) = (43.0, -37.0, 14.5, 13.5)
         _IslandI ("Island I (cx, cz, hx, hz)", Vector) = (25.5, -34.0, 4.0, 2.8)
+        _IslandJ ("Island J (cx, cz, hx, hz)", Vector) = (-54.0, -50.0, 26.0, 22.0)
+        _IslandK ("Island K (cx, cz, hx, hz)", Vector) = (-25.0, -40.0, 3.5, 2.5)
+        _IslandL ("Island L (cx, cz, hx, hz)", Vector) = (-42.0, -24.0, 2.5, 4.5)
+        _IslandM ("Island M (cx, cz, hx, hz)", Vector) = (-70.0, 62.0, 46.0, 34.0)
+        _IslandN ("Island N (cx, cz, hx, hz)", Vector) = (-33.0, 24.0, 3.5, 4.5)
         _ShoreWidth ("Shore Width", Float) = 4.8
     }
     SubShader
@@ -46,6 +51,7 @@ Shader "PartyIsland/Water"
             float _Tiling, _Speed, _ShoreWidth, _NightAmount;
             float _PartyRainAmount;
             float4 _IslandA, _IslandB, _IslandC, _IslandD, _IslandE, _IslandF, _IslandG, _IslandH, _IslandI;
+            float4 _IslandJ, _IslandK, _IslandL, _IslandM, _IslandN;
 
             struct v2f
             {
@@ -159,7 +165,13 @@ Shader "PartyIsland/Water"
                 float dG = boxDistance(i.world.xz, _IslandG);
                 float dH = boxDistance(i.world.xz, _IslandH);
                 float dI = boxDistance(i.world.xz, _IslandI);
+                float dJ = boxDistance(i.world.xz, _IslandJ);
+                float dK = boxDistance(i.world.xz, _IslandK);
+                float dL = boxDistance(i.world.xz, _IslandL);
+                float dM = boxDistance(i.world.xz, _IslandM);
+                float dN = boxDistance(i.world.xz, _IslandN);
                 float dist = min(min(min(min(dA, dB), min(dC, dD)), dE), min(min(dF, dG), min(dH, dI)));
+                dist = min(dist, min(min(dJ, dK), min(dL, min(dM, dN))));
 
                 // 有机近岸距离扰动：让浅海礁石边界自然弯折而非生硬方框
                 float organic = tex2D(_FoamTex, i.world.xz * 0.045 + float2(t * 0.008, -t * 0.006)).r;

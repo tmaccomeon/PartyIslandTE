@@ -74,7 +74,8 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
         {
             "IdleLoop", "WalkLoop", "RunLoop", "JumpLoop", "HighFall_loop", "SwimLoop",
             "ItemHold_loop", "ItemGrab_loop", "ItemThrow_loop", "Hurt_loop", "Dizzy_loop", "DefeatedLoop",
-            "Cheer_loop", "Laugh_loop", "JubiSlide_loop", "GroundSitIdleLoop", "BenchSitIdleLoop", "Push_loop", "Peace"
+            "Cheer_loop", "Laugh_loop", "JubiSlide_loop", "GroundSitIdleLoop", "BenchSitIdleLoop", "Push_loop", "Peace",
+            "CarDriveIdle_loop"
         };
 
         public static int Count => Presets.Length;

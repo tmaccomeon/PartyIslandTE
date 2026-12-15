@@ -44,7 +44,7 @@ namespace LobbySync.Demo.PartyIsland
         RectTransform _safeArea, _stick, _stickKnob;
         GameObject _emoteTray, _grabBtnGo, _emoteBtnGo;
         UnityEngine.UI.Image _stickBaseImg, _stickKnobImg, _dashImg, _grabImg;
-        UnityEngine.UI.Text _jumpLabel, _dashLabel, _grabLabel;
+        UnityEngine.UI.Text _jumpLabel, _dashLabel, _grabLabel, _emoteLabel;
         readonly RectTransform[] _buttons = new RectTransform[TouchControlsModel.ButtonCount];
         readonly Vector3[] _corners = new Vector3[4];
         SafeAreaFitter _fitter;
@@ -78,6 +78,7 @@ namespace LobbySync.Demo.PartyIsland
             _grabImg = _buttons[(int)TouchButtonId.Grab]?.GetComponent<UnityEngine.UI.Image>();
             _grabLabel = FindChildComponent<UnityEngine.UI.Text>("m_rect_SafeArea/m_go_Actions/m_btn_Grab/m_text_Label");
             _emoteBtnGo = _buttons[(int)TouchButtonId.Emote]?.gameObject;
+            _emoteLabel = FindChildComponent<UnityEngine.UI.Text>("m_rect_SafeArea/m_go_Actions/m_btn_Emote/m_text_Label");
         }
 
         protected override void OnCreate()
@@ -128,6 +129,26 @@ namespace LobbySync.Demo.PartyIsland
                 if (_dashImg != null) _dashImg.color = new Color(0.45f, 0.85f, 1f, 0.72f);
                 return;
             }
+            if (view != null && view.VehicleDriveActive)
+            {
+                if (_grabBtnGo != null && !_grabBtnGo.activeSelf) _grabBtnGo.SetActive(true);
+                if (_emoteBtnGo != null && !_emoteBtnGo.activeSelf) _emoteBtnGo.SetActive(true);
+                if (_input != null)
+                {
+                    _input.Model.SetButtonEnabled(TouchButtonId.Grab, true);
+                    _input.Model.SetButtonEnabled(TouchButtonId.Emote, true);
+                }
+                if (_jumpLabel != null && _jumpLabel.text != "油门") _jumpLabel.text = "油门";
+                if (_dashLabel != null && _dashLabel.text != "刹车") _dashLabel.text = "刹车";
+                if (_grabLabel != null && _grabLabel.text != "氮气") _grabLabel.text = "氮气";
+                if (_emoteLabel != null && _emoteLabel.text != "漂移") _emoteLabel.text = "漂移";
+                if (_dashImg != null) _dashImg.color = new Color(0.92f, 0.34f, 0.30f, 0.84f);
+                if (_grabImg != null) _grabImg.color = view.VehicleNitroNormalized > 0.08f
+                    ? new Color(0.22f, 0.80f, 0.98f, 0.88f)
+                    : new Color(0.45f, 0.50f, 0.58f, 0.50f);
+                return;
+            }
+            if (_emoteLabel != null && _emoteLabel.text != "表情") _emoteLabel.text = "表情";
             if (_jumpLabel != null && _jumpLabel.text != "跳") _jumpLabel.text = "跳";
             PartyPlayer me = client?.Sim?.GetPlayer(client.PlayerId);
             LobbySync.Physics.FixBody body = client?.Sim?.Physics?.GetBody(client.PlayerId);

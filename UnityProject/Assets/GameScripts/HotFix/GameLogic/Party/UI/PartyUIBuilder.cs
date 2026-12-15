@@ -204,7 +204,9 @@ namespace LobbySync.Demo.PartyIsland
             Attach<PartyButtonFx>(rect.gameObject);
             if (!string.IsNullOrEmpty(text))
             {
-                Text label = Label(font, "m_text_Label", rect, text, size, TextAnchor.MiddleCenter, Color.white, true);
+                bool isYellow = sprite == "button_yellow";
+                Text label = Label(font, "m_text_Label", rect, text, size, TextAnchor.MiddleCenter,
+                    isYellow ? new Color(0.18f, 0.14f, 0.08f) : Color.white, !isYellow);
                 label.fontStyle = FontStyle.Bold;
                 label.verticalOverflow = VerticalWrapMode.Truncate;
                 label.resizeTextForBestFit = true;
@@ -361,8 +363,8 @@ namespace LobbySync.Demo.PartyIsland
             Text envLbl = LabelAt(font, "m_text_EnvBadge", weatherBtn, CC, CC, new Vector2(14f, 1f), new Vector2(76f, 34f), "晴·白天", 13, TextAnchor.MiddleCenter, Color.white, false);
             envLbl.fontStyle = FontStyle.Bold;
             var envOutline = envLbl.gameObject.AddComponent<Outline>();
-            envOutline.effectColor = new Color(0.05f, 0.11f, 0.24f, 0.88f);
-            envOutline.effectDistance = new Vector2(1.2f, -1.2f);
+            envOutline.effectColor = new Color(0.03f, 0.08f, 0.18f, 0.96f);
+            envOutline.effectDistance = new Vector2(1.4f, -1.4f);
 
             RectTransform gear = Box("m_btn_Gear", hud, TR, TR, new Vector2(-24f, -24f), new Vector2(72f, 66f));
             MakeButton(assets, gear, "button", "", 20, font);
@@ -426,9 +428,9 @@ namespace LobbySync.Demo.PartyIsland
             RectTransform grabKeyBg = Box("m_go_GrabKeyBg", grab, BC, TC, new Vector2(0f, -4f), new Vector2(96f, 26f));
             Sprite(assets, grabKeyBg, "panel", Color.white).raycastTarget = false;
             LabelAt(font, "m_text_GrabKey", grab, BC, TC, new Vector2(0f, -5f), new Vector2(110f, 24f), "K 抓举", 16, TextAnchor.MiddleCenter, Color.white, true).fontStyle = FontStyle.Bold;
-            RectTransform hintBg = Box("m_go_HintBg", actions, BR, BR, new Vector2(0f, 0f), new Vector2(468f, 48f));
+            RectTransform hintBg = Box("m_go_HintBg", actions, BR, BR, new Vector2(0f, 0f), new Vector2(492f, 48f));
             Sprite(assets, hintBg, "panel", new Color(1f, 1f, 1f, 0.75f)).raycastTarget = false;
-            LabelAt(font, "m_text_Hint", actions, BR, BR, new Vector2(-10f, 4f), new Vector2(448f, 40f), "WASD 移动 · 空格 跳 · Shift 跑 · V 航拍 · M 地图\n右键拖动转视角 · 滚轮缩放 · 回车聊天 · Esc 菜单", 15, TextAnchor.MiddleRight, Color.white, true);
+            LabelAt(font, "m_text_Hint", actions, BR, BR, new Vector2(-10f, 4f), new Vector2(472f, 40f), "WASD 移动 · 空格 跳 · Shift 跑 · V 航拍 · M 地图\n右键拖动转视角 · 滚轮缩放 · 回车聊天 · Esc 菜单", 15, TextAnchor.MiddleRight, Color.white, true);
 
             // 航拍模式底部工具栏（默认关闭；不计入常态 HUD 排布矩形）
             RectTransform aerialBar = Box("m_go_AerialBar", hud, BC, BC, new Vector2(0f, 24f), new Vector2(620f, 102f));
@@ -503,6 +505,27 @@ namespace LobbySync.Demo.PartyIsland
                 ridePovTxt.rectTransform.offsetMax = new Vector2(-12f, -6f);
             }
             ridePovBtn.gameObject.SetActive(false);
+
+            // 7/8 号岛顶部竞速/驾驶遥测横幅（田径计时排名 / 赛车时速与氮气条）
+            RectTransform raceBanner = Box("m_go_RaceBanner", hud, TC, TC, new Vector2(0f, -20f), new Vector2(600f, 106f));
+            Sprite(assets, raceBanner, "panel_banner", Color.white).raycastTarget = false;
+            Text raceMain = LabelAt(font, "m_text_RaceMain", raceBanner, TC, TC, new Vector2(0f, -10f), new Vector2(566f, 34f), "", 23, TextAnchor.MiddleCenter, Color.white, true);
+            raceMain.fontStyle = FontStyle.Bold;
+            Text raceSub = LabelAt(font, "m_text_RaceSub", raceBanner, TC, TC, new Vector2(0f, -45f), new Vector2(566f, 24f), "", 15, TextAnchor.MiddleCenter, Color.white, false);
+            raceSub.fontStyle = FontStyle.Bold;
+            var raceSubOutline = raceSub.gameObject.AddComponent<Outline>();
+            raceSubOutline.effectColor = new Color(0.16f, 0.06f, 0.02f, 0.96f);
+            raceSubOutline.effectDistance = new Vector2(1.4f, -1.4f);
+            RectTransform raceBar = Box("m_go_RaceBar", raceBanner, BC, BC, new Vector2(0f, 12f), new Vector2(480f, 12f));
+            Sprite(assets, raceBar, "bar_back", Color.white).raycastTarget = false;
+            RectTransform raceFillRect = Stretch("m_img_RaceFill", raceBar);
+            Image raceFillImg = Sprite(assets, raceFillRect, "bar_fill", new Color(0.28f, 0.86f, 1f, 1f));
+            raceFillImg.type = Image.Type.Filled;
+            raceFillImg.fillMethod = Image.FillMethod.Horizontal;
+            raceFillImg.fillOrigin = (int)Image.OriginHorizontal.Left;
+            raceFillImg.fillAmount = 0f;
+            raceFillImg.raycastTarget = false;
+            raceBanner.gameObject.SetActive(false);
         }
 
         /// <summary>小游戏窗口：横幅、计时条、比分、中间倒计时大字。</summary>
@@ -1122,9 +1145,14 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>顶部提示条窗口。</summary>
         public static void BuildToast(Transform parent, PartyCatalog assets, Font font)
         {
-            RectTransform toast = Box("m_go_Toast", parent, TC, TC, new Vector2(0f, -176f), new Vector2(520f, 54f));
+            RectTransform toast = Box("m_go_Toast", parent, TC, TC, new Vector2(0f, -176f), new Vector2(640f, 68f));
             Sprite(assets, toast, "panel", Color.white).raycastTarget = false;
-            Label(font, "m_text_Toast", toast, "", 22, TextAnchor.MiddleCenter, Color.white);
+            Text toastText = Label(font, "m_text_Toast", toast, "", 20, TextAnchor.MiddleCenter, Color.white);
+            toastText.rectTransform.offsetMin = new Vector2(20f, 8f);
+            toastText.rectTransform.offsetMax = new Vector2(-20f, -8f);
+            toastText.resizeTextForBestFit = true;
+            toastText.resizeTextMinSize = 14;
+            toastText.resizeTextMaxSize = 20;
             var group = toast.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
         }
@@ -1189,7 +1217,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             const float miniW = 220f, miniH = 140f;
             const float viewW = 208f, viewH = 128f;
-            const float miniMapW = 440f;
+            const float miniMapW = 540f;
             float miniMapH = ParkMinimapMath.MapHeight(miniMapW);
 
             RectTransform mini = Box("m_go_MiniPanel", parent, TL, TL, new Vector2(24f, -140f), new Vector2(miniW, miniH));
@@ -1211,7 +1239,9 @@ namespace LobbySync.Demo.PartyIsland
             }
             Stretch("m_go_MiniDots", miniMap);
             Icon(assets, "m_img_MiniArrow", miniMap, ParkAssetList.MinimapArrow, CC, Vector2.zero, 18f, Color.white);
-            LabelAt(font, "m_text_MiniHint", mini, BR, BR, new Vector2(-10f, 7f), new Vector2(88f, 22f), "M 地图", 14, TextAnchor.LowerRight, Color.white, true);
+            Text miniHint = LabelAt(font, "m_text_MiniHint", mini, BR, BR, new Vector2(-10f, 7f), new Vector2(88f, 22f), "M 地图", 14, TextAnchor.LowerRight, Color.white, false);
+            miniHint.fontStyle = FontStyle.Bold;
+            AddMapOutline(miniHint);
 
             // 全岛大地图（默认关闭）
             RectTransform bigPanel = Stretch("m_go_BigPanel", parent);
@@ -1220,65 +1250,87 @@ namespace LobbySync.Demo.PartyIsland
             dimImg.color = new Color(0.04f, 0.1f, 0.2f, 0.55f);
             bigDim.gameObject.AddComponent<Button>().targetGraphic = dimImg;
 
-            RectTransform card = Box("m_rect_Card", bigPanel, CC, CC, new Vector2(0f, 2f), new Vector2(760f, 700f));
+            RectTransform card = Box("m_rect_Card", bigPanel, CC, CC, new Vector2(0f, 2f), new Vector2(760f, 716f));
             Sprite(assets, card, "panel_light", Color.white);
             Attach<PartyPop>(card.gameObject);
-            Text title = LabelAt(font, "m_text_Title", card, TC, TC, new Vector2(-24f, -12f), new Vector2(670f, 42f), "派对小岛 · 六岛全览图（按 M 或点空白处关闭）", 23, TextAnchor.MiddleLeft, Ink);
+            Text title = LabelAt(font, "m_text_Title", card, TC, TC, new Vector2(-24f, -12f), new Vector2(670f, 42f), "派对小岛 · 八岛全览图（按 M 或点空白处关闭）", 23, TextAnchor.MiddleLeft, Ink);
             title.fontStyle = FontStyle.Bold;
 
             RectTransform closeRect = Box("m_btn_BigClose", card, TR, TR, new Vector2(-18f, -14f), new Vector2(44f, 44f));
             MakeButton(assets, closeRect, "button_red", "", 18, font);
             Icon(assets, "m_img_Icon", closeRect, "icon_close", CC, new Vector2(0f, 2f), 22f, Color.white);
 
-            const float bigMapW = 670f;
+            const float bigMapW = 600f;
             float bigMapH = ParkMinimapMath.MapHeight(bigMapW);
-            RectTransform bigMap = Box("m_go_BigMap", card, BC, BC, new Vector2(0f, 70f), new Vector2(bigMapW, bigMapH));
+            RectTransform bigMap = Box("m_go_BigMap", card, BC, BC, new Vector2(0f, 118f), new Vector2(bigMapW, bigMapH));
             RectTransform bigBase = Box("m_img_BigBase", bigMap, CC, CC, Vector2.zero, new Vector2(bigMapW, bigMapH));
             Sprite(assets, bigBase, ParkAssetList.MinimapBase, Color.white, false).raycastTarget = false;
             Stretch("m_go_BigDots", bigMap);
-            for (int i = 0; i < MinimapIcons.Length; i++)
+            for (int pass = 0; pass < 2; pass++)
             {
-                int group = MinimapIcons[i].group;
-                ParkFacility f = PartyParkLevel.Facilities[group];
-                ParkMinimapMath.WorldToMap(f.Center.X.ToFloat(), f.Center.Z.ToFloat(), bigMapW, out float ix, out float iy);
-                float dx = 0f, dy = 0f, ldx = 0f, ldy = 0f;
-                bool labelAbove = false;
-                switch (group)
+                for (int i = 0; i < MinimapIcons.Length; i++)
                 {
-                    case ParkGroup.Gate: dx = -12f; dy = 8f; ldx = -34f; ldy = 16f; labelAbove = true; break;
-                    case ParkGroup.Market: dx = 4f; dy = 0f; ldx = 0f; ldy = 8f; labelAbove = true; break;
-                    case ParkGroup.House: dx = -6f; dy = 0f; ldx = -16f; ldy = -10f; labelAbove = false; break;
-                    case ParkGroup.Cafe: dx = 6f; dy = 0f; ldx = 18f; ldy = -10f; labelAbove = false; break;
-                    case ParkGroup.Rockery: dx = 4f; dy = 4f; ldx = 14f; ldy = 10f; labelAbove = true; break;
-                    case ParkGroup.Slide: dx = -6f; dy = 4f; ldx = -18f; ldy = 12f; labelAbove = true; break;
-                    case ParkGroup.Trampoline: dx = 0f; dy = -2f; ldx = 0f; ldy = -4f; labelAbove = false; break;
-                    case ParkGroup.Swing: dx = 6f; dy = 4f; ldx = 16f; ldy = 12f; labelAbove = true; break;
-                    case ParkGroup.Coaster: dx = 0f; dy = 4f; ldx = 0f; ldy = 10f; labelAbove = true; break;
-                    case ParkGroup.WaterPark: dx = 10f; dy = -16f; ldx = 14f; ldy = -36f; labelAbove = false; break;
-                    case ParkGroup.GlassWalk: dx = 10f; dy = 12f; ldx = 16f; ldy = 22f; labelAbove = true; break;
-                    case ParkGroup.FerrisWheel: dx = 0f; dy = 4f; ldx = 0f; ldy = 12f; labelAbove = true; break;
+                    int group = MinimapIcons[i].group;
+                    ParkFacility f = PartyParkLevel.Facilities[group];
+                    ParkMinimapMath.WorldToMap(f.Center.X.ToFloat(), f.Center.Z.ToFloat(), bigMapW, out float ix, out float iy);
+                    float dx = 0f, dy = 0f, ldx = 0f, ldy = 0f;
+                    bool labelAbove = false;
+                    bool showLabel = false;
+                    switch (group)
+                    {
+                        case ParkGroup.Gate: dx = -12f; dy = 8f; break;
+                        case ParkGroup.Market: dx = 4f; dy = 0f; break;
+                        case ParkGroup.House: dx = -6f; dy = 0f; break;
+                        case ParkGroup.Cafe: dx = 6f; dy = 0f; break;
+                        case ParkGroup.Rockery: dx = 4f; dy = 4f; break;
+                        case ParkGroup.Slide: dx = -6f; dy = 4f; break;
+                        case ParkGroup.Trampoline: dx = 0f; dy = -2f; break;
+                        case ParkGroup.Swing: dx = 6f; dy = 4f; break;
+                        case ParkGroup.Coaster: dx = 0f; dy = 4f; ldx = -12f; ldy = 14f; labelAbove = true; showLabel = true; break;
+                        case ParkGroup.WaterPark: dx = 10f; dy = -16f; ldx = 14f; ldy = -18f; labelAbove = false; showLabel = true; break;
+                        case ParkGroup.GlassWalk: dx = 10f; dy = 12f; ldx = 22f; ldy = 4f; labelAbove = true; showLabel = true; break;
+                        case ParkGroup.FerrisWheel: dx = 0f; dy = 4f; ldx = 14f; ldy = 14f; labelAbove = true; showLabel = true; break;
+                    }
+                    if (pass == 0)
+                    {
+                        Icon(assets, "BigIcon_" + i, bigMap, MinimapIcons[i].sprite, CC, new Vector2(ix + dx, iy + dy), 13f, Color.white);
+                    }
+                    else if (showLabel)
+                    {
+                        Text lbl = labelAbove
+                            ? LabelAt(font, "BigLabel_" + i, bigMap, CC, BC, new Vector2(ix + ldx, iy + ldy + 8f), new Vector2(96f, 18f), f.Name, 12, TextAnchor.LowerCenter, Color.white, false)
+                            : LabelAt(font, "BigLabel_" + i, bigMap, CC, TC, new Vector2(ix + ldx, iy + ldy - 8f), new Vector2(96f, 18f), f.Name, 12, TextAnchor.UpperCenter, Color.white, false);
+                        lbl.fontStyle = FontStyle.Bold;
+                        AddMapOutline(lbl);
+                    }
                 }
-                Icon(assets, "BigIcon_" + i, bigMap, MinimapIcons[i].sprite, CC, new Vector2(ix + dx, iy + dy), 18f, Color.white);
-                Text lbl = labelAbove
-                    ? LabelAt(font, "BigLabel_" + i, bigMap, CC, BC, new Vector2(ix + ldx, iy + ldy + 13f), new Vector2(104f, 20f), f.Name, 13, TextAnchor.LowerCenter, Color.white, false)
-                    : LabelAt(font, "BigLabel_" + i, bigMap, CC, TC, new Vector2(ix + ldx, iy + ldy - 13f), new Vector2(104f, 20f), f.Name, 13, TextAnchor.UpperCenter, Color.white, false);
-                lbl.fontStyle = FontStyle.Bold;
-                AddMapOutline(lbl);
             }
             for (int i = 0; i < ParkMinimapMath.MainNames.Length; i++)
             {
-                ParkMinimapMath.WorldToMap(ParkMinimapMath.MainSpots[i, 0], ParkMinimapMath.MainSpots[i, 1], bigMapW, out float mx, out float my);
-                Text mlbl = LabelAt(font, "MainLabel_" + i, bigMap, CC, CC, new Vector2(mx, my), new Vector2(116f, 22f), ParkMinimapMath.MainNames[i], 13, TextAnchor.MiddleCenter, Color.white, false);
+                if (i == 4) continue;
+                float wx = ParkMinimapMath.MainSpots[i, 0];
+                float wz = ParkMinimapMath.MainSpots[i, 1];
+                string mText = ParkMinimapMath.MainNames[i];
+                if (i == 0) { wx = -2.5f; wz = -4.8f; }
+                else if (i == 1) { wx = 15.5f; wz = -14.0f; }
+                else if (i == 3) { mText = "东游乐园"; wx = 55f; wz = 1f; }
+                else if (i == 5) { wx = -41f; wz = 9.5f; }
+                else if (i == 9) { wx = 0f; wz = -31.5f; }
+                ParkMinimapMath.WorldToMap(wx, wz, bigMapW, out float mx, out float my);
+                Text mlbl = LabelAt(font, "MainLabel_" + i, bigMap, CC, CC, new Vector2(mx, my), new Vector2(116f, 22f), mText, 12, TextAnchor.MiddleCenter, Color.white, false);
                 mlbl.fontStyle = FontStyle.Bold;
                 AddMapOutline(mlbl);
             }
             Icon(assets, "m_img_BigArrow", bigMap, ParkAssetList.MinimapArrow, CC, Vector2.zero, 28f, Color.white);
-            string[] warpNames = { "主城广场", "东游乐园", "西海滨岛", "北天空岛", "南商场岛", "梦幻家园" };
-            string[] warpSprites = { "button_yellow", "button", "button_green", "button", "button_yellow", "button_green" };
+            string[] warpNames = { "主城广场", "东游乐园", "西海滨岛", "北天空岛", "南商场岛", "梦幻家园", "赛跑田径", "极速赛车" };
+            string[] warpSprites = { "button_yellow", "button", "button_green", "button", "button_yellow", "button_green", "button_red", "button" };
             for (int i = 0; i < warpNames.Length; i++)
             {
-                float wx = (i - 2.5f) * 116f;
-                RectTransform wb = Box("m_btn_Warp" + (i + 1), card, BC, BC, new Vector2(wx, 14f), new Vector2(108f, 44f));
+                int row = i / 4;
+                int col = i % 4;
+                float wx = (col - 1.5f) * 172f;
+                float wy = row == 0 ? 64f : 14f;
+                RectTransform wb = Box("m_btn_Warp" + (i + 1), card, BC, BC, new Vector2(wx, wy), new Vector2(162f, 42f));
                 MakeButton(assets, wb, warpSprites[i], warpNames[i], 15, font);
             }
             bigPanel.gameObject.SetActive(false);
@@ -1287,8 +1339,8 @@ namespace LobbySync.Demo.PartyIsland
         static void AddMapOutline(Text text)
         {
             var outline = text.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(0.05f, 0.12f, 0.24f, 0.88f);
-            outline.effectDistance = new Vector2(1.2f, -1.2f);
+            outline.effectColor = new Color(0.04f, 0.09f, 0.18f, 0.96f);
+            outline.effectDistance = new Vector2(1.5f, -1.5f);
         }
 
         /// <summary>触屏控件窗口（TouchControlsUI）：左下摇杆、右下动作与表情盘、右上聊天与地图按钮。</summary>

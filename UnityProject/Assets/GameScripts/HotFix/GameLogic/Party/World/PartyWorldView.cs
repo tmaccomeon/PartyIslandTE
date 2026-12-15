@@ -281,6 +281,7 @@ namespace LobbySync.Demo.PartyIsland
 
         public bool ToggleRideFirstPerson()
         {
+            if (VehicleDriveActive) return ToggleVehicleFirstPerson();
             if (sim == null || client == null) return false;
             PartyPlayer me = sim.GetPlayer(client.PlayerId);
             if (me == null || me.State != PartyPlayerState.Riding || !PartyRidePov.SupportsFirstPerson(me.Ride.Kind))
@@ -327,6 +328,11 @@ namespace LobbySync.Demo.PartyIsland
 
         public bool TryGetHeadPosition(int id, out Vector3 position)
         {
+            if (TryGetDriverVehicleTransform(id, out PartyVehicleController drvCtrl) && drvCtrl.Transform != null)
+            {
+                position = drvCtrl.Transform.position + Vector3.up * (drvCtrl.Spec.HeavyEngine ? 2.65f : 1.72f);
+                return true;
+            }
             if (actors.TryGetValue(id, out Actor actor))
             {
                 FixBody body = sim != null ? sim.Physics.GetBody(id) : null;
@@ -364,6 +370,8 @@ namespace LobbySync.Demo.PartyIsland
             UpdateToyTrails(deltaTime);
             UpdateLivingWorld(deltaTime);
             UpdateRainbowPiano(deltaTime);
+            UpdateSprintTrack(deltaTime, PartyHud.Current);
+            UpdateDrivingIsland(deltaTime, PartyHud.Current);
             UpdateCamera(deltaTime);
             UpdateHomeMode(deltaTime);
             UpdateParkOcclusion(deltaTime);
@@ -446,7 +454,8 @@ namespace LobbySync.Demo.PartyIsland
             }
             if (interactBeacon != null)
             {
-                bool show = CurrentInteract.Valid && CurrentInteract.Kind != InteractKind.PetCompanion && CurrentInteract.Kind != InteractKind.LockstepStandUp && !HomeSitActive && !BalloonRideActive && !RidePov.Active;
+                bool show = CurrentInteract.Valid && CurrentInteract.Kind != InteractKind.PetCompanion && CurrentInteract.Kind != InteractKind.LockstepStandUp
+                    && CurrentInteract.Kind != InteractKind.VehicleExit && !VehicleDriveActive && !HomeSitActive && !BalloonRideActive && !RidePov.Active;
                 if (interactBeacon.gameObject.activeSelf != show) interactBeacon.gameObject.SetActive(show);
                 if (show)
                 {
@@ -617,6 +626,12 @@ namespace LobbySync.Demo.PartyIsland
                     break;
                 case PartyWorldActionKind.PropFx:
                     HandleRemotePropFx(fromId, (InteractKind)param, pos);
+                    break;
+                case PartyWorldActionKind.SprintRaceStart:
+                    if (param != 0 && !SprintRaceActive) StartSprintRace(false, PartyHud.Current);
+                    break;
+                case PartyWorldActionKind.CarHorn:
+                    Play("car_hit", pos, 0.65f, param);
                     break;
             }
         }
@@ -969,6 +984,7 @@ namespace LobbySync.Demo.PartyIsland
             DisposePets();
             DisposeLivingWorld();
             DisposeRainbowPiano();
+            DisposeDrivingIsland();
             Audio?.Dispose();
             for (int i = 0; i < wishCoinArcs.Count; i++)
                 if (wishCoinArcs[i].Coin != null) Object.Destroy(wishCoinArcs[i].Coin.gameObject);

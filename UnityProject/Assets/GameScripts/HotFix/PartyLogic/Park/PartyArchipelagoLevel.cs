@@ -20,7 +20,9 @@ namespace LobbySync.Demo.PartyIsland
         MallGround = 12,
         MallPlaza = 13,
         PropSolid = 14,
-        HomeGround = 15
+        HomeGround = 15,
+        SprintGround = 16,
+        DriveGround = 17
     }
 
     public struct ArchipelagoBlock
@@ -81,6 +83,48 @@ namespace LobbySync.Demo.PartyIsland
 
         public static FixVec3 HomeSpawnPoint(int playerId) => HomeSpawns[(playerId & 0x7FFFFFFF) % HomeSpawns.Length];
         public static bool IsInHomeIsland(FixVec3 position) => position.X >= C(2300) && position.Z <= C(-2200);
+
+        // 7 号岛「赛跑田径岛」与 8 号岛「极速赛车岛」坐标、重生点与加速带（纯定点数确定性常量）
+        public static readonly FixVec3[] SprintSpawns =
+        {
+            P(-4700, 50, -3400), P(-4500, 50, -3400), P(-4900, 50, -3400), P(-4700, 50, -3200)
+        };
+        public static readonly FixVec3[] DriveSpawns =
+        {
+            P(-3400, 50, 3200), P(-3600, 50, 3200), P(-3200, 50, 3200), P(-3400, 50, 3400)
+        };
+        public const float SprintStraightMinX = -64f, SprintStraightMaxX = -44f, SprintCenterZ = -50f, SprintInnerR = 6.0f, SprintOuterR = 13.2f;
+        public static readonly FixBox[] SprintBoostZones =
+        {
+            Box(-6150, -20, -4200, -5850, 100, -3880),
+            Box(-7520, -20, -5150, -7200, 100, -4850),
+            Box(-5550, -20, -6120, -5250, 100, -5800),
+            Box(-3600, -20, -5150, -3280, 100, -4850)
+        };
+
+        public static bool IsInSprintIsland(FixVec3 position) =>
+            position.X >= C(-8100) && position.X <= C(-2700) && position.Z >= C(-7300) && position.Z <= C(-2700);
+
+        public static bool IsInDriveIsland(FixVec3 position) =>
+            position.X >= C(-11700) && position.X <= C(-2300) && position.Z >= C(2700) && position.Z <= C(9700);
+
+        public static void EncodeDriveSyncXZ(float worldX, float worldZ, out sbyte bx, out sbyte bz)
+        {
+            float nx = (worldX - (-70f)) / 44f;
+            float nz = (worldZ - 62f) / 32f;
+            int ix = (int)System.Math.Round(nx * 127f);
+            int iz = (int)System.Math.Round(nz * 127f);
+            if (ix < -127) ix = -127; else if (ix > 127) ix = 127;
+            if (iz < -127) iz = -127; else if (iz > 127) iz = 127;
+            bx = (sbyte)ix;
+            bz = (sbyte)iz;
+        }
+
+        public static void DecodeDriveSyncXZ(sbyte bx, sbyte bz, out Fix64 worldX, out Fix64 worldZ)
+        {
+            worldX = C(-7000) + (Fix64.FromInt(bx) * C(4400)) / Fix64.FromInt(127);
+            worldZ = C(6200) + (Fix64.FromInt(bz) * C(3200)) / Fix64.FromInt(127);
+        }
 
         // 主城西高台(-15..10)外缘在 x=-16，西桥从 x=-24..-16, z=-2..2 接出；传送带紧邻北侧 z=2.2..4.2
         public static readonly FixBox WestConveyorBox = new FixBox(P(-2400, -100, 220), P(-1600, 0, 420))
@@ -171,6 +215,8 @@ namespace LobbySync.Demo.PartyIsland
             AddExistingPropColliders(list);
             AddParkDecorColliders(list);
             AddHomeIslandColliders(list);
+            AddSprintTrackIsland(list);
+            AddDrivingIsland(list);
 
             Blocks = list.ToArray();
 
@@ -422,6 +468,46 @@ namespace LobbySync.Demo.PartyIsland
                 Add(list, ArchipelagoBlockKind.PropSolid, brPosts[i, 0] - 22, 0, brPosts[i, 1] - 22, brPosts[i, 0] + 22, 110, brPosts[i, 1] + 22);
         }
 
+        static void AddSprintTrackIsland(List<ArchipelagoBlock> list)
+        {
+            // 7 号岛「赛跑田径岛」：主平台 (x -80..-28, z -72..-28) + 东桥连南商场 + 北桥连西海滨
+            Add(list, ArchipelagoBlockKind.SprintGround, -8000, -300, -7200, -2800, 0, -2800);
+            Add(list, ArchipelagoBlockKind.Bridge, -2800, -60, -4200, -2200, 0, -3800);
+            Add(list, ArchipelagoBlockKind.Rail, -2800, 0, -4200, -2200, 45, -4182);
+            Add(list, ArchipelagoBlockKind.Rail, -2800, 0, -3818, -2200, 45, -3800);
+            Add(list, ArchipelagoBlockKind.Bridge, -4400, -60, -2800, -4000, 0, -2000);
+            Add(list, ArchipelagoBlockKind.Rail, -4400, 0, -2800, -4382, 45, -2000);
+            Add(list, ArchipelagoBlockKind.Rail, -4018, 0, -2800, -4000, 45, -2000);
+
+            // 跑道外非通行静态碰撞（内场领奖台、看台、起跑发令柱、终点拱门外立柱）
+            Add(list, ArchipelagoBlockKind.PropSolid, -5580, 0, -5140, -5220, 85, -4860);   // 中心领奖台
+            Add(list, ArchipelagoBlockKind.PropSolid, -6400, 0, -7060, -4400, 220, -6580); // 南看台
+            Add(list, ArchipelagoBlockKind.PropSolid, -7600, 0, -3420, -6400, 220, -2980); // 西北看台
+            Add(list, ArchipelagoBlockKind.PropSolid, -5100, 0, -3550, -5000, 145, -3450); // 起跑发令台
+            Add(list, ArchipelagoBlockKind.PropSolid, -5450, 0, -4420, -5350, 360, -4340); // 终点拱门内侧柱
+            Add(list, ArchipelagoBlockKind.PropSolid, -5450, 0, -3660, -5350, 360, -3580); // 终点拱门外侧柱
+            // 四座体育场夜间泛光灯塔底柱
+            int[,] towers = { { -7820, -6920 }, { -3020, -6920 }, { -7820, -3080 }, { -3020, -3080 } };
+            for (int i = 0; i < towers.GetLength(0); i++)
+                Add(list, ArchipelagoBlockKind.PropSolid, towers[i, 0] - 28, 0, towers[i, 1] - 28, towers[i, 0] + 28, 360, towers[i, 1] + 28);
+        }
+
+        static void AddDrivingIsland(List<ArchipelagoBlock> list)
+        {
+            // 8 号岛「极速赛车岛」：开阔大岛 (x -116..-24, z 28..96) + 东南桥连西海滨岛北岸
+            Add(list, ArchipelagoBlockKind.DriveGround, -11600, -300, 2800, -2400, 0, 9600);
+            Add(list, ArchipelagoBlockKind.Bridge, -3600, -60, 2000, -3000, 0, 2800);
+            Add(list, ArchipelagoBlockKind.Rail, -3600, 0, 2000, -3582, 45, 2800);
+            Add(list, ArchipelagoBlockKind.Rail, -3018, 0, 2000, -3000, 45, 2800);
+
+            // 环岛低矮安全护栏（南侧 x=-36..-30 留出桥梁出口）
+            Add(list, ArchipelagoBlockKind.PropSolid, -11600, 0, 2800, -11530, 120, 9600); // 西护栏
+            Add(list, ArchipelagoBlockKind.PropSolid, -2470, 0, 2800, -2400, 120, 9600);   // 东护栏
+            Add(list, ArchipelagoBlockKind.PropSolid, -11600, 0, 9530, -2400, 120, 9600);  // 北护栏
+            Add(list, ArchipelagoBlockKind.PropSolid, -11600, 0, 2800, -3620, 120, 2870);  // 南左护栏
+            Add(list, ArchipelagoBlockKind.PropSolid, -2980, 0, 2800, -2400, 120, 2870);   // 南右护栏
+        }
+
         static void Add(List<ArchipelagoBlock> list, ArchipelagoBlockKind kind, int x0, int y0, int z0, int x1, int y1, int z1)
         {
             list.Add(new ArchipelagoBlock { Kind = kind, Box = Box(x0, y0, z0, x1, y1, z1) });
@@ -450,6 +536,16 @@ namespace LobbySync.Demo.PartyIsland
             if (IsInHomeIsland(position))
             {
                 spawn = HomeSpawnPoint(playerId);
+                return true;
+            }
+            if (position.X < C(-2500) && position.Z < C(-2500))
+            {
+                spawn = SprintSpawns[(playerId & 0x7FFFFFFF) % SprintSpawns.Length];
+                return true;
+            }
+            if (position.Z > C(2300) && position.X <= C(-2300))
+            {
+                spawn = DriveSpawns[(playerId & 0x7FFFFFFF) % DriveSpawns.Length];
                 return true;
             }
             if (position.X < C(-2000))

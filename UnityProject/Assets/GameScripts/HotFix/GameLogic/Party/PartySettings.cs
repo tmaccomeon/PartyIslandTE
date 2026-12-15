@@ -38,6 +38,8 @@ namespace LobbySync.Demo.PartyIsland
         public static int PetColor;
         public static string PetName = "";
         public static int ArcadeBestScore;
+        public static float BestSprintSeconds;
+        public static float BestLapSeconds;
         public static int QuickUseItemId;
         public static string LastLanHost = "";
         public static readonly PartyWalletState Wallet = new PartyWalletState();
@@ -82,6 +84,8 @@ namespace LobbySync.Demo.PartyIsland
             PetColor = 0;
             PetName = "";
             ArcadeBestScore = 0;
+            BestSprintSeconds = 0f;
+            BestLapSeconds = 0f;
             QuickUseItemId = 0;
             LastLanHost = "";
             usingRemoteHomeLayout = false;
@@ -117,6 +121,8 @@ namespace LobbySync.Demo.PartyIsland
             PetColor = PartyPet.ClampColor(PlayerPrefs.GetInt(Prefix + "pet_color", 0));
             PetName = PartyPet.SanitizeName(PlayerPrefs.GetString(Prefix + "pet_name", ""), PetKind);
             ArcadeBestScore = Mathf.Max(0, PlayerPrefs.GetInt(Prefix + "arcade_best", 0));
+            BestSprintSeconds = Mathf.Max(0f, PlayerPrefs.GetFloat(Prefix + "best_sprint_sec", 0f));
+            BestLapSeconds = Mathf.Max(0f, PlayerPrefs.GetFloat(Prefix + "best_lap_sec", 0f));
             QuickUseItemId = Mathf.Max(0, PlayerPrefs.GetInt(Prefix + "quick_item", 0));
             LastLanHost = PlayerPrefs.GetString(Prefix + "last_lan_host", "");
             Wallet.Coins = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "coins", PartyShop.DefaultCoins), 0, 999999);
@@ -151,6 +157,8 @@ namespace LobbySync.Demo.PartyIsland
             PlayerPrefs.SetInt(Prefix + "pet_color", PetColor);
             PlayerPrefs.SetString(Prefix + "pet_name", PetName ?? "");
             PlayerPrefs.SetInt(Prefix + "arcade_best", ArcadeBestScore);
+            PlayerPrefs.SetFloat(Prefix + "best_sprint_sec", BestSprintSeconds);
+            PlayerPrefs.SetFloat(Prefix + "best_lap_sec", BestLapSeconds);
             PlayerPrefs.SetInt(Prefix + "quick_item", QuickUseItemId);
             PlayerPrefs.SetString(Prefix + "last_lan_host", LastLanHost ?? "");
             PlayerPrefs.SetInt(Prefix + "coins", Wallet.Coins);
@@ -256,7 +264,7 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>删除所有已保存的设置（测试收尾用）。</summary>
         public static void DeleteSaved()
         {
-            foreach (string key in new[] { "music", "sfx", "sensitivity", "invertY", "shake", "muteUnfocused", "quality", "fullscreen", "resolution", "name", "color", "look", "appearance", "fav_look_0", "fav_look_1", "fav_look_2", "fav_look_3", "pet_kind", "pet_color", "pet_name", "arcade_best", "quick_item", "coins", "bag", "home_data", "quests" })
+            foreach (string key in new[] { "music", "sfx", "sensitivity", "invertY", "shake", "muteUnfocused", "quality", "fullscreen", "resolution", "name", "color", "look", "appearance", "fav_look_0", "fav_look_1", "fav_look_2", "fav_look_3", "pet_kind", "pet_color", "pet_name", "arcade_best", "best_sprint_sec", "best_lap_sec", "quick_item", "coins", "bag", "home_data", "quests" })
                 PlayerPrefs.DeleteKey(Prefix + key);
         }
 

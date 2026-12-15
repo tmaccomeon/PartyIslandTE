@@ -45,7 +45,10 @@ namespace LobbySync.Demo.PartyIsland
         PropHomeFurniture,
         HomeMailbox,
         PropPianoGuide,
-        PropArenaMode
+        PropArenaMode,
+        PropSprintRaceStart,
+        VehicleBoard,
+        VehicleExit
     }
 
     public struct ScenePropSpot
@@ -156,7 +159,9 @@ namespace LobbySync.Demo.PartyIsland
 
             Vector3 myPos = myBody.Position.ToVector3();
 
-            // 0. 正在乘坐北岛观景热气球或坐在世界长椅/躺椅/床铺上 -> 优先提供“退出/起身”
+            // 0. 正在驾驶赛车 / 乘坐北岛观景热气球 / 坐在世界长椅或床铺上 -> 优先提供“下车/退出/起身”
+            if (view.VehicleDriveActive)
+                return new InteractOption { Kind = InteractKind.VehicleExit, Verb = "下车", TargetName = string.IsNullOrEmpty(view.ActiveVehicleName) ? "赛车" : view.ActiveVehicleName, WorldPos = myPos + Vector3.up * 1.1f };
             if (view.BalloonRideActive)
                 return new InteractOption { Kind = InteractKind.LockstepStandUp, Verb = "退出", TargetName = "热气球观景", Param = 1, WorldPos = myPos + Vector3.up * 0.9f };
             if (view.WorldSeatActive)
@@ -266,8 +271,19 @@ namespace LobbySync.Demo.PartyIsland
                     };
                 }
             }
-            if (bestSceneProp.Valid && (bestSceneProp.Kind == InteractKind.PropPetHouse || bestSceneProp.Kind == InteractKind.PropWardrobeMirror))
+            if (bestSceneProp.Valid && (bestSceneProp.Kind == InteractKind.PropPetHouse || bestSceneProp.Kind == InteractKind.PropWardrobeMirror || bestSceneProp.Kind == InteractKind.PropSprintRaceStart))
                 return bestSceneProp;
+            if (view.TryFindNearestBoardableVehicle(myPos, out int vehIdx, out PartyVehicleController vehCtrl))
+            {
+                return new InteractOption
+                {
+                    Kind = InteractKind.VehicleBoard,
+                    Verb = "驾驶",
+                    TargetName = vehCtrl.Spec.DisplayName,
+                    Param = vehIdx,
+                    WorldPos = vehCtrl.InteractWorldPos
+                };
+            }
 
             // 附近可抓举的木箱 / 沙滩球
             float bestDynDistSqr = 2.35f * 2.35f;
@@ -348,8 +364,8 @@ namespace LobbySync.Demo.PartyIsland
                 };
             }
 
-            // 6. 身边跟随的小宠物：按 F 摸摸头冒爱心
-            if (view.TryGetPetPosition(client.PlayerId, out Vector3 petPos) && Mathf.Abs(petPos.y - myPos.y) <= 1.6f)
+            // 6. 身边跟随的小宠物：按 F 摸摸头冒爱心（赛道竞速期间隐藏免抢占交互栏）
+            if (!view.SprintRaceRunning && view.TryGetPetPosition(client.PlayerId, out Vector3 petPos) && Mathf.Abs(petPos.y - myPos.y) <= 1.6f)
             {
                 float pdx = petPos.x - myPos.x, pdz = petPos.z - myPos.z;
                 if (pdx * pdx + pdz * pdz <= 2.65f * 2.65f)
@@ -710,6 +726,15 @@ namespace LobbySync.Demo.PartyIsland
                         view.PlayUi("click");
                     }
                     break;
+                case InteractKind.PropSprintRaceStart:
+                    view.StartSprintRace(true, hud);
+                    break;
+                case InteractKind.VehicleBoard:
+                    view.EnterVehicle(opt.Param, hud);
+                    break;
+                case InteractKind.VehicleExit:
+                    view.ExitVehicle(hud);
+                    break;
             }
         }
 
@@ -727,6 +752,8 @@ namespace LobbySync.Demo.PartyIsland
                 case InteractKind.PropMallSell:
                 case InteractKind.PropPianoGuide:
                 case InteractKind.PropArenaMode:
+                case InteractKind.PropSprintRaceStart:
+                case InteractKind.VehicleBoard:
                     return -0.65f;
                 case InteractKind.PropChest:
                 case InteractKind.PropBalloonRide:

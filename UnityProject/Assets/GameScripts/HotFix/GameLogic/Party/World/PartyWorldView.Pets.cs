@@ -506,7 +506,7 @@ namespace LobbySync.Demo.PartyIsland
             Vector3 ownerPos = owner.Root.position;
             Vector3 ownerFwd = owner.Root.forward;
             Vector3 ownerRight = owner.Root.right;
-            bool photoHidePet = owner.Id == client.PlayerId && ((PhotoCameraActive && !PhotoPetJoin) || RidePov.Active);
+            bool photoHidePet = GetDrivingAvatarPose(owner.Id, out _, out _) || (owner.Id == client.PlayerId && ((PhotoCameraActive && !PhotoPetJoin) || RidePov.Active));
             if (pet.Root.gameObject.activeSelf == photoHidePet) pet.Root.gameObject.SetActive(!photoHidePet);
             if (photoHidePet)
             {

@@ -231,6 +231,11 @@ namespace LobbySync.Demo.PartyIsland
                         fx.Dust(at, 4);
                         Play("park_item_pop", at, 0.48f, e.B);
                         break;
+                    case PartyEventKind.SpeedBoost:
+                        fx.Spring(at);
+                        if (actor != null) actor.Squash = -0.22f;
+                        Play("race_boost", at, 0.85f, e.A);
+                        break;
                 }
             }
         }    }

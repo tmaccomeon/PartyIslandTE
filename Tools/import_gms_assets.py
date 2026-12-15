@@ -171,7 +171,7 @@ AVATAR_CLIPS = [
     "IdleLoop", "WalkLoop", "RunLoop", "Sprint_loop", "Jump", "JumpLoop", "HighFall_loop", "Dash",
     "SwimLoop", "ItemHold_loop", "ItemGrab_loop", "ItemThrow_loop", "Hurt_loop", "Dizzy_loop",
     "Defeated", "DefeatedLoop", "Cheer_loop", "Laugh_loop", "JubiSlide_loop", "GroundSitIdleLoop",
-    "BenchSitIdleLoop", "Push_loop", "Pull_loop", "Peace", "MartialArtsBow",
+    "BenchSitIdleLoop", "Push_loop", "Pull_loop", "Peace", "MartialArtsBow", "CarDriveIdle_loop",
 ]
 ENTRIES.extend(
     (f"AAResourcesExtends/Avatar/AvatarV4/Clips/{clip}.anim", f"Avatar/Clips/{clip}.anim")
@@ -392,6 +392,30 @@ CARNIVAL_UI = [
     ("AAResourcesExtends/2D UI Assets/Icons/Chests/UI-Icon_Chest_Epic.png", "UI/Icons/icon_chest_epic.png"),
 ]
 ENTRIES.extend(CARNIVAL_UI)
+
+# Batch 5: Island #7 (Sprint Track) & Island #8 (EVP5 Driving Circuit) vehicles, stadium props, and racing audio.
+VEHICLE_ENTRIES = [
+    ("AAResourcesExtends/Exotic1_Real.prefab", "Vehicles/Exotic1_Real.prefab"),
+    ("AAResourcesExtends/Sports1_Real.prefab", "Vehicles/Sports1_Real.prefab"),
+    ("AAResourcesExtends/Vehicles/EVPPrefabs/Monster_Truck_Pink_Pre.prefab", "Vehicles/Monster_Truck_Pink_Pre.prefab"),
+    ("AAResourcesExtends/Buggy.prefab", "Vehicles/Buggy.prefab"),
+    ("AAResourcesExtends/Sedan1_Real.prefab", "Vehicles/Sedan1_Real.prefab"),
+    ("AAResourcesExtends/Muscle1_Real.prefab", "Vehicles/Muscle1_Real.prefab"),
+    ("AAResourcesExtends/Sports2_Real.prefab", "Vehicles/Sports2_Real.prefab"),
+    ("AAResourcesExtends/Assets_Opt/Props/Prop-FinishLine_90.prefab", "Props/Track/Prop-FinishLine_90.prefab"),
+    ("AAResourcesExtends/Assets_Opt/Props/Prop-FinishLineRibbon_90.prefab", "Props/Track/Prop-FinishLineRibbon_90.prefab"),
+    ("AAResourcesExtends/Assets_Opt/Props/Prop-Podium_90.prefab", "Props/Track/Prop-Podium_90.prefab"),
+    ("AAResourcesExtends/Assets_Opt/Props/Prop-Stadium_Rows_90.prefab", "Props/Track/Prop-Stadium_Rows_90.prefab"),
+    ("AAResourcesExtends/Assets_Opt/StartFinish_low_90.prefab", "Props/Track/StartFinish_low_90.prefab"),
+    ("AAResourcesExtends/Assets_Opt/SolidColorModel/Barrier1_90.prefab", "Props/Track/Barrier1_90.prefab"),
+    ("AAResourcesExtends/Assets_Opt/SolidColorModel/Barrier2_90.prefab", "Props/Track/Barrier2_90.prefab"),
+    ("AAResourcesExtends/Assets_Opt/Flag_90.prefab", "Props/Track/Flag_90.prefab"),
+    ("AAResourcesExtends/Music_SFX/NewV1/SFX-start_countdown.mp3", "Audio/Racing/SFX-start_countdown.mp3"),
+    ("AAResourcesExtends/Music_SFX/NewV1/SFX-Cheering_1.mp3", "Audio/Racing/SFX-Cheering_1.mp3"),
+    ("AAResourcesExtends/Music_SFX/NewV2/Speed_boost.mp3", "Audio/Racing/Speed_boost.mp3"),
+    ("AAResourcesExtends/Music_SFX/wheelcar-hit.mp3", "Audio/Racing/wheelcar-hit.mp3"),
+]
+ENTRIES.extend(VEHICLE_ENTRIES)
 
 
 def read_guid(meta: Path) -> str | None:

@@ -67,6 +67,9 @@ namespace LobbySync.DemoEditTests
             var ridePovBtn = hud.transform.Find("m_btn_RidePov");
             Assert.IsNotNull(ridePovBtn, "IslandHudUI.prefab 缺少 m_btn_RidePov 视角切换按钮");
             Assert.IsFalse(ridePovBtn.gameObject.activeSelf, "m_btn_RidePov 默认未乘坐时应隐藏");
+            var raceBanner = hud.transform.Find("m_go_RaceBanner");
+            Assert.IsNotNull(raceBanner, "IslandHudUI.prefab 缺少 m_go_RaceBanner 赛跑/驾驶遥测横幅");
+            Assert.IsFalse(raceBanner.gameObject.activeSelf, "m_go_RaceBanner 默认未在赛道计时时应隐藏");
 
             var photo = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/AssetRaw/UI/PhotoUI.prefab");
             Assert.IsNotNull(photo, "PhotoUI.prefab 应该已经生成");
@@ -81,7 +84,7 @@ namespace LobbySync.DemoEditTests
 
             var minimap = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/AssetRaw/UI/MinimapUI.prefab");
             Assert.IsNotNull(minimap, "MinimapUI.prefab 应该已经生成");
-            for (int i = 1; i <= 6; i++)
+            for (int i = 1; i <= 8; i++)
                 Assert.IsNotNull(minimap.transform.Find("m_go_BigPanel/m_rect_Card/m_btn_Warp" + i), "MinimapUI.prefab 缺少全岛传送按钮 m_btn_Warp" + i);
         }
 
@@ -148,6 +151,65 @@ namespace LobbySync.DemoEditTests
             UnityEngine.Quaternion upright = UnityEngine.Quaternion.LookRotation(banked * UnityEngine.Vector3.forward, UnityEngine.Vector3.up);
             float comfortRoll = UnityEngine.Mathf.Abs(UnityEngine.Vector3.SignedAngle(upright * UnityEngine.Vector3.up, comfort * UnityEngine.Vector3.up, banked * UnityEngine.Vector3.forward));
             Assert.AreEqual(26f * 0.65f, comfortRoll, 0.6f);
+        }
+
+        [Test]
+        public void 双新岛屿_EVP5组件与赛车田径资源完整()
+        {
+            Assert.IsNotNull(typeof(EVP.VehicleController), "EVP.VehicleController 类型应可用于 8 号赛车岛");
+            foreach (string car in new[]
+            {
+                "Assets/ThirdParty/GmsAssets/Vehicles/Exotic1_Real.prefab",
+                "Assets/ThirdParty/GmsAssets/Vehicles/Sports1_Real.prefab",
+                "Assets/ThirdParty/GmsAssets/Vehicles/Monster_Truck_Pink_Pre.prefab",
+                "Assets/ThirdParty/GmsAssets/Vehicles/Sedan1_Real.prefab",
+                "Assets/ThirdParty/GmsAssets/Vehicles/Muscle1_Real.prefab",
+                "Assets/ThirdParty/GmsAssets/Vehicles/Sports2_Real.prefab"
+            })
+                Assert.IsNotNull(UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>(car), "缺少赛车 Prefab：" + car);
+
+            Assert.IsNotNull(UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.AnimationClip>(
+                "Assets/ThirdParty/GmsAssets/Avatar/Clips/CarDriveIdle_loop.anim"), "缺少驾驶坐姿动画 CarDriveIdle_loop.anim");
+            Assert.IsNotNull(UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Texture2D>(
+                "Assets/AssetRaw/UI/minimap_base.png"), "缺少八岛小地图底图 minimap_base.png");
+            Assert.AreEqual(-124f, LobbySync.Demo.PartyIsland.ParkMinimapMath.WorldMinX);
+            Assert.AreEqual(84f, LobbySync.Demo.PartyIsland.ParkMinimapMath.WorldMaxX);
+            Assert.AreEqual(-80f, LobbySync.Demo.PartyIsland.ParkMinimapMath.WorldMinZ);
+            Assert.AreEqual(104f, LobbySync.Demo.PartyIsland.ParkMinimapMath.WorldMaxZ);
+
+            var catalog = UnityEditor.AssetDatabase.LoadAssetAtPath<LobbySync.Demo.PartyIsland.PartyCatalog>("Assets/AssetRaw/Configs/PartyCatalog.asset");
+            Assert.IsNotNull(catalog, "PartyCatalog.asset 应存在");
+            var tempRoot = new UnityEngine.GameObject("EditTestVehiclesTemp");
+            try
+            {
+                for (int i = 0; i < LobbySync.Demo.PartyIsland.PartyVehicleController.FleetSpecs.Length; i++)
+                {
+                    var spec = LobbySync.Demo.PartyIsland.PartyVehicleController.FleetSpecs[i];
+                    var prefab = catalog.GetModel(spec.ModelKey);
+                    Assert.IsNotNull(prefab, "缺少舰队车型：" + spec.ModelKey);
+                    var ctrl = LobbySync.Demo.PartyIsland.PartyVehicleController.Spawn(i, tempRoot.transform, prefab, catalog, null, new UnityEngine.Vector3(i * 6f, 0f, 0f), 0f);
+                    Assert.IsNotNull(ctrl, "生成车失败：" + spec.ModelKey);
+                    var b = LobbySync.Demo.PartyIsland.PartyVehicleController.MeasureBounds(ctrl.Transform);
+                    UnityEngine.Assertions.Assert.IsTrue(true);
+                    string wheelLog = "";
+                    for (int w = 0; w < 4; w++)
+                    {
+                        var wt = ctrl.Transform.Find("WheelPivot_" + (w == 0 ? "FrontLeft" : w == 1 ? "FrontRight" : w == 2 ? "RearLeft" : "RearRight"));
+                        Assert.IsNotNull(wt, spec.ModelKey + " 缺少 WheelPivot " + w);
+                        var wb = LobbySync.Demo.PartyIsland.PartyVehicleController.MeasureBounds(wt);
+                        Assert.Greater(wb.size.y, 0.35f, spec.ModelKey + " 车轮高度异常过小：" + wb.size);
+                        wheelLog += $" w{w}=({wb.center.x:F2},{wb.center.y:F2},{wb.center.z:F2} sz={wb.size.x:F2}x{wb.size.y:F2}x{wb.size.z:F2})";
+                    }
+                    UnityEngine.Debug.Log($"[CarAudit] {spec.ModelKey} totalCenter={b.center} size={b.size} minY={b.min.y:F3}{wheelLog}");
+                    Assert.LessOrEqual(b.size.y, 2.75f, spec.ModelKey + " 车身过高会穿出车棚：" + b.size.y);
+                    Assert.GreaterOrEqual(b.min.y, -0.02f, spec.ModelKey + " 底盘/车轮沉入地面以下：" + b.min.y);
+                    Assert.LessOrEqual(b.min.y, 0.08f, spec.ModelKey + " 车辆悬空：" + b.min.y);
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(tempRoot);
+            }
         }
     }
 }

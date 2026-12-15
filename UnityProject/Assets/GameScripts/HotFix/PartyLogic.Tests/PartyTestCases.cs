@@ -788,6 +788,7 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 new KeyValuePair<string, Action>("细节打磨·萌宠打地鼠玩法积分连击与金币奖励", ArcadeWhackAMoleLogic),
                 new KeyValuePair<string, Action>("细节打磨·童话邮筒每日心愿单进度领奖与序列化", DailyQuestsStateAndSerialization),
                 new KeyValuePair<string, Action>("品质跃迁·全岛大地图 1~6 号岛屿确定性快速传送与编码校验", SixIslandWarpFastTravel),
+                new KeyValuePair<string, Action>("双新岛屿·7号赛跑田径岛加速带/桥路与8号极速赛车岛传送及驾驶同步编码校验", EightIslandWarpAndRaceSync),
                 new KeyValuePair<string, Action>("竞技拓展·皇冠争夺战：捡冠每秒加分、冲撞抢冠、掉出重生场复位与快照哈希一致", CrownHoldCompetitiveGame),
                 new KeyValuePair<string, Action>("竞技拓展·彩虹抢地盘：5x5格子踏占与反抢、实时计数结算、快照恢复一致", ColorTurfCompetitiveGame),
                 new KeyValuePair<string, Action>("竞技拓展·沙地玩法按F/M循环切换与赛后自动轮换及局内防误触保护", ArenaModeRotationAndSwitch)
@@ -2161,6 +2162,85 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 "抢金币比赛期间不应允许全岛快速传送");
             rig.Sim.GetPlayer(1).InGame = false;
             ((PartySim)mirror.Simulation).GetPlayer(1).InGame = false;
+        }
+
+        static void EightIslandWarpAndRaceSync()
+        {
+            // 1. Warp 7..8 编码与解码校验 + 非 Warp 禁止 Emote>4
+            var codec = new PartyInputCodec();
+            foreach (byte wIsland in new byte[] { 7, 8 })
+            {
+                var raw = new PartyInput { Buttons = PartyInput.Warp, Emote = wIsland };
+                var bw = new ByteWriter(8);
+                codec.Write(bw, in raw);
+                PartyInput decoded = codec.Read(new ByteReader(bw.ToArray()));
+                Check(decoded.Has(PartyInput.Warp) && decoded.Emote == wIsland, "Warp=" + wIsland + " 应完整编码解码");
+            }
+
+            // 2. DriveSyncPos 往返精度与 8 号岛镜像一致
+            var mirror = new LockstepWorld<PartyInput>(new PartySim(), new PartyInputCodec());
+            var rig = new Rig { Mirror = mirror };
+            FixBody a = rig.Join(1);
+            PartyPlayer pa = rig.Sim.GetPlayer(1);
+            rig.Run(6);
+
+            void WarpTo(byte island)
+            {
+                int before = rig.Count(PartyEventKind.HomeTeleport);
+                rig.Set(1, 0, 0, PartyInput.Warp, island);
+                rig.Run(1);
+                rig.Set(1, 0, 0);
+                rig.Run(18);
+                Check(rig.Count(PartyEventKind.HomeTeleport) == before + 1, "Warp=" + island + " 应发出传送事件");
+            }
+
+            // 传送到 7 号赛跑田径岛并踩过北直道加速垫 (-60, -40.4)
+            WarpTo(7);
+            Check(PartyArchipelagoLevel.IsInSprintIsland(a.Position), "Warp=7 应落地 7 号赛跑田径岛，实际 " + a.Position);
+            Check(a.Grounded && a.Position.Y.Raw == 0, "7 号岛出生地面 Y=0，实际 " + a.Position);
+            rig.Teleport(1, C(-5750), C(0), C(-4040));
+            rig.Run(2);
+            int boostBefore = rig.Count(PartyEventKind.SpeedBoost);
+            Check(WalkTo(rig, 1, -6050, -4040, false, 300, () => pa.SpeedBoostTicks > 0), "走过 7 号岛加速带应触发 SpeedBoostTicks>0");
+            Check(rig.Count(PartyEventKind.SpeedBoost) > boostBefore, "踩上加速带应产生 SpeedBoost 事件");
+
+            // 检查 7 号岛与 8 号岛所有出生点不被 PropSolid 阻挡
+            foreach (FixVec3 sp in PartyArchipelagoLevel.SprintSpawns)
+            {
+                bool blocked = false;
+                foreach (ArchipelagoBlock blk in PartyArchipelagoLevel.Blocks)
+                    if (blk.Kind == ArchipelagoBlockKind.PropSolid && sp.X >= blk.Box.Min.X && sp.X <= blk.Box.Max.X && sp.Z >= blk.Box.Min.Z && sp.Z <= blk.Box.Max.Z && sp.Y >= blk.Box.Min.Y && sp.Y <= blk.Box.Max.Y)
+                        blocked = true;
+                Check(!blocked, "7 号岛出生点不应与 PropSolid 重叠: " + sp);
+            }
+            foreach (FixVec3 sp in PartyArchipelagoLevel.DriveSpawns)
+            {
+                bool blocked = false;
+                foreach (ArchipelagoBlock blk in PartyArchipelagoLevel.Blocks)
+                    if (blk.Kind == ArchipelagoBlockKind.PropSolid && sp.X >= blk.Box.Min.X && sp.X <= blk.Box.Max.X && sp.Z >= blk.Box.Min.Z && sp.Z <= blk.Box.Max.Z && sp.Y >= blk.Box.Min.Y && sp.Y <= blk.Box.Max.Y)
+                        blocked = true;
+                Check(!blocked, "8 号岛出生点不应与 PropSolid 重叠: " + sp);
+            }
+
+            // 传送到 8 号极速赛车岛并测试 DriveSync 坐标编码同步
+            WarpTo(8);
+            Check(PartyArchipelagoLevel.IsInDriveIsland(a.Position), "Warp=8 应落地 8 号极速赛车岛，实际 " + a.Position);
+            PartyArchipelagoLevel.EncodeDriveSyncXZ(-92f, 74f, out sbyte sx, out sbyte sz);
+            rig.Set(1, sx, sz, PartyInput.DriveSync);
+            rig.Run(2);
+            rig.Set(1, 0, 0);
+            rig.Run(2);
+            Check(Math.Abs(a.Position.X.ToDouble() - (-92.0)) < 0.6 && Math.Abs(a.Position.Z.ToDouble() - 74.0) < 0.6,
+                "DriveSync 应将逻辑角色精确同步至赛车坐标 (-92, 74)，实际 " + a.Position);
+
+            // 非 8 号岛禁止触发 DriveSync瞬移
+            WarpTo(1);
+            FixVec3 mainPos = a.Position;
+            rig.Set(1, sx, sz, PartyInput.DriveSync);
+            rig.Run(2);
+            Check(!PartyArchipelagoLevel.IsInDriveIsland(a.Position) && Fix64.Abs(a.Position.X - mainPos.X) < F(1),
+                "非 8 号岛状态不应允许 DriveSync 改变位置");
+            Check(rig.World.ComputeHash() == mirror.ComputeHash(), "7/8 号岛测试全程双世界状态哈希应完全一致");
         }
 
         static void CrownHoldCompetitiveGame()

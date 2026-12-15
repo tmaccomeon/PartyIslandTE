@@ -8,13 +8,13 @@ UI_OUT = os.path.join(ROOT, "PartyIslandTE", "UnityProject", "Assets", "AssetRaw
 CONST_OUT = os.path.join(ROOT, "PartyIslandTE", "Staging", "ParkView", "minimap_constants.json")
 DECOR_JSON = os.path.join(ROOT, "PartyIslandTE", "Staging", "ParkView", "decor_plan.json")
 
-WORLD_MIN_X = -76.0
+WORLD_MIN_X = -124.0
 WORLD_MAX_X = 84.0
-WORLD_MIN_Z = -60.0
-WORLD_MAX_Z = 72.0
-IMAGE_WIDTH = 1280
-IMAGE_HEIGHT = 1056
-PIXELS_PER_METER = 8.0
+WORLD_MIN_Z = -80.0
+WORLD_MAX_Z = 104.0
+IMAGE_WIDTH = 1248
+IMAGE_HEIGHT = 1104
+PIXELS_PER_METER = 6.0
 
 
 def w2p(wx, wz):
@@ -33,12 +33,42 @@ def main():
     d = ImageDraw.Draw(img)
 
     # Subtle sea grid ripples
-    for gx in range(-70, 84, 10):
+    for gx in range(-120, 84, 10):
         x, _ = w2p(gx, 0)
         d.line([(x, 0), (x, IMAGE_HEIGHT)], fill=(58, 138, 214, 255), width=1)
-    for gz in range(-50, 72, 10):
+    for gz in range(-70, 104, 10):
         _, y = w2p(0, gz)
         d.line([(0, y), (IMAGE_WIDTH, y)], fill=(58, 138, 214, 255), width=1)
+
+    # Island #7: Southwest Sprint Track Island (x -80..-28, z -72..-28) + bridges
+    rect(d, -28.0, -42.0, -22.0, -38.0, (194, 146, 98, 255), (138, 98, 60, 255), 2)   # East bridge to South Mall
+    rect(d, -44.0, -28.0, -40.0, -20.0, (194, 146, 98, 255), (138, 98, 60, 255), 2)   # North bridge to West Beach
+    rect(d, -80.0, -72.0, -28.0, -28.0, (110, 198, 104, 255), (76, 150, 70, 255), 3)  # Sprint island turf
+    # 6-lane stadium oval (outer radius 13.2, inner radius 6.0 around straights x=-64..-44, z=-50)
+    ox0, oy1 = w2p(-77.2, -63.2)
+    ox1, oy0 = w2p(-30.8, -36.8)
+    d.rounded_rectangle([ox0, oy0, ox1, oy1], radius=int(13.2 * PIXELS_PER_METER), fill=(214, 82, 68, 255), outline=(246, 248, 252, 255), width=2)
+    ix0, iy1 = w2p(-70.0, -56.0)
+    ix1, iy0 = w2p(-38.0, -44.0)
+    d.rounded_rectangle([ix0, iy0, ix1, iy1], radius=int(6.0 * PIXELS_PER_METER), fill=(116, 206, 110, 255), outline=(246, 248, 252, 255), width=2)
+    rect(d, -54.6, -44.0, -53.4, -36.8, (248, 248, 252, 255))                         # Finish line
+    rect(d, -64.0, -70.6, -44.0, -65.8, (176, 186, 200, 255), (120, 130, 145, 255), 2) # South bleachers
+
+    # Island #8: Northwest EVP5 Driving Circuit Island (x -116..-24, z 28..96) + SE bridge
+    rect(d, -36.0, 20.0, -30.0, 28.0, (194, 146, 98, 255), (138, 98, 60, 255), 2)      # SE bridge to West Beach
+    rect(d, -116.0, 28.0, -24.0, 96.0, (110, 198, 104, 255), (76, 150, 70, 255), 3)   # Driving island turf
+    rect(d, -62.0, 30.0, -34.0, 38.0, (226, 218, 194, 255), (176, 168, 148, 255), 2)  # Pit lane apron
+    rect(d, -60.0, 30.2, -36.0, 34.8, (238, 106, 118, 255), (245, 245, 248, 255), 2)  # Pit roof
+    gp_ctrl = [
+        (-68, 43), (-96, 43), (-106, 58), (-103, 80), (-82, 86),
+        (-60, 75), (-39, 82), (-34, 61), (-43, 43)
+    ]
+    gp_px = [w2p(x, z) for x, z in gp_ctrl] + [w2p(gp_ctrl[0][0], gp_ctrl[0][1])]
+    d.line(gp_px, fill=(228, 72, 76, 255), width=int(11.6 * PIXELS_PER_METER), joint="curve")
+    d.line(gp_px, fill=(58, 64, 76, 255), width=int(10.0 * PIXELS_PER_METER), joint="curve")
+    d.line(gp_px, fill=(238, 240, 246, 255), width=2, joint="curve")
+    rect(d, -69.2, 37.8, -66.8, 48.2, (250, 250, 252, 255))                          # Start/Finish gantry line
+    rect(d, -76.5, 55.2, -59.5, 59.8, (176, 186, 200, 255), (120, 130, 145, 255), 2)  # Circuit grandstand
 
     # South Shopping Mall Island & Bridge (x -22..22, z -52..-20)
     rect(d, -3.0, -20.0, 0.5, -12.0, (194, 146, 98, 255), (138, 98, 60, 255), 2)   # South bridge

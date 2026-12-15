@@ -286,14 +286,14 @@ namespace LobbySync.Demo.PartyIsland
             }
 
             const string card = "m_go_BigPanel/m_rect_Card";
-            Resize(root, card, null, new Vector2(900f, 790f));
+            Resize(root, card, null, new Vector2(900f, 820f));
             Resize(root, card + "/m_text_Title", new Vector2(-32f, -14f), new Vector2(760f, 48f));
             SetTextFont(root, card + "/m_text_Title", 27, true, 20);
             Resize(root, card + "/m_btn_BigClose", new Vector2(-16f, -12f), new Vector2(60f, 60f));
             Resize(root, card + "/m_btn_BigClose/m_img_Icon", new Vector2(0f, 2f), new Vector2(32f, 32f));
 
             const string bigMap = card + "/m_go_BigMap";
-            Resize(root, bigMap, new Vector2(0f, 92f), null);
+            Resize(root, bigMap, new Vector2(0f, 152f), null);
             for (int i = 0; i < 32; i++)
             {
                 RectTransform lbl = FindRect(root, bigMap + "/BigLabel_" + i);
@@ -310,11 +310,13 @@ namespace LobbySync.Demo.PartyIsland
                 SetTextFont(mlbl, 16, true, 13);
                 StrengthenOutline(mlbl.GetComponent<Text>());
             }
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 8; i++)
             {
+                int row = i / 4;
+                int col = i % 4;
                 string wp = card + "/m_btn_Warp" + (i + 1);
-                Resize(root, wp, new Vector2((i - 2.5f) * 142f, 18f), new Vector2(136f, 60f));
-                SetButtonFont(root, wp, 23, 19);
+                Resize(root, wp, new Vector2((col - 1.5f) * 204f, row == 0 ? 82f : 18f), new Vector2(192f, 56f));
+                SetButtonFont(root, wp, 22, 18);
             }
         }
 

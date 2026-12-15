@@ -251,7 +251,7 @@ namespace LobbySync.Demo.PartyIsland
                 if (plate.Bubble.activeSelf && Time.unscaledTime > plate.BubbleUntil) plate.Bubble.SetActive(false);
 
                 bool aerialHide = view.PhotoCameraActive || (view.Aerial.Active && (view.Aerial.PhotoMode || view.Camera.transform.position.y > 36f));
-                bool povSelfHide = mine && view.RidePov.Active;
+                bool povSelfHide = mine && (view.RidePov.Active || view.VehicleFirstPersonActive);
                 Vector3 head = Vector3.zero;
                 bool visible = !aerialHide && !povSelfHide && view.TryGetHeadPosition(id, out head);
                 if (visible && sim.CurrentMode == PartyMiniGameMode.CrownHold && sim.Phase == PartyGamePhase.Playing && id == sim.CrownHolderId)

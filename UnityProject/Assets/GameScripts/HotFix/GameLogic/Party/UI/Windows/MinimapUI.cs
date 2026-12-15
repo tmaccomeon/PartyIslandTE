@@ -15,8 +15,8 @@ namespace LobbySync.Demo.PartyIsland
     {
         public const float MiniViewportW = 208f;
         public const float MiniViewportH = 128f;
-        public const float MiniMapW = 440f;
-        public const float BigMapW = 670f;
+        public const float MiniMapW = 540f;
+        public const float BigMapW = 600f;
 
         RectTransform _miniPanel, _miniMap, _miniArrow, _miniDots;
         RectTransform _bigPanel, _bigMap, _bigArrow, _bigDots;
@@ -52,7 +52,7 @@ namespace LobbySync.Demo.PartyIsland
                 var miniHint = FindChildComponent<Text>("m_go_MiniPanel/m_text_MiniHint");
                 if (miniHint != null) miniHint.text = "大地图";
                 var bigTitle = FindChildComponent<Text>("m_go_BigPanel/m_rect_Card/m_text_Title");
-                if (bigTitle != null) bigTitle.text = "派对小岛 · 六岛全览图（点击空处关闭）";
+                if (bigTitle != null) bigTitle.text = "派对小岛 · 八岛全览图（点击空处关闭）";
             }
         }
 
@@ -64,7 +64,7 @@ namespace LobbySync.Demo.PartyIsland
             if (bigBg != null) bigBg.onClick.AddListener(() => { PartyHud.PlaySound("close"); SetBigMap(false); });
             Button bigClose = FindChildComponent<Button>("m_go_BigPanel/m_rect_Card/m_btn_BigClose");
             if (bigClose != null) bigClose.onClick.AddListener(() => { PartyHud.PlaySound("close"); SetBigMap(false); });
-            for (int i = 1; i <= 6; i++)
+            for (int i = 1; i <= 8; i++)
             {
                 byte islandIdx = (byte)i;
                 Button warpBtn = FindChildComponent<Button>("m_go_BigPanel/m_rect_Card/m_btn_Warp" + i);

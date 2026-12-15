@@ -9,6 +9,12 @@ namespace LobbySync.DevTools
     {
         void OnPreprocessModel()
         {
+            if (assetPath.Contains("ThirdParty/GmsAssets/Vehicles/") || assetPath.Contains("ThirdParty/GmsAssets/Props/Track/") || assetPath.Contains("ThirdParty/GmsAssets/Deps/"))
+            {
+                var safeImporter = (ModelImporter)assetImporter;
+                safeImporter.generateSecondaryUV = false;
+                if (assetPath.Contains("ThirdParty/GmsAssets/Props/Track/")) safeImporter.importAnimation = false;
+            }
             if (assetPath.Contains("ThirdParty/GmsAssets/Pets/") || assetPath.Contains("ThirdParty/GmsAssets/Props/Props_PetHouse"))
             {
                 var gmsImporter = (ModelImporter)assetImporter;
