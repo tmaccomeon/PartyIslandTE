@@ -59,7 +59,10 @@ namespace LobbySync.Demo.PartyIsland
             Make("music_note", "fx_dressup_star", 1.05f, 1.8f, 0.46f, -0.35f, new Color(1f, 0.85f, 0.35f, 0.98f), new Color(1f, 0.62f, 0.90f, 0.92f), 0.18f);
             Make("warp_ring", "fx_circle_rainbow", 0.85f, 0.4f, 1.15f, -0.15f, new Color(1f, 0.96f, 0.78f, 0.95f), new Color(0.62f, 0.92f, 1f, 0.85f), 0.22f, true);
             Make("dj_ring", "fx_circle", 0.65f, 0.08f, 2.05f, 0f, new Color(0.10f, 0.82f, 1.00f, 0.98f), new Color(1.00f, 0.30f, 0.78f, 0.98f), 0.04f, true);
+            Make("dj_ring_outer", "fx_circle_rainbow", 0.56f, 0.10f, 1.65f, 0f, new Color(0.38f, 0.95f, 1.00f, 0.96f), new Color(1.00f, 0.92f, 0.45f, 0.92f), 0.05f, true);
             Make("dj_star", "fx_star", 0.72f, 3.8f, 0.54f, 0.12f, new Color(1.00f, 0.76f, 0.06f, 1.00f), new Color(1.00f, 0.24f, 0.66f, 1.00f), 0.24f);
+            Make("dash_ring", "fx_circle", 0.36f, 0.08f, 1.55f, 0f, new Color(0.28f, 0.94f, 1.00f, 0.96f), new Color(1.00f, 0.86f, 0.24f, 0.92f), 0.05f, true);
+            Make("dash_spark", "fx_glow", 0.42f, 8.8f, 0.46f, 0.08f, new Color(0.32f, 0.96f, 1.00f, 1.00f), new Color(1.00f, 0.88f, 0.22f, 1.00f), 0.16f);
             Make("wind_streak", "fx_water_drop", 0.32f, 0.2f, 0.16f, 0f, new Color(0.95f, 0.99f, 1f, 0.55f), new Color(0.68f, 0.92f, 1f, 0.35f), 0.05f);
         }
 
@@ -106,9 +109,9 @@ namespace LobbySync.Demo.PartyIsland
 
             ParticleSystem.SizeOverLifetimeModule grow = ps.sizeOverLifetime;
             grow.enabled = true;
-            bool shrinks = name == "hit" || name == "coin" || name == "spark" || name.Contains("confetti");
-            float endScale = name == "ring" ? 1.20f : (name == "dj_ring" ? 1.75f : (flatRipple ? 2.4f : (name == "mall_fountain" ? 0.45f : (name == "fountain" ? 0.95f : (shrinks ? 0.3f : 1.5f)))));
-            float startScale = name == "ring" ? 0.45f : (name == "dj_ring" ? 0.75f : (flatRipple ? 0.42f : (name == "mall_fountain" ? 0.85f : (name == "fountain" ? 0.65f : (shrinks ? 1f : 0.5f)))));
+            bool shrinks = name == "hit" || name == "coin" || name == "spark" || name == "dash_spark" || name.Contains("confetti");
+            float endScale = name == "ring" ? 1.20f : (name == "dj_ring" ? 1.75f : (name == "dj_ring_outer" ? 2.20f : (name == "dash_ring" ? 2.05f : (flatRipple ? 2.4f : (name == "mall_fountain" ? 0.45f : (name == "fountain" ? 0.95f : (shrinks ? 0.3f : 1.5f)))))));
+            float startScale = name == "ring" ? 0.45f : (name == "dj_ring" ? 0.75f : (name == "dj_ring_outer" ? 0.60f : (name == "dash_ring" ? 0.55f : (flatRipple ? 0.42f : (name == "mall_fountain" ? 0.85f : (name == "fountain" ? 0.65f : (shrinks ? 1f : 0.5f)))))));
             grow.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, startScale, 1f, endScale));
 
             if (name.Contains("confetti"))
@@ -516,8 +519,10 @@ namespace LobbySync.Demo.PartyIsland
 
         public void DashBurst(Vector3 position)
         {
-            Emit("dash", position + Vector3.up * 0.4f, 8);
-            Emit("dust", position + Vector3.up * 0.14f, 4);
+            Emit("dash_ring", position + Vector3.up * 0.22f, 2);
+            Emit("dash_spark", position + Vector3.up * 0.48f, 14);
+            Emit("dash", position + Vector3.up * 0.42f, 12);
+            Emit("dust", position + Vector3.up * 0.14f, 6);
         }
 
         public void Hit(Vector3 position)
@@ -688,10 +693,26 @@ namespace LobbySync.Demo.PartyIsland
         public void DoubleJump(Vector3 position)
         {
             Emit("dj_ring", position + Vector3.up * 0.16f, 2);
+            Emit("dj_ring_outer", position + Vector3.up * 0.22f, 2);
             Emit("warp_ring", position + Vector3.up * 0.18f, 1);
-            Emit("dj_star", position + Vector3.up * 0.24f, 14);
-            Emit("confetti", position + Vector3.up * 0.28f, 8);
-            Emit("spark", position + Vector3.up * 0.28f, 8);
+            if (systems.TryGetValue("dj_star", out ParticleSystem starPs))
+            {
+                for (int i = 0; i < 16; i++)
+                {
+                    float angle = (i / 16f) * Mathf.PI * 2f + Random.Range(-0.15f, 0.15f);
+                    float radial = Random.Range(1.6f, 3.4f);
+                    var ep = new ParticleSystem.EmitParams
+                    {
+                        position = position + new Vector3(Mathf.Cos(angle) * 0.28f, 0.22f, Mathf.Sin(angle) * 0.28f),
+                        velocity = new Vector3(Mathf.Cos(angle) * radial, Random.Range(2.4f, 4.8f), Mathf.Sin(angle) * radial),
+                        startSize = Random.Range(0.36f, 0.62f),
+                        startLifetime = Random.Range(0.42f, 0.72f)
+                    };
+                    starPs.Emit(ep, 1);
+                }
+            }
+            Emit("dash_spark", position + Vector3.up * 0.28f, 10);
+            Emit("confetti", position + Vector3.up * 0.30f, 8);
         }
 
         public void RideWindStreaks(Vector3 eyePos, Vector3 forward, Vector3 right, Vector3 up, int count, bool waterSpray)

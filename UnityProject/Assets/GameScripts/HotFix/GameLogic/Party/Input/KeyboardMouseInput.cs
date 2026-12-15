@@ -4,7 +4,7 @@ namespace LobbySync.Demo.PartyIsland
 {
     /// <summary>
     /// 键鼠输入。按键和现在的 PartyInputSource.ReadDevice、PartyCameraRig.HandleInput 完全一样，只是搬到了一处：
-    /// WASD 或方向键移动，空格跳，Shift 跑，J 翻滚，K 抓举/投掷，1~4 表情，M 地图；
+    /// WASD 或方向键移动，空格跳，Shift 跑，J 冲刺，K 抓举/投掷，1~4 表情，M 地图；
     /// 鼠标右键拖动转镜头，滚轮缩放，Q/E 左右转镜头。
     /// </summary>
     public sealed class KeyboardMouseInput : IPartyInput

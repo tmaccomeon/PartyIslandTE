@@ -323,7 +323,7 @@ namespace LobbySync.Demo.PartyIsland
             Text titleTxt = PartyUIBuilder.LabelAt(font, "title", rt, PartyUIBuilder.CC, PartyUIBuilder.CC,
                 new Vector2(0f, hasSub ? pxH * 0.16f : 0f), new Vector2(pxW - 36f, hasSub ? pxH * 0.56f : pxH - 10f),
                 title, titleSize, TextAnchor.MiddleCenter, PartyUIBuilder.Ink);
-            titleTxt.fontStyle = FontStyle.Bold;
+            titleTxt.fontStyle = FontStyle.Normal;
             titleTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
             titleTxt.verticalOverflow = VerticalWrapMode.Overflow;
             titleTxt.resizeTextForBestFit = true;

@@ -95,6 +95,7 @@ namespace LobbySync.Demo.PartyIsland
             {
                 _feedbackText.color = PartyUIBuilder.InkSoft;
                 _feedbackText.text = "快点冒出来的小萌宠，连击 3 次还有额外加分！";
+                PartyUIBuilder.ApplyUnifiedTextShadow(_feedbackText);
             }
             PartyHud.PlaySound("start");
             RefreshUI();
@@ -115,6 +116,7 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     _feedbackText.color = PartyUIBuilder.Bad;
                     _feedbackText.text = "哎呀吵醒小蜜蜂啦！(" + delta + " 分)";
+                    PartyUIBuilder.ApplyUnifiedTextShadow(_feedbackText);
                 }
             }
             else if (kind == ArcadeMoleKind.GoldenPet)
@@ -122,8 +124,9 @@ namespace LobbySync.Demo.PartyIsland
                 PartyHud.PlaySound("coin");
                 if (_feedbackText != null)
                 {
-                    _feedbackText.color = new Color(0.86f, 0.56f, 0.04f);
+                    _feedbackText.color = new Color(0.78f, 0.48f, 0.06f);
                     _feedbackText.text = comboBonus ? ("哇！抓到皇冠金宠大暴击 +" + delta + "！") : ("太棒啦！皇冠金宠 +" + delta + " 分！");
+                    PartyUIBuilder.ApplyUnifiedTextShadow(_feedbackText);
                 }
             }
             else
@@ -131,8 +134,9 @@ namespace LobbySync.Demo.PartyIsland
                 PartyHud.PlaySound("coin");
                 if (_feedbackText != null)
                 {
-                    _feedbackText.color = new Color(0.12f, 0.62f, 0.28f);
+                    _feedbackText.color = new Color(0.12f, 0.56f, 0.26f);
                     _feedbackText.text = comboBonus ? ("超级连击 ×" + _game.Combo + "！+" + delta + " 分") : ("拍中可爱小萌宠！+" + delta + " 分");
+                    PartyUIBuilder.ApplyUnifiedTextShadow(_feedbackText);
                 }
             }
             RefreshUI();
@@ -176,6 +180,7 @@ namespace LobbySync.Demo.PartyIsland
             {
                 _feedbackText.color = new Color(0.12f, 0.56f, 0.24f);
                 _feedbackText.text = summary;
+                PartyUIBuilder.ApplyUnifiedTextShadow(_feedbackText);
             }
             PartyHud.Current?.Toast(summary);
         }
@@ -262,7 +267,8 @@ namespace LobbySync.Demo.PartyIsland
                     if (showDelta)
                     {
                         h.PopDelta.text = st.FeedbackText;
-                        h.PopDelta.color = st.FeedbackText.Contains("-") ? PartyUIBuilder.Bad : new Color(0.10f, 0.58f, 0.24f);
+                        h.PopDelta.color = st.FeedbackText.Contains("-") ? PartyUIBuilder.Bad : new Color(0.12f, 0.56f, 0.26f);
+                        PartyUIBuilder.ApplyUnifiedTextShadow(h.PopDelta);
                     }
                 }
             }

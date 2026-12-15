@@ -126,12 +126,10 @@ namespace LobbySync.Demo.PartyIsland
 
         void RefreshView()
         {
-            Sprite activeBtn = PartyHud.Catalog?.GetSprite("button_green");
-            Sprite inactiveBtn = PartyHud.Catalog?.GetSprite("button_grey");
             for (int i = 0; i < _petButtons.Length; i++)
-                if (_petButtons[i] != null) _petButtons[i].sprite = i == _selectedKind ? activeBtn : inactiveBtn;
+                if (_petButtons[i] != null) PartyUIBuilder.SetButtonSprite(_petButtons[i], i == _selectedKind ? "button_green" : "button_grey");
             for (int i = 0; i < _collarRings.Length; i++)
-                if (_collarRings[i] != null) _collarRings[i].color = i == _selectedColor ? PartyUIBuilder.Ink : new Color(0.84f, 0.89f, 0.96f);
+                if (_collarRings[i] != null) _collarRings[i].color = i == _selectedColor ? PartyUIBuilder.SwatchSelected : PartyUIBuilder.SwatchIdle;
         }
 
         void CancelAndClose()

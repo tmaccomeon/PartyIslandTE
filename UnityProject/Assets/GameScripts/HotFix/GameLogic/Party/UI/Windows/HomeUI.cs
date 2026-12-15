@@ -234,14 +234,11 @@ namespace LobbySync.Demo.PartyIsland
             if (_coinsText != null)
                 _coinsText.text = "金币 " + PartySettings.Wallet.Coins;
 
-            Sprite tabActive = PartyHud.Catalog?.GetSprite("button_yellow");
-            Sprite tabTheme = PartyHud.Catalog?.GetSprite("button_green");
-            Sprite tabIdle = PartyHud.Catalog?.GetSprite("button_grey");
             for (int i = 0; i < _tabImgs.Length; i++)
             {
                 if (_tabImgs[i] == null) continue;
                 bool active = i == _tabIndex;
-                _tabImgs[i].sprite = active ? (i == 5 ? tabTheme : tabActive) : tabIdle;
+                PartyUIBuilder.SetButtonSprite(_tabImgs[i], active ? (i == 5 ? "button_green" : "button") : "button_grey");
             }
 
             int rotDeg = ((view != null ? view.HomeBrushRotSteps : 0) & 3) * 90;
@@ -316,11 +313,15 @@ namespace LobbySync.Demo.PartyIsland
                 int placed = state.CountPlaced(def.Id);
 
                 if (c.Bg != null)
-                    c.Bg.color = selected ? new Color(1.00f, 0.94f, 0.72f, 1f) : (unlocked ? Color.white : new Color(0.92f, 0.94f, 0.98f, 1f));
+                    c.Bg.color = selected ? new Color(1.00f, 0.95f, 0.82f, 1f) : (unlocked ? Color.white : new Color(0.94f, 0.92f, 0.88f, 1f));
                 if (c.ZoneImg != null)
                     c.ZoneImg.sprite = def.ZoneRule == HomeZoneRule.OutdoorOnly ? greenBtn : (def.ZoneRule == HomeZoneRule.IndoorOnly ? blueBtn : yellowBtn);
                 if (c.ZoneText != null)
+                {
                     c.ZoneText.text = def.ZoneRule == HomeZoneRule.OutdoorOnly ? "庭院" : (def.ZoneRule == HomeZoneRule.IndoorOnly ? "室内" : "通用");
+                    c.ZoneText.color = (def.ZoneRule != HomeZoneRule.OutdoorOnly && def.ZoneRule != HomeZoneRule.IndoorOnly) ? PartyUIBuilder.WarmInk : PartyUIBuilder.Ivory;
+                    PartyUIBuilder.ApplyUnifiedTextShadow(c.ZoneText);
+                }
                 if (c.CopyText != null)
                     c.CopyText.text = placed + "/" + def.MaxCopies;
                 if (c.NameText != null)
@@ -340,7 +341,11 @@ namespace LobbySync.Demo.PartyIsland
                 if (c.StatusImg != null)
                     c.StatusImg.sprite = unlocked ? (selected ? blueBtn : greenBtn) : yellowBtn;
                 if (c.PriceText != null)
+                {
                     c.PriceText.text = unlocked ? (selected ? "摆放中" : "点击摆放") : (def.Price + " 币解锁");
+                    c.PriceText.color = unlocked ? PartyUIBuilder.Ivory : PartyUIBuilder.WarmInk;
+                    PartyUIBuilder.ApplyUnifiedTextShadow(c.PriceText);
+                }
             }
         }
 
@@ -390,6 +395,7 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     sr.TagText.text = active ? "当前使用中" : "点击切换风格";
                     sr.TagText.color = active ? new Color(0.14f, 0.56f, 0.30f) : PartyUIBuilder.InkSoft;
+                    PartyUIBuilder.ApplyUnifiedTextShadow(sr.TagText);
                 }
             }
         }

@@ -112,7 +112,7 @@ namespace LobbySync.Demo.PartyIsland
             var popup = new Popup { Root = PartyUIBuilder.Box("Popup", _popupLayer, PartyUIBuilder.CC, PartyUIBuilder.CC, Vector2.zero, new Vector2(200f, 60f)), World = world, Life = life, Color = color };
             popup.Group = popup.Root.gameObject.AddComponent<CanvasGroup>();
             popup.Label = PartyUIBuilder.MakeText(PartyHud.UIFont, PartyUIBuilder.Stretch("Text", popup.Root), text, size, TextAnchor.MiddleCenter, color, true);
-            popup.Label.fontStyle = FontStyle.Bold;
+            PartyUIBuilder.ApplyUnifiedTextShadow(popup.Label);
             SetLayerRecursive(popup.Root.gameObject, _uiLayer);
             _popups.Add(popup);
         }
@@ -210,12 +210,12 @@ namespace LobbySync.Demo.PartyIsland
         PetPlate CreatePetPlate(int ownerId)
         {
             var root = PartyUIBuilder.Box("PetPlate " + ownerId, _plateLayer, PartyUIBuilder.CC, PartyUIBuilder.BC, Vector2.zero, new Vector2(100f, 24f));
-            Image bg = PartyUIBuilder.Sprite(PartyHud.Catalog, PartyUIBuilder.Stretch("m_img_Bg", root), "panel", new Color(0.98f, 0.56f, 0.78f, 0.90f));
+            Image bg = PartyUIBuilder.Sprite(PartyHud.Catalog, PartyUIBuilder.Stretch("m_img_Bg", root), "hud_pill", new Color(1f, 1f, 1f, 0.90f));
             bg.raycastTarget = false;
-            Text name = PartyUIBuilder.MakeText(PartyHud.UIFont, PartyUIBuilder.Stretch("m_text_Name", root), "", 15, TextAnchor.MiddleCenter, Color.white, true);
+            Text name = PartyUIBuilder.MakeText(PartyHud.UIFont, PartyUIBuilder.Stretch("m_text_Name", root), "", 15, TextAnchor.MiddleCenter, PartyUIBuilder.Ivory, true);
             name.rectTransform.anchoredPosition = new Vector2(7f, 0f);
             name.horizontalOverflow = HorizontalWrapMode.Overflow;
-            name.fontStyle = FontStyle.Bold;
+            PartyUIBuilder.ApplyUnifiedTextShadow(name);
             Image dot = PartyUIBuilder.Icon(PartyHud.Catalog, "m_img_Dot", root, "round", PartyUIBuilder.CC, Vector2.zero, 10f, Color.white);
             SetLayerRecursive(root.gameObject, _uiLayer);
             var petPlate = new PetPlate { Root = root, Name = name, Bg = bg, Dot = dot };
@@ -242,7 +242,7 @@ namespace LobbySync.Demo.PartyIsland
                 bool mine = id == client.PlayerId;
                 string name = client.NameOf(id);
                 if (plate.Name.text != name) plate.Name.text = name;
-                plate.Name.color = mine ? PartyUIBuilder.Gold : Color.white;
+                plate.Name.color = mine ? PartyUIBuilder.Gold : PartyUIBuilder.Ivory;
                 plate.Dot.color = view.ColorFor(id);
                 float nameW = plate.Name.preferredWidth;
                 plate.Root.sizeDelta = new Vector2(Mathf.Clamp(nameW + 44f, 88f, 220f), 30f);
@@ -283,7 +283,7 @@ namespace LobbySync.Demo.PartyIsland
                 if (petPlate.Name.text != petName) petPlate.Name.text = petName;
                 Color petTint = PartyWorldView.PetCollarColors[PartyPet.ClampColor(petInfo.Color)];
                 petPlate.Dot.color = petTint;
-                petPlate.Bg.color = Color.Lerp(new Color(0.16f, 0.22f, 0.34f, 0.86f), petTint, 0.35f);
+                petPlate.Bg.color = Color.Lerp(Color.white, petTint, 0.20f);
                 float pw = petPlate.Name.preferredWidth;
                 petPlate.Root.sizeDelta = new Vector2(Mathf.Clamp(pw + 34f, 68f, 165f), 24f);
                 petPlate.Dot.rectTransform.anchoredPosition = new Vector2(7f - pw * 0.5f - 10f, 0f);

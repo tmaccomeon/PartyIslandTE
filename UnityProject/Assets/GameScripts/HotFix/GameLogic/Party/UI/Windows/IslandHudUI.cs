@@ -15,11 +15,11 @@ namespace LobbySync.Demo.PartyIsland
     [Window(UILayer.UI, "IslandHudUI")]
     public class IslandHudUI : UIWindow
     {
-        Text _statusText, _rosterText, _chatText, _grabLabel, _hintText, _aerialBtnText, _aerialAltText, _aerialOrbitText, _aerialPhotoText, _envBadgeText, _interactLabel, _quickToyLabel, _shopLabel, _ridePovLabel, _raceMainText, _raceSubText;
+        Text _statusText, _rosterText, _chatText, _grabLabel, _hintText, _aerialBtnText, _aerialAltText, _aerialOrbitText, _aerialPhotoText, _envBadgeText, _interactLabel, _quickToyLabel, _shopLabel, _shopCoinsText, _ridePovLabel, _raceMainText, _raceSubText;
         Image _stallDot, _dashFill, _grabIcon, _weatherIcon, _raceFill;
         InputField _chatField;
-        RectTransform _rosterPanel, _chatPanel, _statusPanel, _gearRect, _aerialRect, _wardrobeRect, _petRect, _shopRect, _homeRect, _photoRect;
-        GameObject _emoteBar, _aerialBar, _photoRestoreBtn, _envPanel, _interactBtn, _quickToyBtn, _ridePovBtn, _raceBanner;
+        RectTransform _rosterPanel, _chatPanel, _statusPanel, _gearRect, _aerialRect, _wardrobeRect, _petRect, _shopRect, _homeRect, _photoRect, _coinBadgeRect;
+        GameObject _emoteBar, _dashBadge, _grabBadge, _aerialBar, _photoRestoreBtn, _envPanel, _interactBtn, _quickToyBtn, _ridePovBtn, _raceBanner;
         readonly Image[] _timeBtnImgs = new Image[4];
         readonly Image[] _weatherBtnImgs = new Image[6];
         bool _touchMode, _wasAerial, _wasPhoto;
@@ -27,7 +27,7 @@ namespace LobbySync.Demo.PartyIsland
         readonly StringBuilder _builder = new StringBuilder();
         string _lastRoster = "";
         readonly List<RectTransform> _layoutPanels = new List<RectTransform>();
-        const string DefaultHint = "WASD 移动 · 空格/二段跳 · Shift 跑 · V 航拍 · M 地图\n右键拖动转视角 · 滚轮缩放 · 回车聊天 · Esc 菜单";
+        const string DefaultHint = "WASD 移动 · 空格 跳/二段跳 · J 冲刺 · K 抓举 · M 地图";
         const string SwimHint = "正在游泳 · WASD 划水前进 · 空格 跃出水面/上岸 · V 航拍";
         const string ShallowHint = "涉水漫步 · 继续前进进入深水游泳 · 空格 跳跃 · V 航拍";
 
@@ -44,10 +44,8 @@ namespace LobbySync.Demo.PartyIsland
             _envBadgeText = FindChildComponent<Text>("m_go_StatusPanel/m_btn_WeatherToggle/m_text_EnvBadge");
             if (_envBadgeText != null)
             {
-                _envBadgeText.color = Color.white;
-                var envOutline = _envBadgeText.GetComponent<Outline>() ?? _envBadgeText.gameObject.AddComponent<Outline>();
-                envOutline.effectColor = new Color(0.05f, 0.11f, 0.24f, 0.88f);
-                envOutline.effectDistance = new Vector2(1.2f, -1.2f);
+                _envBadgeText.color = PartyUIBuilder.Ivory;
+                PartyUIBuilder.ApplyUnifiedTextShadow(_envBadgeText);
             }
             _rosterPanel = (RectTransform)FindChild("m_go_RosterPanel");
             _rosterText = FindChildComponent<Text>("m_go_RosterPanel/m_text_Roster");
@@ -55,7 +53,9 @@ namespace LobbySync.Demo.PartyIsland
             _chatText = FindChildComponent<Text>("m_go_ChatPanel/m_text_Chat");
             _chatField = FindChildComponent<InputField>("m_go_ChatPanel/m_input_Chat");
             _emoteBar = FindChild("m_go_EmoteBar").gameObject;
+            _dashBadge = FindChild("m_go_EmoteBar/m_go_DashBadge")?.gameObject;
             _dashFill = FindChildComponent<Image>("m_go_EmoteBar/m_go_DashBadge/m_img_DashCooldown");
+            _grabBadge = FindChild("m_go_EmoteBar/m_go_GrabBadge")?.gameObject;
             _grabIcon = FindChildComponent<Image>("m_go_EmoteBar/m_go_GrabBadge/m_img_GrabIcon");
             _grabLabel = FindChildComponent<Text>("m_go_EmoteBar/m_go_GrabBadge/m_text_GrabKey");
             _statusPanel = (RectTransform)FindChild("m_go_StatusPanel");
@@ -67,6 +67,8 @@ namespace LobbySync.Demo.PartyIsland
             _homeRect = (RectTransform)FindChild("m_btn_Home");
             _photoRect = (RectTransform)FindChild("m_btn_Photo");
             _shopLabel = _shopRect != null ? FindChildComponent<Text>("m_btn_Shop/m_text_Label") : null;
+            _coinBadgeRect = (RectTransform)(FindChild("m_go_CoinBadge") ?? FindChild("m_btn_Shop/m_go_CoinBadge"));
+            _shopCoinsText = FindChildComponent<Text>("m_go_CoinBadge/m_text_Coins") ?? FindChildComponent<Text>("m_btn_Shop/m_go_CoinBadge/m_text_Coins");
             _aerialBtnText = _aerialRect != null ? FindChildComponent<Text>("m_btn_Aerial/m_text_Label") : null;
             _aerialBar = FindChild("m_go_AerialBar")?.gameObject;
             _aerialAltText = FindChildComponent<Text>("m_go_AerialBar/m_go_AerialDeck/m_text_AerialAlt");
@@ -104,21 +106,30 @@ namespace LobbySync.Demo.PartyIsland
             _raceFill = _raceBanner != null ? FindChildComponent<Image>("m_go_RaceBanner/m_go_RaceBar/m_img_RaceFill") : null;
             if (_raceMainText != null)
             {
+                _raceMainText.verticalOverflow = VerticalWrapMode.Truncate;
                 _raceMainText.resizeTextForBestFit = true;
-                _raceMainText.resizeTextMinSize = 15;
-                _raceMainText.resizeTextMaxSize = 24;
+                _raceMainText.resizeTextMinSize = 12;
+                _raceMainText.resizeTextMaxSize = 19;
             }
             if (_raceSubText != null)
             {
+                _raceSubText.verticalOverflow = VerticalWrapMode.Truncate;
                 _raceSubText.resizeTextForBestFit = true;
-                _raceSubText.resizeTextMinSize = 12;
-                _raceSubText.resizeTextMaxSize = 16;
+                _raceSubText.resizeTextMinSize = 10;
+                _raceSubText.resizeTextMaxSize = 13;
             }
             string[] tNames = { "m_btn_TimeAuto", "m_btn_TimeDay", "m_btn_TimeSunset", "m_btn_TimeNight" };
             for (int i = 0; i < tNames.Length; i++) _timeBtnImgs[i] = FindChildComponent<Image>("m_go_EnvPanel/" + tNames[i]);
             string[] wNames = { "m_btn_WeatherAuto", "m_btn_Weather0", "m_btn_Weather1", "m_btn_Weather2", "m_btn_Weather3", "m_btn_Weather4" };
             for (int i = 0; i < wNames.Length; i++) _weatherBtnImgs[i] = FindChildComponent<Image>("m_go_EnvPanel/" + wNames[i]);
             _hintText = FindChildComponent<Text>("m_go_EmoteBar/m_text_Hint");
+            if (_hintText != null)
+            {
+                _hintText.verticalOverflow = VerticalWrapMode.Truncate;
+                _hintText.resizeTextForBestFit = true;
+                _hintText.resizeTextMinSize = 9;
+                _hintText.resizeTextMaxSize = 12;
+            }
 
             _layoutPanels.Add(_statusPanel);
             _layoutPanels.Add(_gearRect);
@@ -128,6 +139,7 @@ namespace LobbySync.Demo.PartyIsland
             if (_shopRect != null) _layoutPanels.Add(_shopRect);
             if (_homeRect != null) _layoutPanels.Add(_homeRect);
             if (_photoRect != null) _layoutPanels.Add(_photoRect);
+            if (_coinBadgeRect != null && _coinBadgeRect.parent == rectTransform) _layoutPanels.Add(_coinBadgeRect);
             _layoutPanels.Add(_rosterPanel);
             _layoutPanels.Add(_chatPanel);
             _layoutPanels.Add((RectTransform)_emoteBar.transform);
@@ -143,43 +155,51 @@ namespace LobbySync.Demo.PartyIsland
 
             if (_rosterPanel != null)
             {
-                _rosterPanel.anchoredPosition = new Vector2(-24f, -152f);
-                _rosterPanel.sizeDelta = new Vector2(276f, 226f);
+                _rosterPanel.anchoredPosition = new Vector2(-18f, -148f);
+                _rosterPanel.sizeDelta = new Vector2(268f, 208f);
             }
             if (_rosterText != null)
             {
                 _rosterText.fontSize = 16;
-                _rosterText.lineSpacing = 1.12f;
+                _rosterText.lineSpacing = 1.15f;
             }
             if (_chatPanel != null)
             {
-                _chatPanel.anchoredPosition = new Vector2(24f, 326f);
+                _chatPanel.anchoredPosition = new Vector2(18f, 316f);
                 _chatPanel.gameObject.SetActive(false);
             }
             if (_chatField != null && _chatField.placeholder is Text chatPlaceholder)
                 chatPlaceholder.text = "点此输入聊天...";
 
-            void PlacePill(RectTransform r, float x, float y, string label)
+            void PlaceMedallion(RectTransform r, float x, float y, string label)
             {
                 if (r == null) return;
                 r.anchorMin = PartyUIBuilder.TL;
                 r.anchorMax = PartyUIBuilder.TL;
                 r.pivot = PartyUIBuilder.TL;
                 r.anchoredPosition = new Vector2(x, y);
-                r.sizeDelta = new Vector2(104f, 48f);
+                r.sizeDelta = new Vector2(74f, 84f);
                 Text txt = r.Find("m_text_Label")?.GetComponent<Text>();
                 if (txt != null && !string.IsNullOrEmpty(label)) txt.text = label;
             }
 
-            PlacePill(_wardrobeRect, 254f, -136f, "装扮");
-            PlacePill(_shopRect, 364f, -136f, "商场·" + PartySettings.Wallet.Coins + "币");
-            PlacePill(_petRect, 254f, -190f, "萌宠");
-            PlacePill(_homeRect, 364f, -190f, "家园");
-            PlacePill(_photoRect, 254f, -244f, "拍照");
-            PlacePill(_aerialRect, 364f, -244f, "航拍");
+            PlaceMedallion(_wardrobeRect, 252f, -120f, "装扮");
+            PlaceMedallion(_shopRect, 336f, -120f, _shopCoinsText != null ? "商场" : ("商场·" + PartySettings.Wallet.Coins + "币"));
+            PlaceMedallion(_petRect, 420f, -120f, "萌宠");
+            PlaceMedallion(_homeRect, 252f, -212f, "家园");
+            PlaceMedallion(_photoRect, 336f, -212f, "拍照");
+            PlaceMedallion(_aerialRect, 420f, -212f, "航拍");
+            if (_coinBadgeRect != null)
+            {
+                _coinBadgeRect.anchorMin = PartyUIBuilder.TL;
+                _coinBadgeRect.anchorMax = PartyUIBuilder.TL;
+                _coinBadgeRect.pivot = PartyUIBuilder.TL;
+                _coinBadgeRect.anchoredPosition = new Vector2(406f, -28f);
+                _coinBadgeRect.sizeDelta = new Vector2(132f, 48f);
+            }
 
             if (_envPanel != null && _envPanel.transform is RectTransform envRect)
-                envRect.anchoredPosition = new Vector2(20f, -374f);
+                envRect.anchoredPosition = new Vector2(18f, -314f);
             Text envTitle = FindChildComponent<Text>("m_go_EnvPanel/m_text_EnvTitle");
             if (envTitle != null) envTitle.text = "环境调节 · 自由切换时段与天气";
 
@@ -315,15 +335,15 @@ namespace LobbySync.Demo.PartyIsland
 
         public void AddChat(string name, string text, Color color)
         {
-            _chatLines.Add("<color=#" + PartyUIBuilder.Hex(color) + "><b>" + name + "</b></color>：" + text);
-            while (_chatLines.Count > 5) _chatLines.RemoveAt(0);
+            _chatLines.Add("<color=#" + PartyUIBuilder.Hex(color) + ">" + name + "</color>：" + text);
+            while (_chatLines.Count > 6) _chatLines.RemoveAt(0);
             _chatText.text = string.Join("\n", _chatLines);
         }
 
         public void AddSystemLine(string text)
         {
-            _chatLines.Add("<color=#8FD3FF>" + text + "</color>");
-            while (_chatLines.Count > 5) _chatLines.RemoveAt(0);
+            _chatLines.Add("<color=#EBD4A3>" + text + "</color>");
+            while (_chatLines.Count > 6) _chatLines.RemoveAt(0);
             _chatText.text = string.Join("\n", _chatLines);
         }
 
@@ -335,21 +355,21 @@ namespace LobbySync.Demo.PartyIsland
 
             bool running = sync.State == SyncClientState.Running;
             string state = running ? "已同步" : (sync.State == SyncClientState.Recovering ? "追帧中" : "连接中");
-            _statusText.text = "分线 " + (sync.LineId > 0 ? sync.LineId.ToString() : "-") + " · 在线 " + sim.Players.Count + "人\n" +
-                              (sync.Stats.RttMs >= 0 ? sync.Stats.RttMs + " ms" : "- ms") + "　" + state;
+            _statusText.text = "分线 " + (sync.LineId > 0 ? sync.LineId.ToString() : "-") + " · " + sim.Players.Count + "人\n" +
+                              (sync.Stats.RttMs >= 0 ? sync.Stats.RttMs + "ms" : "-ms") + " · " + state;
             _stallDot.color = !running ? PartyUIBuilder.Bad : (sync.Stats.RttMs > 180 ? PartyUIBuilder.Warn : PartyUIBuilder.Good);
 
             _builder.Length = 0;
-            _builder.Append("<b>岛上的玩家</b>　").Append(sim.Players.Count).Append(" 人\n");
+            _builder.Append("<color=#EBD4A3>✦ 联机队伍</color> · ").Append(sim.Players.Count).Append("人\n");
             int shown = 0;
-            for (int i = 0; i < sim.Players.Count && shown < 8; i++, shown++)
+            for (int i = 0; i < sim.Players.Count && shown < 6; i++, shown++)
             {
                 PartyPlayer p = sim.Players[i];
                 _builder.Append("<color=#").Append(PartyUIBuilder.Hex(view.ColorFor(p.Id))).Append(">●</color> ");
-                _builder.Append(p.Id == client.PlayerId ? "<color=#FFD75E><b>" : "<color=#F1F5F9>").Append(client.NameOf(p.Id)).Append(p.Id == client.PlayerId ? "</b></color>" : "</color>");
-                _builder.Append("　<color=#FFC93C>").Append(p.TotalCoins).Append("</color>\n");
+                _builder.Append(p.Id == client.PlayerId ? "<color=#F7DC9C>" : "<color=#F5F0E6>").Append(client.NameOf(p.Id)).Append("</color>");
+                _builder.Append("  <color=#E7BE67>").Append(p.TotalCoins).Append("币</color>\n");
             }
-            if (sim.Players.Count > shown) _builder.Append("…还有 ").Append(sim.Players.Count - shown).Append(" 人");
+            if (sim.Players.Count > shown) _builder.Append("<color=#B6B0A2>…还有 ").Append(sim.Players.Count - shown).Append(" 人</color>");
             string rosterNow = _builder.ToString();
             if (rosterNow != _lastRoster)
             {
@@ -389,6 +409,7 @@ namespace LobbySync.Demo.PartyIsland
                 if (_shopRect != null) _shopRect.gameObject.SetActive(!photo);
                 if (_homeRect != null) _homeRect.gameObject.SetActive(!photo);
                 if (_photoRect != null) _photoRect.gameObject.SetActive(!photo);
+                if (_coinBadgeRect != null) _coinBadgeRect.gameObject.SetActive(!photo);
                 if (photo && _envPanel != null) _envPanel.SetActive(false);
                 // 航拍期间收起玩家榜和聊天面板：避免左下聊天栏与航拍底栏“海拔 XXm”重叠且不遮挡西岛全景
                 if (_rosterPanel != null) _rosterPanel.gameObject.SetActive(!aerial);
@@ -400,8 +421,7 @@ namespace LobbySync.Demo.PartyIsland
             bool showRestore = photo && !suppressHint;
             if (_photoRestoreBtn != null && _photoRestoreBtn.activeSelf != showRestore)
                 _photoRestoreBtn.SetActive(showRestore);
-            bool ridePovVisible = _ridePovBtn != null && _ridePovBtn.activeSelf;
-            if (_aerialBtnText != null) _aerialBtnText.text = aerial ? (_touchMode ? "返回" : "返回 V") : ((_touchMode || ridePovVisible) ? "航拍" : "航拍 V");
+            if (_aerialBtnText != null) _aerialBtnText.text = aerial ? "返回" : "航拍";
             if (aerial && !photo && view != null)
             {
                 if (_aerialAltText != null) _aerialAltText.text = "海拔 " + Mathf.RoundToInt(view.Aerial.Altitude) + "m";
@@ -456,15 +476,13 @@ namespace LobbySync.Demo.PartyIsland
                     bool isHost = PartyHud.Current?.IsHostController == null || PartyHud.Current.IsHostController();
                     envTitle.text = isHost ? "环境调节 · 房主切换将同步给全房成员" : "环境调节 · 由房主同步全房（点击仅本地预览）";
                 }
-                Sprite activeBtn = PartyHud.Catalog?.GetSprite("button_green");
-                Sprite idleBtn = PartyHud.Catalog?.GetSprite("button_grey");
                 int[] tMap = { (int)TimeOfDayPreset.Auto, (int)TimeOfDayPreset.Day, (int)TimeOfDayPreset.Sunset, (int)TimeOfDayPreset.Night };
                 for (int i = 0; i < _timeBtnImgs.Length; i++)
-                    if (_timeBtnImgs[i] != null) _timeBtnImgs[i].sprite = PartyWeatherSource.TimeOverride == tMap[i] ? activeBtn : idleBtn;
+                    if (_timeBtnImgs[i] != null) PartyUIBuilder.SetButtonSprite(_timeBtnImgs[i], PartyWeatherSource.TimeOverride == tMap[i] ? "button_green" : "hud_pill");
                 int[] wMap = { -1, 0, 1, 2, 3, 4 };
                 int activeWeather = PartyWeatherSource.EffectiveUiWeather;
                 for (int i = 0; i < _weatherBtnImgs.Length; i++)
-                    if (_weatherBtnImgs[i] != null) _weatherBtnImgs[i].sprite = activeWeather == wMap[i] ? activeBtn : idleBtn;
+                    if (_weatherBtnImgs[i] != null) PartyUIBuilder.SetButtonSprite(_weatherBtnImgs[i], activeWeather == wMap[i] ? "button_green" : "hud_pill");
             }
         }
 
@@ -475,7 +493,7 @@ namespace LobbySync.Demo.PartyIsland
             if (me == null || body == null) return;
             _dashFill.fillAmount = Mathf.Clamp01(me.DashCooldown / (float)client.Sim.DashCooldownTicks);
             bool carrying = body.Carrying != 0;
-            _grabIcon.color = carrying ? PartyUIBuilder.Gold : Color.white;
+            _grabIcon.color = carrying ? PartyUIBuilder.Gold : PartyUIBuilder.Ivory;
             _grabLabel.text = carrying ? "K 扔出去" : "K 抓举";
 
             InteractOption opt = view != null ? view.CurrentInteract : default;
@@ -504,30 +522,28 @@ namespace LobbySync.Demo.PartyIsland
                 _ridePovLabel.text = isFirstPerson ? (_touchMode ? "切第三视角" : "V 切第三视角") : (_touchMode ? "切第一视角" : "V 切第一视角");
             }
 
-            bool showRaceBanner = camFree && (view.VehicleDriveActive || view.SprintBannerVisible);
+            bool showRaceBanner = camFree && view.VehicleDriveActive;
             if (_raceBanner != null && _raceBanner.activeSelf != showRaceBanner) _raceBanner.SetActive(showRaceBanner);
+            if (_dashBadge != null && _dashBadge.activeSelf == view.VehicleDriveActive) _dashBadge.SetActive(!view.VehicleDriveActive);
+            if (_grabBadge != null && _grabBadge.activeSelf == view.VehicleDriveActive) _grabBadge.SetActive(!view.VehicleDriveActive);
             if (showRaceBanner)
             {
-                string rMain, rSub;
-                float rFill;
-                if (view.VehicleDriveActive)
-                {
-                    view.GetDrivingTelemetry(out rMain, out rSub, out rFill);
-                    if (_raceFill != null) _raceFill.color = rFill > 0.25f ? new Color(0.28f, 0.86f, 1f, 1f) : new Color(1f, 0.56f, 0.22f, 1f);
-                }
-                else
-                {
-                    view.GetSprintTelemetry(out rMain, out rSub, out rFill);
-                    if (_raceFill != null) _raceFill.color = new Color(1f, 0.78f, 0.24f, 1f);
-                }
+                view.GetDrivingTelemetry(out string rMain, out string rSub, out float rFill);
+                if (_raceFill != null) _raceFill.color = rFill > 0.25f ? new Color(0.28f, 0.86f, 1f, 1f) : new Color(1f, 0.56f, 0.22f, 1f);
                 if (_raceMainText != null && _raceMainText.text != rMain) _raceMainText.text = rMain;
                 if (_raceSubText != null && _raceSubText.text != rSub) _raceSubText.text = rSub;
                 if (_raceFill != null) _raceFill.fillAmount = Mathf.Clamp01(rFill);
             }
 
-            if (_shopLabel != null)
+            if (_shopCoinsText != null)
             {
-                string wantShop = (_touchMode ? "商场·" : "商场 G\n") + PartySettings.Wallet.Coins + "币";
+                string wantCoins = PartySettings.Wallet.Coins.ToString();
+                if (_shopCoinsText.text != wantCoins) _shopCoinsText.text = wantCoins;
+                if (_shopLabel != null && _shopLabel.text != "商场") _shopLabel.text = "商场";
+            }
+            else if (_shopLabel != null)
+            {
+                string wantShop = "商场·" + PartySettings.Wallet.Coins + "币";
                 if (_shopLabel.text != wantShop) _shopLabel.text = wantShop;
             }
 
@@ -536,7 +552,7 @@ namespace LobbySync.Demo.PartyIsland
                 string shortName = !string.IsNullOrEmpty(opt.TargetName) && opt.TargetName.Length > 8 ? opt.TargetName.Substring(0, 8) + "…" : opt.TargetName;
                 bool isSlidePov = canRidePov && (me.Ride.Kind == Rides.RideKind.Slide || me.Ride.Kind == Rides.RideKind.WaterSlide);
                 string want = canVehiclePov
-                    ? "W 油门 · S 刹车/倒车 · Shift 氮气 · Space 漂移 · R 扶正 · V 切视角 · F 下车"
+                    ? "W/S 油门刹车 · Shift 氮气 · Space 漂移 · R 扶正 · V 视角 · F 下车"
                     : canRidePov
                     ? (isSlidePov ? "V 切换第一/第三视角 · 拖动环顾四周 · 享受俯冲滑行" : "拖动环顾四周 · V 切换第一/第三视角 · 空格/F 下车")
                     : (showInteract && body.Grounded) ? ("发现 [" + shortName + "] · F 使用 · B 装扮 · G 商场 · H 家园")

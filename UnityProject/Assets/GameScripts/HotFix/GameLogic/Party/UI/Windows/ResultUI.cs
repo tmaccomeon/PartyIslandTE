@@ -61,7 +61,8 @@ namespace LobbySync.Demo.PartyIsland
                 bool mine = rank.PlayerId == client.PlayerId;
                 _podiumImages[i].color = view.ColorFor(rank.PlayerId);
                 _podiumNames[i].text = client.NameOf(rank.PlayerId) + (mine ? "（你）" : "");
-                _podiumNames[i].color = mine ? new Color(0.9f, 0.55f, 0f) : PartyUIBuilder.Ink;
+                _podiumNames[i].color = mine ? new Color(0.76f, 0.44f, 0.08f) : PartyUIBuilder.Ink;
+                PartyUIBuilder.ApplyUnifiedTextShadow(_podiumNames[i]);
                 _podiumScores[i].text = rank.Score + " " + unit;
             }
             _builder.Length = 0;
@@ -70,8 +71,8 @@ namespace LobbySync.Demo.PartyIsland
                 PartyRank rank = sim.Ranking[i];
                 bool mine = rank.PlayerId == client.PlayerId;
                 if (i > 3) _builder.Append("　　");
-                _builder.Append(mine ? "<color=#e68a00><b>" : "").Append("第 ").Append(i + 1).Append(" 名 ").Append(client.NameOf(rank.PlayerId)).Append(' ').Append(rank.Score).Append(' ').Append(unit);
-                _builder.Append(mine ? "</b></color>" : "");
+                _builder.Append(mine ? "<color=#e68a00>" : "").Append("第 ").Append(i + 1).Append(" 名 ").Append(client.NameOf(rank.PlayerId)).Append(' ').Append(rank.Score).Append(' ').Append(unit);
+                _builder.Append(mine ? "</color>" : "");
             }
             _resultList.text = _builder.ToString();
             _resultTitle.text = modeName + " · " + (myRank == 0 ? "你是冠军！" : "本局排名");

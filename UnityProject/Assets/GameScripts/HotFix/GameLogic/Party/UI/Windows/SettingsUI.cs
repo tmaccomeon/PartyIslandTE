@@ -35,7 +35,7 @@ namespace LobbySync.Demo.PartyIsland
             Image image = (Image)button.targetGraphic;
             void Refresh()
             {
-                image.sprite = PartyHud.Catalog.GetSprite(get() ? "button_green" : "button_grey");
+                PartyUIBuilder.SetButtonSprite(image, get() ? "button_green" : "button_grey");
                 label.text = get() ? "开" : "关";
             }
             button.onClick.AddListener(() =>
@@ -79,7 +79,7 @@ namespace LobbySync.Demo.PartyIsland
             var qualityImages = new Image[3];
             void RefreshQuality()
             {
-                for (int i = 0; i < 3; i++) qualityImages[i].sprite = PartyHud.Catalog.GetSprite(i == PartySettings.Quality ? "button" : "button_grey");
+                for (int i = 0; i < 3; i++) PartyUIBuilder.SetButtonSprite(qualityImages[i], i == PartySettings.Quality ? "button" : "button_grey");
             }
             for (int i = 0; i < 3; i++)
             {

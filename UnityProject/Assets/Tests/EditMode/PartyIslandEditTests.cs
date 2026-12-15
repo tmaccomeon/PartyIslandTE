@@ -84,8 +84,42 @@ namespace LobbySync.DemoEditTests
 
             var minimap = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/AssetRaw/UI/MinimapUI.prefab");
             Assert.IsNotNull(minimap, "MinimapUI.prefab 应该已经生成");
-            for (int i = 1; i <= 8; i++)
+            for (int i = 1; i <= 7; i++)
                 Assert.IsNotNull(minimap.transform.Find("m_go_BigPanel/m_rect_Card/m_btn_Warp" + i), "MinimapUI.prefab 缺少全岛传送按钮 m_btn_Warp" + i);
+            Assert.IsNull(minimap.transform.Find("m_go_BigPanel/m_rect_Card/m_btn_Warp8"), "删除田径岛后 MinimapUI.prefab 不应再存在 m_btn_Warp8");
+        }
+
+        [Test]
+        public void 全局UI规范_无加粗字体与冲刺技能命名正确()
+        {
+            string[] guids = UnityEditor.AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/AssetRaw/UI" });
+            Assert.Greater(guids.Length, 0, "Assets/AssetRaw/UI 下应存在 UI Prefab");
+            foreach (string guid in guids)
+            {
+                string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+                if (path.EndsWith("/BattleMainUI.prefab", StringComparison.OrdinalIgnoreCase)) continue; // TEngine 原生遗留示例，非派对小岛窗口
+                var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>(path);
+                if (prefab == null) continue;
+                var texts = prefab.GetComponentsInChildren<UnityEngine.UI.Text>(true);
+                for (int i = 0; i < texts.Length; i++)
+                {
+                    UnityEngine.UI.Text t = texts[i];
+                    Assert.AreEqual(UnityEngine.FontStyle.Normal, t.fontStyle, $"{path}/{t.name} 不应使用加粗字体样式");
+                    string txt = t.text ?? "";
+                    Assert.IsFalse(txt.Contains("<b>") || txt.Contains("</b>"), $"{path}/{t.name} 文本不应包含加粗富文本标签：{txt}");
+                    Assert.IsFalse(txt.Contains("翻滚"), $"{path}/{t.name} 技能命名应统一为冲刺而非翻滚：{txt}");
+                    var shadows = t.GetComponents<UnityEngine.UI.Shadow>();
+                    bool hasEnabledShadow = false;
+                    for (int s = 0; s < shadows.Length; s++)
+                    {
+                        if (shadows[s] is UnityEngine.UI.Outline)
+                            Assert.IsFalse(shadows[s].enabled, $"{path}/{t.name} 应统一使用 Shadow 而非 Outline");
+                        else if (shadows[s].enabled)
+                            hasEnabledShadow = true;
+                    }
+                    Assert.IsTrue(hasEnabledShadow, $"{path}/{t.name} 应启用统一的 Shadow 字体阴影组件");
+                }
+            }
         }
 
         [Test]
@@ -171,10 +205,10 @@ namespace LobbySync.DemoEditTests
             Assert.IsNotNull(UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.AnimationClip>(
                 "Assets/ThirdParty/GmsAssets/Avatar/Clips/CarDriveIdle_loop.anim"), "缺少驾驶坐姿动画 CarDriveIdle_loop.anim");
             Assert.IsNotNull(UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Texture2D>(
-                "Assets/AssetRaw/UI/minimap_base.png"), "缺少八岛小地图底图 minimap_base.png");
+                "Assets/AssetRaw/UI/minimap_base.png"), "缺少七岛小地图底图 minimap_base.png");
             Assert.AreEqual(-124f, LobbySync.Demo.PartyIsland.ParkMinimapMath.WorldMinX);
             Assert.AreEqual(84f, LobbySync.Demo.PartyIsland.ParkMinimapMath.WorldMaxX);
-            Assert.AreEqual(-80f, LobbySync.Demo.PartyIsland.ParkMinimapMath.WorldMinZ);
+            Assert.AreEqual(-58f, LobbySync.Demo.PartyIsland.ParkMinimapMath.WorldMinZ);
             Assert.AreEqual(104f, LobbySync.Demo.PartyIsland.ParkMinimapMath.WorldMaxZ);
 
             var catalog = UnityEditor.AssetDatabase.LoadAssetAtPath<LobbySync.Demo.PartyIsland.PartyCatalog>("Assets/AssetRaw/Configs/PartyCatalog.asset");
@@ -218,18 +252,13 @@ namespace LobbySync.DemoEditTests
             var src = new LobbySync.Demo.PartyIsland.PartyInputSource();
             src.QueueWarp(7);
             var w7 = src.Read(false);
-            Assert.IsTrue((w7.Buttons & LobbySync.Demo.PartyIsland.PartyInput.Warp) != 0, "7号赛跑岛应触发 Warp");
+            Assert.IsTrue((w7.Buttons & LobbySync.Demo.PartyIsland.PartyInput.Warp) != 0, "7号极速赛车岛应触发 Warp");
             Assert.AreEqual(7, w7.Emote, "7号岛 Emote 携带编号应为 7");
 
-            src.QueueWarp(8);
-            var w8 = src.Read(false);
-            Assert.IsTrue((w8.Buttons & LobbySync.Demo.PartyIsland.PartyInput.Warp) != 0, "8号赛车岛应触发 Warp");
-            Assert.AreEqual(8, w8.Emote, "8号岛 Emote 携带编号应为 8");
-
             src.QueueWarp(0);
-            src.QueueWarp(9);
+            src.QueueWarp(8);
             var stale = src.Read(false);
-            Assert.AreEqual(8, stale.Emote, "越界岛号不应覆盖有效队列");
+            Assert.AreEqual(7, stale.Emote, "越界岛号不应覆盖有效队列");
 
             var touches = new LobbySync.Demo.PartyIsland.ScriptedTouchSource { ScreenSize = new UnityEngine.Vector2(1600f, 900f), Dpi = 160f };
             var touchInput = new LobbySync.Demo.PartyIsland.TouchInput(touches) { SuppressEmoteTray = true };
@@ -256,7 +285,6 @@ namespace LobbySync.DemoEditTests
                 new UnityEngine.Rect(-24f, 26f, 48f, 38f),
                 new UnityEngine.Rect(-24f, -54f, 48f, 36f),
                 new UnityEngine.Rect(27f, -52f, 32f, 28f),
-                new UnityEngine.Rect(-82f, -74f, 56f, 48f),
                 new UnityEngine.Rect(-118f, 26f, 96f, 72f)
             };
             for (int deg = 0; deg < 360; deg++)

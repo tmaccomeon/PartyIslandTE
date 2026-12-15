@@ -46,7 +46,6 @@ namespace LobbySync.Demo.PartyIsland
         HomeMailbox,
         PropPianoGuide,
         PropArenaMode,
-        PropSprintRaceStart,
         VehicleBoard,
         VehicleExit
     }
@@ -271,7 +270,7 @@ namespace LobbySync.Demo.PartyIsland
                     };
                 }
             }
-            if (bestSceneProp.Valid && (bestSceneProp.Kind == InteractKind.PropPetHouse || bestSceneProp.Kind == InteractKind.PropWardrobeMirror || bestSceneProp.Kind == InteractKind.PropSprintRaceStart))
+            if (bestSceneProp.Valid && (bestSceneProp.Kind == InteractKind.PropPetHouse || bestSceneProp.Kind == InteractKind.PropWardrobeMirror))
                 return bestSceneProp;
             if (view.TryFindNearestBoardableVehicle(myPos, out int vehIdx, out PartyVehicleController vehCtrl))
             {
@@ -364,8 +363,8 @@ namespace LobbySync.Demo.PartyIsland
                 };
             }
 
-            // 6. 身边跟随的小宠物：按 F 摸摸头冒爱心（赛道竞速期间隐藏免抢占交互栏）
-            if (!view.SprintRaceRunning && view.TryGetPetPosition(client.PlayerId, out Vector3 petPos) && Mathf.Abs(petPos.y - myPos.y) <= 1.6f)
+            // 6. 身边跟随的小宠物：按 F 摸摸头冒爱心
+            if (view.TryGetPetPosition(client.PlayerId, out Vector3 petPos) && Mathf.Abs(petPos.y - myPos.y) <= 1.6f)
             {
                 float pdx = petPos.x - myPos.x, pdz = petPos.z - myPos.z;
                 if (pdx * pdx + pdz * pdz <= 2.65f * 2.65f)
@@ -642,7 +641,7 @@ namespace LobbySync.Demo.PartyIsland
                     PartySettings.RecordQuestProgress(6, 1);
                     Vector3 anchor = dynIdx >= 0 ? view.GetInteractiveProp(dynIdx).Pos : opt.WorldPos;
                     view.StartBalloonScenicRide(anchor);
-                    hud?.Toast("乘坐天空热气球升空俯瞰六岛美景！(按 F 或稍候自动落地)");
+                    hud?.Toast("乘坐天空热气球升空俯瞰七岛美景！(按 F 或稍候自动落地)");
                     break;
                 case InteractKind.PropLamp:
                 {
@@ -726,9 +725,6 @@ namespace LobbySync.Demo.PartyIsland
                         view.PlayUi("click");
                     }
                     break;
-                case InteractKind.PropSprintRaceStart:
-                    view.StartSprintRace(true, hud);
-                    break;
                 case InteractKind.VehicleBoard:
                     view.EnterVehicle(opt.Param, hud);
                     break;
@@ -752,7 +748,6 @@ namespace LobbySync.Demo.PartyIsland
                 case InteractKind.PropMallSell:
                 case InteractKind.PropPianoGuide:
                 case InteractKind.PropArenaMode:
-                case InteractKind.PropSprintRaceStart:
                 case InteractKind.VehicleBoard:
                     return -0.65f;
                 case InteractKind.PropChest:

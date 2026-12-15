@@ -35,6 +35,7 @@ namespace LobbySync.Demo.PartyIsland
             if (root == null) return;
             ApplyIslandHud(root);
             BoostResidualFonts(root);
+            ApplyAllUnifiedShadows(root);
         }
 
         static void ApplyInternal(Transform root, bool skipIfMarked)
@@ -60,6 +61,14 @@ namespace LobbySync.Demo.PartyIsland
 
             if (!IsWindow(root, "NameplateLayer"))
                 BoostResidualFonts(root);
+            ApplyAllUnifiedShadows(root);
+        }
+
+        static void ApplyAllUnifiedShadows(Transform root)
+        {
+            Text[] texts = root.GetComponentsInChildren<Text>(true);
+            for (int i = 0; i < texts.Length; i++)
+                PartyUIBuilder.ApplyUnifiedTextShadow(texts[i]);
         }
 
         static bool IsWindow(Transform root, string windowName)
@@ -73,24 +82,25 @@ namespace LobbySync.Demo.PartyIsland
         {
             const string card = "m_rect_Card";
             Resize(root, card, null, new Vector2(960f, 776f));
-            Resize(root, card + "/m_text_Title", new Vector2(0f, -18f), new Vector2(820f, 68f));
-            SetTextFont(root, card + "/m_text_Title", 58, true, 40);
-            Resize(root, card + "/m_text_Subtitle", new Vector2(0f, -86f), new Vector2(820f, 34f));
-            SetTextFont(root, card + "/m_text_Subtitle", 25, true, 18);
+            Resize(root, card + "/m_img_HeaderBg", Vector2.zero, new Vector2(0f, 118f));
+            Resize(root, card + "/m_text_Title", new Vector2(0f, -14f), new Vector2(820f, 60f));
+            SetTextFont(root, card + "/m_text_Title", 50, true, 36);
+            Resize(root, card + "/m_text_Subtitle", new Vector2(0f, -78f), new Vector2(820f, 32f));
+            SetTextFont(root, card + "/m_text_Subtitle", 23, true, 17);
 
-            Resize(root, card + "/m_input_Name", new Vector2(0f, -130f), new Vector2(820f, 68f));
+            Resize(root, card + "/m_input_Name", new Vector2(0f, -134f), new Vector2(820f, 68f));
             PadInputField(root, card + "/m_input_Name", 28);
 
-            Resize(root, card + "/m_text_ColorLabel", new Vector2(0f, -208f), new Vector2(820f, 32f));
+            Resize(root, card + "/m_text_ColorLabel", new Vector2(0f, -212f), new Vector2(820f, 32f));
             SetTextFont(root, card + "/m_text_ColorLabel", 24, true, 18);
             for (int i = 0; i < 8; i++)
             {
                 string p = card + "/m_btn_Color" + i;
-                Resize(root, p, new Vector2(-308f + i * 88f, -270f), new Vector2(60f, 60f));
+                Resize(root, p, new Vector2(-308f + i * 88f, -272f), new Vector2(60f, 60f));
                 Resize(root, p + "/m_img_Fill", Vector2.zero, new Vector2(48f, 48f));
             }
 
-            Resize(root, card + "/m_text_LookLabel", new Vector2(0f, -326f), new Vector2(820f, 32f));
+            Resize(root, card + "/m_text_LookLabel", new Vector2(0f, -328f), new Vector2(820f, 32f));
             SetTextFont(root, card + "/m_text_LookLabel", 24, true, 18);
             for (int i = 0; i < PartyLook.Count; i++)
             {
@@ -110,20 +120,21 @@ namespace LobbySync.Demo.PartyIsland
 
             const string lanCard = "m_go_LanPanel/m_rect_LanCard";
             Resize(root, lanCard, new Vector2(0f, 4f), new Vector2(960f, 690f));
-            Resize(root, lanCard + "/m_text_LanTitle", new Vector2(32f, -18f), new Vector2(680f, 56f));
-            SetTextFont(root, lanCard + "/m_text_LanTitle", 38, true, 28);
-            Resize(root, lanCard + "/m_btn_LanClose", new Vector2(-22f, -20f), new Vector2(58f, 58f));
-            Resize(root, lanCard + "/m_btn_LanClose/m_img_Icon", null, new Vector2(30f, 30f));
+            Resize(root, lanCard + "/m_img_HeaderBg", Vector2.zero, new Vector2(0f, 80f));
+            Resize(root, lanCard + "/m_text_LanTitle", new Vector2(32f, -14f), new Vector2(680f, 54f));
+            SetTextFont(root, lanCard + "/m_text_LanTitle", 36, true, 26);
+            Resize(root, lanCard + "/m_btn_LanClose", new Vector2(-20f, -11f), new Vector2(58f, 58f));
+            Resize(root, lanCard + "/m_btn_LanClose/m_img_Icon", Vector2.zero, new Vector2(28f, 28f));
 
-            Resize(root, lanCard + "/m_go_LocalIpBar", new Vector2(32f, -84f), new Vector2(896f, 58f));
+            Resize(root, lanCard + "/m_go_LocalIpBar", new Vector2(32f, -92f), new Vector2(896f, 58f));
             SetTextFont(root, lanCard + "/m_go_LocalIpBar/m_text_LocalIp", 23, true, 18);
 
-            Resize(root, lanCard + "/m_text_RoomsLabel", new Vector2(32f, -154f), new Vector2(660f, 44f));
+            Resize(root, lanCard + "/m_text_RoomsLabel", new Vector2(32f, -158f), new Vector2(660f, 44f));
             SetTextFont(root, lanCard + "/m_text_RoomsLabel", 23, true, 18);
-            Resize(root, lanCard + "/m_btn_LanRefresh", new Vector2(-32f, -150f), new Vector2(168f, 52f));
+            Resize(root, lanCard + "/m_btn_LanRefresh", new Vector2(-32f, -154f), new Vector2(168f, 52f));
             SetButtonFont(root, lanCard + "/m_btn_LanRefresh", 24, 20);
 
-            Resize(root, lanCard + "/m_go_RoomList", new Vector2(32f, -210f), new Vector2(896f, 286f));
+            Resize(root, lanCard + "/m_go_RoomList", new Vector2(32f, -214f), new Vector2(896f, 282f));
             SetTextFont(root, lanCard + "/m_go_RoomList/m_text_LanEmpty", 22, true, 18);
             for (int i = 0; i < 4; i++)
             {
@@ -144,39 +155,94 @@ namespace LobbySync.Demo.PartyIsland
 
         static void ApplyIslandHud(Transform root)
         {
-            Resize(root, "m_go_StatusPanel", new Vector2(20f, -16f), new Vector2(416f, 112f));
-            Resize(root, "m_go_StatusPanel/m_text_Status", new Vector2(54f, -12f), new Vector2(188f, 88f));
-            SetTextFont(root, "m_go_StatusPanel/m_text_Status", 22, true, 17, 1.2f);
+            Resize(root, "m_go_StatusPanel", new Vector2(18f, -14f), new Vector2(376f, 84f));
+            Resize(root, "m_go_StatusPanel/m_img_PeopleIcon", new Vector2(16f, -15f), new Vector2(22f, 22f));
+            Resize(root, "m_go_StatusPanel/m_img_PingIcon", new Vector2(16f, -47f), new Vector2(22f, 22f));
+            Resize(root, "m_go_StatusPanel/m_text_Status", new Vector2(46f, -8f), new Vector2(174f, 68f));
+            SetTextFont(root, "m_go_StatusPanel/m_text_Status", 20, true, 16, 1.15f);
+            Resize(root, "m_go_StatusPanel/m_img_StallDot", new Vector2(222f, -17f), new Vector2(12f, 12f));
 
             const string wToggle = "m_go_StatusPanel/m_btn_WeatherToggle";
-            Resize(root, wToggle, new Vector2(-10f, -46f), new Vector2(148f, 54f));
-            Resize(root, wToggle + "/m_img_WeatherIcon", new Vector2(-48f, 2f), new Vector2(26f, 26f));
-            Resize(root, wToggle + "/m_text_EnvBadge", new Vector2(18f, 2f), new Vector2(96f, 44f));
-            SetTextFont(root, wToggle + "/m_text_EnvBadge", 21, true, 17);
+            Resize(root, wToggle, new Vector2(-10f, -16f), new Vector2(128f, 52f));
+            Resize(root, wToggle + "/m_img_WeatherIcon", new Vector2(-42f, 0f), new Vector2(24f, 24f));
+            Resize(root, wToggle + "/m_text_EnvBadge", new Vector2(14f, 0f), new Vector2(86f, 40f));
+            SetTextFont(root, wToggle + "/m_text_EnvBadge", 19, true, 15);
 
-            Resize(root, "m_btn_Gear", new Vector2(-20f, -20f), new Vector2(84f, 78f));
-            Resize(root, "m_btn_Gear/m_img_Icon", null, new Vector2(44f, 44f));
-
-            void PlacePill(string path, float x, float y, float width, int fontSize, int minSize)
+            void StyleMedallion(string path, Vector2 anchor, Vector2 pos, float w, float h, float medSize, float iconSize)
             {
                 RectTransform r = FindRect(root, path);
                 if (r == null) return;
-                r.anchorMin = PartyUIBuilder.TL;
-                r.anchorMax = PartyUIBuilder.TL;
-                r.pivot = PartyUIBuilder.TL;
-                r.anchoredPosition = new Vector2(x, y);
-                r.sizeDelta = new Vector2(width, 60f);
-                SetButtonFont(root, path, fontSize, minSize, 1.05f, new Vector2(6f, 6f), new Vector2(-6f, -3f));
+                r.anchorMin = anchor;
+                r.anchorMax = anchor;
+                r.pivot = anchor;
+                r.anchoredPosition = pos;
+                r.sizeDelta = new Vector2(w, h);
+                Resize(r, "m_img_Medallion", Vector2.zero, new Vector2(medSize, medSize));
+                Resize(r, "m_img_Icon", new Vector2(0f, -medSize * 0.5f), new Vector2(iconSize, iconSize));
+                Resize(r, "m_img_LabelBg", Vector2.zero, new Vector2(w + 4f, 26f));
+                Resize(r, "m_text_Label", Vector2.zero, new Vector2(w + 6f, 24f));
+                SetTextFont(r, "m_text_Label", 20, true, 14);
+                SetTextOverflowTruncate(r, "m_text_Label");
             }
 
-            PlacePill("m_btn_Wardrobe", 254f, -138f, 132f, 26, 20);
-            PlacePill("m_btn_Shop", 394f, -138f, 148f, 22, 17);
-            PlacePill("m_btn_Pet", 254f, -206f, 132f, 26, 20);
-            PlacePill("m_btn_Home", 394f, -206f, 148f, 26, 20);
-            PlacePill("m_btn_Photo", 254f, -274f, 132f, 26, 20);
-            PlacePill("m_btn_Aerial", 394f, -274f, 148f, 26, 20);
+            // 右上菜单勋章与 TouchControlsUI 聊天/地图保持 112×112 居中大字体完全对称
+            RectTransform gearRt = FindRect(root, "m_btn_Gear");
+            if (gearRt != null)
+            {
+                gearRt.anchorMin = PartyUIBuilder.TR;
+                gearRt.anchorMax = PartyUIBuilder.TR;
+                gearRt.pivot = PartyUIBuilder.TR;
+                gearRt.anchoredPosition = new Vector2(-18f, -18f);
+                gearRt.sizeDelta = new Vector2(112f, 112f);
+                RectTransform gMed = FindRect(gearRt, "m_img_Medallion");
+                if (gMed != null) { gMed.anchorMin = PartyUIBuilder.CC; gMed.anchorMax = PartyUIBuilder.CC; gMed.pivot = PartyUIBuilder.CC; gMed.anchoredPosition = Vector2.zero; gMed.sizeDelta = new Vector2(112f, 112f); }
+                RectTransform gIco = FindRect(gearRt, "m_img_Icon");
+                if (gIco != null)
+                {
+                    gIco.anchorMin = PartyUIBuilder.CC; gIco.anchorMax = PartyUIBuilder.CC; gIco.pivot = PartyUIBuilder.CC; gIco.anchoredPosition = Vector2.zero; gIco.sizeDelta = new Vector2(54f, 54f);
+                    Image gIcoImg = gIco.GetComponent<Image>();
+                    if (gIcoImg != null) gIcoImg.color = new Color(0.95f, 0.88f, 0.72f, 0.28f);
+                }
+                Transform gLblBg = gearRt.Find("m_img_LabelBg");
+                if (gLblBg != null) gLblBg.gameObject.SetActive(false);
+                RectTransform gLbl = FindRect(gearRt, "m_text_Label");
+                if (gLbl != null) { gLbl.anchorMin = PartyUIBuilder.CC; gLbl.anchorMax = PartyUIBuilder.CC; gLbl.pivot = PartyUIBuilder.CC; gLbl.anchoredPosition = Vector2.zero; gLbl.sizeDelta = new Vector2(104f, 48f); }
+                SetTextFont(gearRt, "m_text_Label", 30, true, 24);
+                SetTextOverflowTruncate(gearRt, "m_text_Label");
+            }
 
-            Resize(root, "m_go_EnvPanel", new Vector2(20f, -374f), new Vector2(496f, 174f));
+            StyleMedallion("m_btn_Wardrobe", PartyUIBuilder.TL, new Vector2(252f, -116f), 78f, 88f, 62f, 32f);
+            StyleMedallion("m_btn_Shop", PartyUIBuilder.TL, new Vector2(340f, -116f), 78f, 88f, 62f, 32f);
+            StyleMedallion("m_btn_Pet", PartyUIBuilder.TL, new Vector2(428f, -116f), 78f, 88f, 62f, 32f);
+            StyleMedallion("m_btn_Home", PartyUIBuilder.TL, new Vector2(252f, -218f), 78f, 88f, 62f, 32f);
+            StyleMedallion("m_btn_Photo", PartyUIBuilder.TL, new Vector2(340f, -218f), 78f, 88f, 62f, 32f);
+            StyleMedallion("m_btn_Aerial", PartyUIBuilder.TL, new Vector2(428f, -218f), 78f, 88f, 62f, 32f);
+
+            RectTransform coinBadgeRt = FindRect(root, "m_go_CoinBadge");
+            if (coinBadgeRt != null)
+            {
+                coinBadgeRt.anchorMin = PartyUIBuilder.TL;
+                coinBadgeRt.anchorMax = PartyUIBuilder.TL;
+                coinBadgeRt.pivot = PartyUIBuilder.TL;
+                coinBadgeRt.anchoredPosition = new Vector2(406f, -28f);
+                coinBadgeRt.sizeDelta = new Vector2(132f, 48f);
+                RectTransform cIco = FindRect(coinBadgeRt, "m_img_CoinIco");
+                if (cIco != null)
+                {
+                    cIco.anchoredPosition = new Vector2(24f, 0f);
+                    cIco.sizeDelta = new Vector2(26f, 26f);
+                }
+                RectTransform cTxt = FindRect(coinBadgeRt, "m_text_Coins");
+                if (cTxt != null)
+                {
+                    cTxt.anchoredPosition = new Vector2(44f, 0f);
+                    cTxt.sizeDelta = new Vector2(78f, 36f);
+                }
+                SetTextFont(coinBadgeRt, "m_text_Coins", 22, true, 15);
+                SetTextOverflowTruncate(coinBadgeRt, "m_text_Coins");
+            }
+
+            Resize(root, "m_go_EnvPanel", new Vector2(18f, -314f), new Vector2(480f, 166f));
             Resize(root, "m_go_EnvPanel/m_text_EnvTitle", new Vector2(0f, -10f), new Vector2(468f, 28f));
             SetTextFont(root, "m_go_EnvPanel/m_text_EnvTitle", 20, true, 15);
             string[] timeBtns = { "m_btn_TimeAuto", "m_btn_TimeDay", "m_btn_TimeSunset", "m_btn_TimeNight" };
@@ -240,7 +306,7 @@ namespace LobbySync.Demo.PartyIsland
         static void ApplyTouchControls(Transform root)
         {
             const string safe = "m_rect_SafeArea";
-            SetButtonFont(root, safe + "/m_go_Actions/m_btn_Jump", 40, 30, 1.05f, new Vector2(4f, 4f), new Vector2(-4f, -4f));
+            SetButtonFont(root, safe + "/m_go_Actions/m_btn_Jump", 36, 22, 1.05f, new Vector2(6f, 4f), new Vector2(-6f, -4f));
             SetButtonFont(root, safe + "/m_go_Actions/m_btn_Dash", 28, 18, 0.95f, new Vector2(4f, 4f), new Vector2(-4f, -4f));
             SetButtonFont(root, safe + "/m_go_Actions/m_btn_Grab", 30, 24, 1.05f, new Vector2(4f, 4f), new Vector2(-4f, -4f));
             SetButtonFont(root, safe + "/m_go_Actions/m_btn_Emote", 30, 24, 1.05f, new Vector2(4f, 4f), new Vector2(-4f, -4f));
@@ -250,14 +316,14 @@ namespace LobbySync.Demo.PartyIsland
             for (int i = 1; i <= 4; i++)
             {
                 string ep = safe + "/m_go_Actions/m_go_EmoteTray/m_btn_Emote" + i;
-                Resize(root, ep + "/m_img_Icon", new Vector2(0f, 14f), new Vector2(44f, 44f));
-                SetButtonFont(root, ep, 23, 18, 1.05f, new Vector2(4f, 8f), new Vector2(-4f, -62f));
+                Resize(root, ep + "/m_img_Icon", new Vector2(0f, 17f), new Vector2(40f, 40f));
+                SetButtonFont(root, ep, 20, 16, 1.05f, new Vector2(8f, 16f), new Vector2(-8f, -56f));
             }
         }
 
         static void ApplyMinimap(Transform root)
         {
-            Resize(root, "m_go_MiniPanel", new Vector2(20f, -138f), null);
+            Resize(root, "m_go_MiniPanel", new Vector2(18f, -120f), null);
             Transform miniPanel = root.Find("m_go_MiniPanel");
             Transform hintT = root.Find("m_go_MiniPanel/m_text_MiniHint");
             if (miniPanel != null && hintT != null && miniPanel.Find("m_img_MiniHintBg") == null)
@@ -273,55 +339,53 @@ namespace LobbySync.Demo.PartyIsland
                 bgRt.anchoredPosition = new Vector2(-8f, 6f);
                 bgRt.sizeDelta = new Vector2(84f, 28f);
                 var bgImg = bgGo.AddComponent<Image>();
-                Sprite panelSprite = PartyHud.Catalog?.GetSprite("panel");
+                Sprite panelSprite = PartyHud.Catalog?.GetSprite("hud_pill") ?? PartyHud.Catalog?.GetSprite("panel");
                 if (panelSprite != null)
                 {
                     bgImg.sprite = panelSprite;
                     bgImg.type = Image.Type.Sliced;
                 }
-                bgImg.color = new Color(0.06f, 0.14f, 0.28f, 0.86f);
+                bgImg.color = Color.white;
                 bgImg.raycastTarget = false;
             }
-            Resize(root, "m_go_MiniPanel/m_text_MiniHint", new Vector2(-8f, 6f), new Vector2(84f, 28f));
-            SetTextFont(root, "m_go_MiniPanel/m_text_MiniHint", 19, true, 15);
+            Resize(root, "m_go_MiniPanel/m_img_MiniHintBg", new Vector2(-8f, 6f), new Vector2(96f, 30f));
+            Resize(root, "m_go_MiniPanel/m_text_MiniHint", new Vector2(-8f, 6f), new Vector2(96f, 30f));
+            SetTextFont(root, "m_go_MiniPanel/m_text_MiniHint", 18, true, 14);
             Text hintLbl = hintT != null ? hintT.GetComponent<Text>() : null;
             if (hintLbl != null)
-            {
                 hintLbl.alignment = TextAnchor.MiddleCenter;
-                StrengthenOutline(hintLbl);
-            }
 
             const string card = "m_go_BigPanel/m_rect_Card";
             Resize(root, card, null, new Vector2(900f, 820f));
-            Resize(root, card + "/m_text_Title", new Vector2(-32f, -14f), new Vector2(760f, 48f));
+            Resize(root, card + "/m_img_HeaderBg", Vector2.zero, new Vector2(0f, 82f));
+            Resize(root, card + "/m_text_Title", new Vector2(-32f, -16f), new Vector2(760f, 48f));
             SetTextFont(root, card + "/m_text_Title", 27, true, 20);
-            Resize(root, card + "/m_btn_BigClose", new Vector2(-16f, -12f), new Vector2(60f, 60f));
-            Resize(root, card + "/m_btn_BigClose/m_img_Icon", new Vector2(0f, 2f), new Vector2(32f, 32f));
+            Resize(root, card + "/m_btn_BigClose", new Vector2(-16f, -11f), new Vector2(58f, 58f));
+            Resize(root, card + "/m_btn_BigClose/m_img_Icon", Vector2.zero, new Vector2(28f, 28f));
 
             const string bigMap = card + "/m_go_BigMap";
             Resize(root, bigMap, new Vector2(0f, 152f), null);
-            for (int i = 0; i < 32; i++)
-            {
-                RectTransform lbl = FindRect(root, bigMap + "/BigLabel_" + i);
-                if (lbl == null) break;
-                lbl.sizeDelta = new Vector2(108f, 22f);
-                SetTextFont(lbl, 15, true, 12);
-                StrengthenOutline(lbl.GetComponent<Text>());
-            }
             for (int i = 0; i < 16; i++)
             {
-                RectTransform mlbl = FindRect(root, bigMap + "/MainLabel_" + i);
-                if (mlbl == null) break;
-                mlbl.sizeDelta = new Vector2(128f, 24f);
-                SetTextFont(mlbl, 16, true, 13);
-                StrengthenOutline(mlbl.GetComponent<Text>());
+                RectTransform lbl = FindRect(root, bigMap + "/BigLabel_" + i);
+                if (lbl != null) lbl.gameObject.SetActive(false);
             }
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < 10; i++)
             {
-                int row = i / 4;
-                int col = i % 4;
+                RectTransform tagBg = FindRect(root, bigMap + "/MainTagBg_" + i);
+                if (tagBg != null) tagBg.sizeDelta = new Vector2(114f, 28f);
+                RectTransform mlbl = FindRect(root, bigMap + "/MainLabel_" + i);
+                if (mlbl == null) continue;
+                mlbl.sizeDelta = new Vector2(108f, 26f);
+                SetTextFont(mlbl, 17, true, 14);
+            }
+            for (int i = 0; i < 7; i++)
+            {
+                int row = i < 4 ? 0 : 1;
+                int col = i < 4 ? i : i - 4;
+                float wx = row == 0 ? (col - 1.5f) * 204f : (col - 1.0f) * 204f;
                 string wp = card + "/m_btn_Warp" + (i + 1);
-                Resize(root, wp, new Vector2((col - 1.5f) * 204f, row == 0 ? 82f : 18f), new Vector2(192f, 56f));
+                Resize(root, wp, new Vector2(wx, row == 0 ? 80f : 16f), new Vector2(192f, 54f));
                 SetButtonFont(root, wp, 22, 18);
             }
         }
@@ -341,15 +405,16 @@ namespace LobbySync.Demo.PartyIsland
 
             const string card = "m_rect_Card";
             Resize(root, card, new Vector2(-18f, 0f), new Vector2(860f, 816f));
-            Resize(root, card + "/m_text_Title", new Vector2(24f, -14f), new Vector2(620f, 54f));
-            SetTextFont(root, card + "/m_text_Title", 38, true, 28);
-            Resize(root, card + "/m_btn_Close", new Vector2(-16f, -14f), new Vector2(60f, 60f));
-            Resize(root, card + "/m_btn_Close/m_img_Icon", new Vector2(0f, 2f), new Vector2(32f, 32f));
+            Resize(root, card + "/m_img_HeaderBg", Vector2.zero, new Vector2(0f, 76f));
+            Resize(root, card + "/m_text_Title", new Vector2(24f, -12f), new Vector2(620f, 52f));
+            SetTextFont(root, card + "/m_text_Title", 36, true, 26);
+            Resize(root, card + "/m_btn_Close", new Vector2(-16f, -10f), new Vector2(56f, 56f));
+            Resize(root, card + "/m_btn_Close/m_img_Icon", Vector2.zero, new Vector2(26f, 26f));
 
             for (int i = 0; i < 7; i++)
             {
                 string p = card + "/m_btn_Tab" + i;
-                Resize(root, p, new Vector2(20f + i * 118f, -74f), new Vector2(114f, 58f));
+                Resize(root, p, new Vector2(20f + i * 118f, -82f), new Vector2(114f, 56f));
                 SetButtonFont(root, p, 23, 18);
             }
             for (int i = 0; i < 12; i++)
@@ -414,10 +479,11 @@ namespace LobbySync.Demo.PartyIsland
 
             const string card = "m_rect_Card";
             Resize(root, card, new Vector2(-18f, 0f), new Vector2(840f, 790f));
-            Resize(root, card + "/m_text_Title", new Vector2(24f, -14f), new Vector2(620f, 54f));
-            SetTextFont(root, card + "/m_text_Title", 38, true, 28);
-            Resize(root, card + "/m_btn_Close", new Vector2(-16f, -16f), new Vector2(60f, 60f));
-            Resize(root, card + "/m_btn_Close/m_img_Icon", new Vector2(0f, 2f), new Vector2(32f, 32f));
+            Resize(root, card + "/m_img_HeaderBg", Vector2.zero, new Vector2(0f, 76f));
+            Resize(root, card + "/m_text_Title", new Vector2(24f, -12f), new Vector2(620f, 52f));
+            SetTextFont(root, card + "/m_text_Title", 36, true, 26);
+            Resize(root, card + "/m_btn_Close", new Vector2(-16f, -10f), new Vector2(56f, 56f));
+            Resize(root, card + "/m_btn_Close/m_img_Icon", Vector2.zero, new Vector2(26f, 26f));
 
             Resize(root, card + "/m_text_PetListLabel", new Vector2(24f, -82f), new Vector2(780f, 34f));
             SetTextFont(root, card + "/m_text_PetListLabel", 24, true, 18);
@@ -458,25 +524,26 @@ namespace LobbySync.Demo.PartyIsland
         {
             const string card = "m_rect_Card";
             Resize(root, card, null, new Vector2(1240f, 796f));
-            Resize(root, card + "/m_text_Title", new Vector2(24f, -14f), new Vector2(740f, 52f));
+            Resize(root, card + "/m_img_HeaderBg", Vector2.zero, new Vector2(0f, 76f));
+            Resize(root, card + "/m_text_Title", new Vector2(24f, -12f), new Vector2(740f, 52f));
             SetTextFont(root, card + "/m_text_Title", 34, true, 24);
 
-            Resize(root, card + "/m_go_CoinPill", new Vector2(-94f, -14f), new Vector2(260f, 54f));
+            Resize(root, card + "/m_go_CoinPill", new Vector2(-88f, -11f), new Vector2(260f, 54f));
             Resize(root, card + "/m_go_CoinPill/m_img_CoinIco", new Vector2(14f, -10f), new Vector2(34f, 34f));
             Resize(root, card + "/m_go_CoinPill/m_text_Coins", new Vector2(50f, -5f), new Vector2(200f, 44f));
             SetTextFont(root, card + "/m_go_CoinPill/m_text_Coins", 25, true, 19);
-            StrengthenOutline(root.Find(card + "/m_go_CoinPill/m_text_Coins")?.GetComponent<Text>());
+            PartyUIBuilder.ApplyUnifiedTextShadow(root.Find(card + "/m_go_CoinPill/m_text_Coins")?.GetComponent<Text>());
 
-            Resize(root, card + "/m_btn_Close", new Vector2(-18f, -14f), new Vector2(60f, 60f));
-            Resize(root, card + "/m_btn_Close/m_img_Icon", new Vector2(0f, 2f), new Vector2(32f, 32f));
+            Resize(root, card + "/m_btn_Close", new Vector2(-16f, -10f), new Vector2(56f, 56f));
+            Resize(root, card + "/m_btn_Close/m_img_Icon", Vector2.zero, new Vector2(26f, 26f));
 
             for (int i = 0; i < 3; i++)
             {
                 string p = card + "/m_btn_Mode" + i;
-                Resize(root, p, new Vector2(24f + i * 232f, -76f), new Vector2(220f, 58f));
+                Resize(root, p, new Vector2(24f + i * 232f, -82f), new Vector2(220f, 54f));
                 SetButtonFont(root, p, 25, 20);
             }
-            Resize(root, card + "/m_text_ModeTip", new Vector2(730f, -76f), new Vector2(486f, 54f));
+            Resize(root, card + "/m_text_ModeTip", new Vector2(730f, -82f), new Vector2(486f, 52f));
             SetTextFont(root, card + "/m_text_ModeTip", 20, true, 16);
 
             Resize(root, card + "/m_go_CatRow", new Vector2(24f, -142f), new Vector2(800f, 54f));
@@ -524,7 +591,7 @@ namespace LobbySync.Demo.PartyIsland
             SetTextFont(root, top + "/m_text_HomeTitle", 25, true, 18);
             Resize(root, top + "/m_go_CoinsPill", new Vector2(360f, -11f), new Vector2(168f, 52f));
             SetTextFont(root, top + "/m_go_CoinsPill/m_text_HomeCoins", 22, true, 17);
-            StrengthenOutline(root.Find(top + "/m_go_CoinsPill/m_text_HomeCoins")?.GetComponent<Text>());
+            PartyUIBuilder.ApplyUnifiedTextShadow(root.Find(top + "/m_go_CoinsPill/m_text_HomeCoins")?.GetComponent<Text>());
             Resize(root, top + "/m_btn_OrbitLeft", new Vector2(538f, -10f), new Vector2(96f, 54f));
             SetButtonFont(root, top + "/m_btn_OrbitLeft", 23, 19);
             Resize(root, top + "/m_btn_OrbitRight", new Vector2(642f, -10f), new Vector2(96f, 54f));
@@ -579,10 +646,10 @@ namespace LobbySync.Demo.PartyIsland
             {
                 string cp = itemRow + "/m_btn_Card" + i;
                 Resize(root, cp, new Vector2(60f + i * 178f, -6f), new Vector2(172f, 186f));
-                Resize(root, cp + "/m_img_ZonePill", new Vector2(8f, -8f), new Vector2(62f, 28f));
-                SetTextFont(root, cp + "/m_img_ZonePill/m_text_Zone", 19, true, 14);
+                Resize(root, cp + "/m_img_ZonePill", new Vector2(8f, -8f), new Vector2(74f, 32f));
+                SetTextFont(root, cp + "/m_img_ZonePill/m_text_Zone", 17, true, 13);
+                SetRectOffsets(root, cp + "/m_img_ZonePill/m_text_Zone", new Vector2(6f, 2f), new Vector2(-6f, -2f));
                 SetTextOverflowTruncate(root, cp + "/m_img_ZonePill/m_text_Zone");
-                StrengthenOutline(root.Find(cp + "/m_img_ZonePill/m_text_Zone")?.GetComponent<Text>());
                 Resize(root, cp + "/m_text_Copy", new Vector2(-8f, -8f), new Vector2(82f, 28f));
                 SetTextFont(root, cp + "/m_text_Copy", 19, true, 14);
                 SetTextOverflowTruncate(root, cp + "/m_text_Copy");
@@ -594,7 +661,7 @@ namespace LobbySync.Demo.PartyIsland
                 SetTextFont(root, cp + "/m_img_StatusBar/m_text_Price", 19, true, 15);
                 SetRectOffsets(root, cp + "/m_img_StatusBar/m_text_Price", new Vector2(6f, 6f), new Vector2(-6f, -3f));
                 SetTextOverflowTruncate(root, cp + "/m_img_StatusBar/m_text_Price");
-                StrengthenOutline(root.Find(cp + "/m_img_StatusBar/m_text_Price")?.GetComponent<Text>());
+                PartyUIBuilder.ApplyUnifiedTextShadow(root.Find(cp + "/m_img_StatusBar/m_text_Price")?.GetComponent<Text>());
             }
 
             const string styleRow = dock + "/m_go_StyleRow";
@@ -644,18 +711,19 @@ namespace LobbySync.Demo.PartyIsland
         {
             const string card = "m_rect_Card";
             Resize(root, card, null, new Vector2(1120f, 740f));
-            Resize(root, card + "/m_text_Title", new Vector2(28f, -14f), new Vector2(720f, 52f));
+            Resize(root, card + "/m_img_HeaderBg", Vector2.zero, new Vector2(0f, 74f));
+            Resize(root, card + "/m_text_Title", new Vector2(28f, -12f), new Vector2(720f, 50f));
             SetTextFont(root, card + "/m_text_Title", 34, true, 24);
-            Resize(root, card + "/m_btn_Close", new Vector2(-18f, -16f), new Vector2(60f, 60f));
-            Resize(root, card + "/m_btn_Close/m_img_Icon", new Vector2(0f, 2f), new Vector2(32f, 32f));
+            Resize(root, card + "/m_btn_Close", new Vector2(-16f, -9f), new Vector2(56f, 56f));
+            Resize(root, card + "/m_btn_Close/m_img_Icon", Vector2.zero, new Vector2(26f, 26f));
 
-            Resize(root, card + "/m_text_Score", new Vector2(32f, -74f), new Vector2(230f, 40f));
+            Resize(root, card + "/m_text_Score", new Vector2(32f, -80f), new Vector2(230f, 38f));
             SetTextFont(root, card + "/m_text_Score", 26, true, 20);
-            Resize(root, card + "/m_text_Combo", new Vector2(272f, -74f), new Vector2(210f, 40f));
+            Resize(root, card + "/m_text_Combo", new Vector2(272f, -80f), new Vector2(210f, 38f));
             SetTextFont(root, card + "/m_text_Combo", 26, true, 20);
-            Resize(root, card + "/m_text_Timer", new Vector2(492f, -74f), new Vector2(260f, 40f));
+            Resize(root, card + "/m_text_Timer", new Vector2(492f, -80f), new Vector2(260f, 38f));
             SetTextFont(root, card + "/m_text_Timer", 26, true, 20);
-            Resize(root, card + "/m_text_Best", new Vector2(-32f, -74f), new Vector2(280f, 40f));
+            Resize(root, card + "/m_text_Best", new Vector2(-32f, -80f), new Vector2(280f, 38f));
             SetTextFont(root, card + "/m_text_Best", 26, true, 20);
 
             Resize(root, card + "/m_text_Feedback", new Vector2(0f, -124f), new Vector2(1040f, 40f));
@@ -687,18 +755,19 @@ namespace LobbySync.Demo.PartyIsland
         {
             const string card = "m_rect_Card";
             Resize(root, card, null, new Vector2(1160f, 740f));
-            Resize(root, card + "/m_text_Title", new Vector2(28f, -14f), new Vector2(720f, 52f));
+            Resize(root, card + "/m_img_HeaderBg", Vector2.zero, new Vector2(0f, 74f));
+            Resize(root, card + "/m_text_Title", new Vector2(28f, -12f), new Vector2(720f, 50f));
             SetTextFont(root, card + "/m_text_Title", 34, true, 24);
 
-            Resize(root, card + "/m_go_CoinPill", new Vector2(-94f, -14f), new Vector2(260f, 54f));
+            Resize(root, card + "/m_go_CoinPill", new Vector2(-88f, -10f), new Vector2(260f, 54f));
             Resize(root, card + "/m_go_CoinPill/m_img_CoinIco", new Vector2(14f, -10f), new Vector2(34f, 34f));
             Resize(root, card + "/m_go_CoinPill/m_text_Coins", new Vector2(50f, -5f), new Vector2(200f, 44f));
             SetTextFont(root, card + "/m_go_CoinPill/m_text_Coins", 25, true, 19);
 
-            Resize(root, card + "/m_btn_Close", new Vector2(-18f, -14f), new Vector2(60f, 60f));
-            Resize(root, card + "/m_btn_Close/m_img_Icon", new Vector2(0f, 2f), new Vector2(32f, 32f));
+            Resize(root, card + "/m_btn_Close", new Vector2(-16f, -9f), new Vector2(56f, 56f));
+            Resize(root, card + "/m_btn_Close/m_img_Icon", Vector2.zero, new Vector2(26f, 26f));
 
-            Resize(root, card + "/m_text_Summary", new Vector2(28f, -76f), new Vector2(1100f, 40f));
+            Resize(root, card + "/m_text_Summary", new Vector2(28f, -80f), new Vector2(1100f, 38f));
             SetTextFont(root, card + "/m_text_Summary", 24, true, 18);
 
             for (int i = 0; i < 6; i++)
@@ -733,10 +802,11 @@ namespace LobbySync.Demo.PartyIsland
             var cardRect = (RectTransform)card;
             cardRect.sizeDelta = new Vector2(920f, 796f);
 
-            Resize(root, "m_rect_Card/m_text_Title", new Vector2(0f, -20f), new Vector2(820f, 58f));
-            SetTextFont(root, "m_rect_Card/m_text_Title", 42, true, 30);
-            Resize(root, "m_rect_Card/m_btn_Close", new Vector2(-18f, -16f), new Vector2(66f, 62f));
-            Resize(root, "m_rect_Card/m_btn_Close/m_img_Icon", new Vector2(0f, 4f), new Vector2(34f, 34f));
+            Resize(root, "m_rect_Card/m_img_HeaderBg", Vector2.zero, new Vector2(0f, 84f));
+            Resize(root, "m_rect_Card/m_text_Title", new Vector2(0f, -16f), new Vector2(760f, 54f));
+            SetTextFont(root, "m_rect_Card/m_text_Title", 40, true, 28);
+            Resize(root, "m_rect_Card/m_btn_Close", new Vector2(-18f, -13f), new Vector2(58f, 58f));
+            Resize(root, "m_rect_Card/m_btn_Close/m_img_Icon", Vector2.zero, new Vector2(28f, 28f));
 
             for (int i = 0; i < card.childCount; i++)
             {
@@ -757,8 +827,9 @@ namespace LobbySync.Demo.PartyIsland
                 if (srt == null) continue;
                 srt.anchoredPosition = new Vector2(360f, srt.anchoredPosition.y);
                 srt.sizeDelta = new Vector2(476f, 44f);
-                Resize(srt, "HandleArea/Handle", null, new Vector2(32f, 32f));
-                Resize(srt, "HandleArea/Handle/Dot", null, new Vector2(24f, 24f));
+                Resize(srt, "HandleArea/Handle", null, new Vector2(36f, 0f));
+                Resize(srt, "HandleArea/Handle/Halo", null, new Vector2(36f, 36f));
+                Resize(srt, "HandleArea/Handle/Dot", null, new Vector2(22f, 22f));
             }
 
             string[] leftToggles = { "m_toggle_Invert", "m_toggle_Mute" };
@@ -810,7 +881,7 @@ namespace LobbySync.Demo.PartyIsland
 
             Resize(root, "m_rect_Card/m_go_KeyHelp", new Vector2(44f, -568f), new Vector2(832f, 166f));
             SetText(root, "m_rect_Card/m_go_KeyHelp/m_text_KeyHelp",
-                "<b>触屏操作说明</b>\n左半屏拖动移动（外拉冲刺）　右半屏滑动转视角　双指捏合缩放\n右下按钮：跳 / 翻滚冲撞 / 抓举投掷 / 表情动作\n左上小地图旁：装扮 · 商场 · 萌宠 · 家园 · 拍照 · 航拍");
+                "触屏操作说明\n左半屏拖动移动（外拉加速跑）　右半屏滑动转视角　双指捏合缩放\n右下按钮：跳 / 二段跳 · 冲刺撞击 · 抓举投掷 · 表情动作\n左上小地图旁：装扮 · 商场 · 萌宠 · 家园 · 拍照 · 航拍");
             SetTextFont(root, "m_rect_Card/m_go_KeyHelp/m_text_KeyHelp", 22, true, 18, 1.28f);
         }
 
@@ -818,9 +889,10 @@ namespace LobbySync.Demo.PartyIsland
         {
             const string card = "m_rect_Card";
             Resize(root, card, null, new Vector2(560f, 636f));
-            Resize(root, card + "/m_text_Title", new Vector2(0f, -24f), new Vector2(480f, 62f));
-            SetTextFont(root, card + "/m_text_Title", 44, true, 30);
-            Resize(root, card + "/m_text_LanInfo", new Vector2(0f, -88f), new Vector2(500f, 40f));
+            Resize(root, card + "/m_img_HeaderBg", Vector2.zero, new Vector2(0f, 84f));
+            Resize(root, card + "/m_text_Title", new Vector2(0f, -16f), new Vector2(480f, 54f));
+            SetTextFont(root, card + "/m_text_Title", 40, true, 28);
+            Resize(root, card + "/m_text_LanInfo", new Vector2(0f, -92f), new Vector2(500f, 40f));
             SetTextFont(root, card + "/m_text_LanInfo", 23, true, 16);
 
             string[] btns = { "m_btn_Resume", "m_btn_Wardrobe", "m_btn_Settings", "m_btn_Quit" };
@@ -854,6 +926,7 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     Text t = texts[j];
                     if (t == null) continue;
+                    t.fontStyle = FontStyle.Normal;
                     int next = t.fontSize < 22 ? Mathf.Clamp(Mathf.RoundToInt(t.fontSize * 1.35f), 22, 34) : t.fontSize;
                     bool multiLine = t.text != null && t.text.IndexOf('\n') >= 0;
                     int minFloor = multiLine ? 18 : 19;
@@ -870,18 +943,9 @@ namespace LobbySync.Demo.PartyIsland
                         t.resizeTextMaxSize = Mathf.Max(t.resizeTextMaxSize, t.fontSize);
                         t.resizeTextMinSize = Mathf.Clamp(t.resizeTextMinSize, 15, t.resizeTextMaxSize);
                     }
-                    StrengthenOutline(t);
+                    PartyUIBuilder.ApplyUnifiedTextShadow(t);
                 }
             }
-        }
-
-        static void StrengthenOutline(Text label)
-        {
-            if (label == null || label.color == PartyUIBuilder.Ink || label.color == PartyUIBuilder.InkSoft) return;
-            var outline = label.GetComponent<Outline>();
-            if (outline == null) outline = label.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(0.05f, 0.11f, 0.24f, 0.90f);
-            outline.effectDistance = new Vector2(1.5f, -1.5f);
         }
 
         static void PadInputField(Transform root, string inputPath, int fontSize)
@@ -949,7 +1013,7 @@ namespace LobbySync.Demo.PartyIsland
                 label.rectTransform.offsetMin = offsetMin ?? new Vector2(6f, 7f);
                 label.rectTransform.offsetMax = offsetMax ?? new Vector2(-6f, -3f);
             }
-            StrengthenOutline(label);
+            PartyUIBuilder.ApplyUnifiedTextShadow(label);
         }
 
         static void SetTextFont(Transform root, string path, int fontSize, bool bestFit, int minSize = 14, float lineSpacing = -1f)
@@ -962,6 +1026,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             Text label = target != null ? target.GetComponent<Text>() : null;
             if (label == null) return;
+            label.fontStyle = FontStyle.Normal;
             label.fontSize = fontSize;
             if (lineSpacing > 0f) label.lineSpacing = lineSpacing;
             label.resizeTextForBestFit = bestFit;

@@ -6,11 +6,16 @@ using UnityEngine;
 namespace LobbySync.Demo.PartyIsland
 {
     /// <summary>
-    /// 8 号岛「极速赛车岛」3D 真实驾驶赛道、EVP5 车库与多人同步：
+    /// 7 号岛「极速赛车岛」3D 真实驾驶赛道、EVP5 车库、28Hz 多人同步与真物理碰撞：
     /// 1. 开阔海岛平台与连续 PhysX 地面/低摩擦防出界护栏，无缝对齐 GroundMaterialManager（刹车胎印 + 漂移胎烟）；
     /// 2. 120 段闭合 GP 沥青赛道、红白弯道路肩、高净空 Start/Finish 龙门、3 处氮气充能加速带、维修区遮阳棚与 5 辆不同手感 EVP5 真物理赛车；
-    /// 3. 2 辆绕圈 AI 领航车同场驰骋，支持 3 圈/单圈计时与金币奖励、第一/第三视角切换、触屏驾驶适配与局域网多人车辆姿态同步。
+    /// 3. 2 辆带底盘碰撞体与防追尾减速的 AI 领航车同场驰骋，支持 3 圈/单圈计时、第一/第三视角切换、双向多人车撞冲击与行人防穿模推开。
     /// </summary>
+    public sealed class PartyAiPaceCarMarker : MonoBehaviour
+    {
+        public int PaceIndex;
+    }
+
     public sealed partial class PartyWorldView
     {
         const float DriveIslandMinX = -116f, DriveIslandMaxX = -24f, DriveIslandMinZ = 28f, DriveIslandMaxZ = 96f;
@@ -18,13 +23,20 @@ namespace LobbySync.Demo.PartyIsland
 
         sealed class AiPaceCar
         {
+            public int Index;
             public Transform Root;
+            public Rigidbody Body;
             public readonly Transform[] Wheels = new Transform[4];
             public float TrackDist;
-            public float Speed;
+            public float BaseSpeed;
+            public float CurSpeed;
             public float LaneOffset;
             public float WheelSpin;
             public float YOffset;
+            public float StumbleTimer;
+            public Vector3 JoltOffset;
+            public Vector3 ChassisCenterLocal;
+            public Vector3 ChassisHalfExtents;
             public Light Headlight;
         }
 
@@ -36,6 +48,7 @@ namespace LobbySync.Demo.PartyIsland
         float circuitTotalLength;
         readonly List<Vector3> nitroPadPositions = new List<Vector3>(3);
         readonly List<Transform> nitroPadVisuals = new List<Transform>(3);
+        readonly Dictionary<int, float> vehicleCollisionCooldowns = new Dictionary<int, float>(16);
 
         GroundMaterialManager groundMatManager;
         TireMarksRenderer tireMarksRenderer;
@@ -46,7 +59,9 @@ namespace LobbySync.Demo.PartyIsland
         int drivingActorVehicleIndex = -1;
         bool vehicleFirstPerson;
         float vehicleFirstPersonLookYaw, vehicleFirstPersonLookPitch;
-        float vehiclePoseRpcTimer, vehicleLockstepSyncTimer;
+        float vehiclePoseRpcTimer, vehicleStreamTimer, vehicleLockstepSyncTimer;
+        float drivingCameraShake;
+        float pedestrianHitCooldown;
         bool pendingExitDriveSync;
         Vector3 pendingExitSyncPos;
         int currentDriveLap = 1;
@@ -77,18 +92,18 @@ namespace LobbySync.Demo.PartyIsland
                 bar01 = 0f;
                 return;
             }
-            string kmh = Mathf.RoundToInt(activeVehicle.SpeedKmh).ToString().PadLeft(3, ' ');
+            int kmhVal = Mathf.RoundToInt(activeVehicle.SpeedKmh);
             string best = PartySettings.BestLapSeconds > 0f ? (" · 最佳 " + PartySettings.BestLapSeconds.ToString("00.0") + "s") : "";
-            string nitroTag = activeVehicle.NitroActive ? "⚡氮气 · " : "";
-            main = nitroTag + activeVehicle.Spec.DisplayName + " · " + kmh + " km/h · 第 " + currentDriveLap + " 圈 " + currentLapTimer.ToString("00.0") + "s" + best;
+            string nitroTag = activeVehicle.NitroActive ? "氮气全开 · " : "";
+            main = nitroTag + activeVehicle.Spec.DisplayName + " · " + kmhVal + " km/h · 第" + currentDriveLap + "圈 " + currentLapTimer.ToString("00.0") + "s" + best;
             bool touch = InputDevice is TouchInput || PlatformProfiles.Current.UseTouchControls;
             sub = touch
                 ? (vehicleFirstPerson
                     ? "第一视角 · 左摇杆转向 · 油门 · 刹车/倒车 · 氮气 · 漂移"
                     : "左摇杆转向 · 油门加速 · 刹车/倒车 · 氮气冲刺 · 漂移过弯")
                 : (vehicleFirstPerson
-                    ? "第一视角 · W 油门 · S 刹车/倒车 · Shift 氮气 · Space 漂移 · V 切视角 · F 下车"
-                    : "W 油门 · S 刹车/倒车 · A/D 转向 · Shift 氮气 · Space 漂移 · R 扶正 · V 切视角 · F 下车");
+                    ? "第一视角 · W/S 油门刹车 · Shift 氮气 · Space 漂移 · V 视角 · F 下车"
+                    : "W/S 油门刹车 · A/D 转向 · Shift 氮气 · Space 漂移 · R 扶正 · V 视角 · F 下车");
             bar01 = activeVehicle.Nitro;
         }
 
@@ -364,9 +379,14 @@ namespace LobbySync.Demo.PartyIsland
                 VehicleSpec spec = PartyVehicleController.FleetSpecs[i];
                 GameObject prefab = assets.GetModel(spec.ModelKey);
                 if (prefab == null) continue;
-                var parkPos = new Vector3(bayXs[i], 0.01f, 33.4f);
+                var parkPos = new Vector3(bayXs[i], 0.04f, 33.4f);
                 PartyVehicleController ctrl = PartyVehicleController.Spawn(i, driveRoot, prefab, assets, bodySlidePhysMat, parkPos, -20f);
-                if (ctrl != null) driveVehicles.Add(ctrl);
+                if (ctrl != null)
+                {
+                    if (ctrl.CollisionRelay != null)
+                        ctrl.CollisionRelay.OnVehicleCollision = HandleVehicleCollision;
+                    driveVehicles.Add(ctrl);
+                }
             }
         }
 
@@ -383,10 +403,16 @@ namespace LobbySync.Demo.PartyIsland
                 if (prefab == null) continue;
                 GameObject go = Object.Instantiate(prefab, driveRoot, false);
                 go.name = "AiPaceCar_" + i;
-                foreach (Collider col in go.GetComponentsInChildren<Collider>(true)) Object.Destroy(col);
-                foreach (Camera cam in go.GetComponentsInChildren<Camera>(true)) Object.Destroy(cam.gameObject);
-                foreach (AudioSource a in go.GetComponentsInChildren<AudioSource>(true)) Object.Destroy(a);
-                foreach (Light lt in go.GetComponentsInChildren<Light>(true)) Object.Destroy(lt);
+                go.transform.position = Vector3.zero;
+                go.transform.rotation = Quaternion.identity;
+
+                // 清理旧轮胎/触发器与杂项碰撞体、相机及 AudioListener（立即禁用脱离，防止同帧多 AudioListener 警告）
+                foreach (AudioListener al in go.GetComponentsInChildren<AudioListener>(true)) { al.enabled = false; Object.Destroy(al); }
+                foreach (Camera cam in go.GetComponentsInChildren<Camera>(true)) { cam.gameObject.SetActive(false); cam.transform.SetParent(null, false); Object.Destroy(cam.gameObject); }
+                foreach (MonoBehaviour mb in go.GetComponentsInChildren<MonoBehaviour>(true)) { mb.enabled = false; Object.Destroy(mb); }
+                foreach (Collider col in go.GetComponentsInChildren<Collider>(true)) { col.enabled = false; Object.Destroy(col); }
+                foreach (AudioSource a in go.GetComponentsInChildren<AudioSource>(true)) { a.enabled = false; Object.Destroy(a); }
+                foreach (Light lt in go.GetComponentsInChildren<Light>(true)) { lt.enabled = false; Object.Destroy(lt); }
                 foreach (ParticleSystem ps in go.GetComponentsInChildren<ParticleSystem>(true))
                 {
                     var em = ps.emission;
@@ -397,6 +423,28 @@ namespace LobbySync.Demo.PartyIsland
 
                 Bounds paceBounds = PartyVehicleController.MeasureBounds(go.transform);
                 float paceYOffset = paceBounds.size.sqrMagnitude > 0.001f ? -paceBounds.min.y + 0.04f : 0f;
+
+                Vector3 chassisSize = new Vector3(
+                    Mathf.Clamp(paceBounds.size.x * 0.86f, 1.45f, 3.0f),
+                    Mathf.Clamp(paceBounds.size.y * 0.68f, 0.70f, 1.8f),
+                    Mathf.Clamp(paceBounds.size.z * 0.90f, 3.2f, 5.2f));
+                Vector3 chassisCenter = new Vector3(
+                    paceBounds.center.x,
+                    paceBounds.min.y + 0.25f + chassisSize.y * 0.5f,
+                    paceBounds.center.z);
+                var chassisBox = go.AddComponent<BoxCollider>();
+                chassisBox.center = chassisCenter;
+                chassisBox.size = chassisSize;
+                chassisBox.sharedMaterial = bodySlidePhysMat;
+
+                var rb = go.AddComponent<Rigidbody>();
+                rb.mass = 1400f;
+                rb.isKinematic = true;
+                rb.interpolation = RigidbodyInterpolation.Interpolate;
+                rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+
+                var markerComp = go.AddComponent<PartyAiPaceCarMarker>();
+                markerComp.PaceIndex = i;
 
                 Transform hlGo = new GameObject("AiHeadlight").transform;
                 hlGo.SetParent(go.transform, false);
@@ -412,11 +460,16 @@ namespace LobbySync.Demo.PartyIsland
 
                 var pc = new AiPaceCar
                 {
+                    Index = i,
                     Root = go.transform,
+                    Body = rb,
                     TrackDist = startDist[i],
-                    Speed = speeds[i],
+                    BaseSpeed = speeds[i],
+                    CurSpeed = speeds[i],
                     LaneOffset = offsets[i],
                     YOffset = paceYOffset,
+                    ChassisCenterLocal = chassisCenter,
+                    ChassisHalfExtents = chassisSize * 0.5f,
                     Headlight = hl
                 };
                 string[] wNames = { "FrontLeft", "FrontRight", "RearLeft", "RearRight" };
@@ -424,8 +477,11 @@ namespace LobbySync.Demo.PartyIsland
                 for (int w = 0; w < 4; w++)
                     pc.Wheels[w] = wmRoot != null ? FindChildRecursive(wmRoot, wNames[w]) : null;
                 SampleCircuitAt(pc.TrackDist, pc.LaneOffset, out Vector3 p, out Vector3 fwd);
-                pc.Root.position = p + Vector3.up * pc.YOffset;
-                pc.Root.rotation = Quaternion.LookRotation(fwd);
+                Vector3 initPos = p + Vector3.up * pc.YOffset;
+                Quaternion initRot = Quaternion.LookRotation(fwd);
+                pc.Root.SetPositionAndRotation(initPos, initRot);
+                rb.position = initPos;
+                rb.rotation = initRot;
                 paceCars.Add(pc);
             }
         }
@@ -469,13 +525,20 @@ namespace LobbySync.Demo.PartyIsland
             vehicleFirstPerson = false;
             vehicleFirstPersonLookYaw = 0f;
             vehicleFirstPersonLookPitch = 0f;
-            vehiclePoseRpcTimer = 0f;
+            vehiclePoseRpcTimer = 0.25f;
+            vehicleStreamTimer = 0.035f;
             vehicleLockstepSyncTimer = 0f;
+            drivingCameraShake = 0f;
             currentDriveLap = 1;
             currentDriveSector = 0;
             currentLapTimer = 0f;
             PlayUi("start");
             BroadcastDrivingPose(true);
+            if (client != null)
+            {
+                PartyVehicleSyncPacket initPkt = activeVehicle.BuildSyncPacket(client.PlayerId);
+                client.SendVehicleState(initPkt);
+            }
             bool touchMode = InputDevice is TouchInput || PlatformProfiles.Current.UseTouchControls;
             hud?.Toast(touchMode
                 ? "已驾驶「" + activeVehicle.Spec.DisplayName + "」！左摇杆转向 · 油门/刹车倒车/氮气/漂移"
@@ -537,6 +600,14 @@ namespace LobbySync.Demo.PartyIsland
             hud?.Toast("车辆已复位回赛道");
         }
 
+        public void StageVehicleOnCircuitForShot(int vehicleIndex, Vector3 worldPos, float yawDeg)
+        {
+            if (vehicleIndex < 0 || vehicleIndex >= driveVehicles.Count) return;
+            PartyVehicleController v = driveVehicles[vehicleIndex];
+            if (v == null) return;
+            v.ResetToTrack(worldPos, yawDeg);
+        }
+
         public void StageActiveVehicleOnCircuitForShot(Vector3 worldPos, float yawDeg)
         {
             if (activeVehicle != null)
@@ -547,7 +618,10 @@ namespace LobbySync.Demo.PartyIsland
                 if (pc.Root == null) continue;
                 pc.TrackDist = Mathf.Repeat(circuitTotalLength * (0.44f + i * 0.24f), circuitTotalLength);
                 SampleCircuitAt(pc.TrackDist, pc.LaneOffset, out Vector3 pp, out Vector3 pfwd);
-                pc.Root.SetPositionAndRotation(pp + Vector3.up * pc.YOffset, Quaternion.LookRotation(pfwd));
+                Vector3 tp = pp + Vector3.up * pc.YOffset;
+                Quaternion tr = Quaternion.LookRotation(pfwd);
+                pc.Root.SetPositionAndRotation(tp, tr);
+                if (pc.Body != null) { pc.Body.position = tp; pc.Body.rotation = tr; }
             }
             SnapDrivingCameraImmediate();
         }
@@ -566,7 +640,10 @@ namespace LobbySync.Demo.PartyIsland
                     if (pc.Root == null) continue;
                     pc.TrackDist = Mathf.Repeat(dist + circuitTotalLength * (0.38f + i * 0.28f), circuitTotalLength);
                     SampleCircuitAt(pc.TrackDist, pc.LaneOffset, out Vector3 pp, out Vector3 pfwd);
-                    pc.Root.SetPositionAndRotation(pp + Vector3.up * pc.YOffset, Quaternion.LookRotation(pfwd));
+                    Vector3 tp = pp + Vector3.up * pc.YOffset;
+                    Quaternion tr = Quaternion.LookRotation(pfwd);
+                    pc.Root.SetPositionAndRotation(tp, tr);
+                    if (pc.Body != null) { pc.Body.position = tp; pc.Body.rotation = tr; }
                 }
             }
             SnapDrivingCameraImmediate();
@@ -626,18 +703,49 @@ namespace LobbySync.Demo.PartyIsland
                 nitroPadVisuals[i].localScale = new Vector3(s, 1f, 1f);
             }
 
-            // 2. 更新 2 辆 AI 领航车循迹奔驰
+            // 2. 更新 2 辆 AI 领航车循迹奔驰（带前方玩家车辆防追尾礼让与撞击颠簸减速）
             for (int i = 0; i < paceCars.Count; i++)
             {
                 AiPaceCar pc = paceCars[i];
                 if (pc.Root == null) continue;
-                pc.TrackDist = Mathf.Repeat(pc.TrackDist + pc.Speed * deltaTime, circuitTotalLength);
+                if (pc.StumbleTimer > 0f) pc.StumbleTimer = Mathf.Max(0f, pc.StumbleTimer - deltaTime);
+                pc.JoltOffset = Vector3.Lerp(pc.JoltOffset, Vector3.zero, 1f - Mathf.Exp(-10f * deltaTime));
+
+                bool blockedAhead = false;
+                Vector3 pcPos = pc.Root.position;
+                Vector3 pcFwd = pc.Root.forward;
+                Vector3 pcRight = pc.Root.right;
+                for (int vIdx = 0; vIdx < driveVehicles.Count; vIdx++)
+                {
+                    PartyVehicleController veh = driveVehicles[vIdx];
+                    if (veh == null || veh.Transform == null) continue;
+                    Vector3 toVeh = veh.Transform.position - pcPos;
+                    toVeh.y = 0f;
+                    float fwdDot = Vector3.Dot(toVeh, pcFwd);
+                    if (fwdDot > 0.5f && fwdDot < 7.5f && Mathf.Abs(Vector3.Dot(toVeh, pcRight)) < 2.25f)
+                    {
+                        blockedAhead = true;
+                        break;
+                    }
+                }
+                float targetSpeed = blockedAhead ? 1.4f : (pc.StumbleTimer > 0f ? pc.BaseSpeed * 0.35f : pc.BaseSpeed);
+                float accel = targetSpeed < pc.CurSpeed ? 18f : 10f;
+                pc.CurSpeed = Mathf.MoveTowards(pc.CurSpeed, targetSpeed, accel * deltaTime);
+
+                pc.TrackDist = Mathf.Repeat(pc.TrackDist + pc.CurSpeed * deltaTime, circuitTotalLength);
                 SampleCircuitAt(pc.TrackDist, pc.LaneOffset, out Vector3 p, out Vector3 fwd);
                 SampleCircuitAt(pc.TrackDist + 4.5f, pc.LaneOffset, out _, out Vector3 aheadFwd);
                 float cornerAngle = Vector3.SignedAngle(fwd, aheadFwd, Vector3.up);
-                pc.Root.position = Vector3.Lerp(pc.Root.position, p + Vector3.up * pc.YOffset, 1f - Mathf.Exp(-14f * deltaTime));
-                pc.Root.rotation = Quaternion.Slerp(pc.Root.rotation, Quaternion.LookRotation(fwd), 1f - Mathf.Exp(-10f * deltaTime));
-                pc.WheelSpin += (pc.Speed / 0.37f) * deltaTime * Mathf.Rad2Deg;
+                Vector3 nextPos = Vector3.Lerp(pc.Root.position, p + Vector3.up * pc.YOffset + pc.JoltOffset, 1f - Mathf.Exp(-14f * deltaTime));
+                Quaternion nextRot = Quaternion.Slerp(pc.Root.rotation, Quaternion.LookRotation(fwd), 1f - Mathf.Exp(-10f * deltaTime));
+                if (pc.Body != null)
+                {
+                    pc.Body.MovePosition(nextPos);
+                    pc.Body.MoveRotation(nextRot);
+                }
+                pc.Root.SetPositionAndRotation(nextPos, nextRot);
+
+                pc.WheelSpin += (pc.CurSpeed / 0.37f) * deltaTime * Mathf.Rad2Deg;
                 for (int w = 0; w < 4; w++)
                 {
                     if (pc.Wheels[w] == null) continue;
@@ -651,7 +759,7 @@ namespace LobbySync.Demo.PartyIsland
                 }
             }
 
-            // 3. 远端玩家车辆占领与运动同步
+            // 3. 远端玩家车辆占领与 28Hz 死算运动同步
             SyncRemoteDrivers();
             for (int i = 0; i < driveVehicles.Count; i++)
             {
@@ -659,7 +767,10 @@ namespace LobbySync.Demo.PartyIsland
                 if (v != null && v != activeVehicle) v.TickRemoteOrParkedVisuals(deltaTime, nightGlow);
             }
 
-            // 4. 本地真物理 EVP5 驾驶控制、氮气充能垫、单圈计时
+            // 3b. 行人防穿模：步行在极速赛车岛时若进入移动车辆底盘包围盒，被自然推开并轻跳
+            UpdatePedestrianVehiclePushout(deltaTime, hud);
+
+            // 4. 本地真物理 EVP5 驾驶控制、氮气充能垫、单圈计时与 28Hz 状态流同步
             if (!VehicleDriveActive || activeVehicle == null) return;
             if (vehicleLockstepSyncTimer > 0f) vehicleLockstepSyncTimer -= deltaTime;
 
@@ -712,10 +823,23 @@ namespace LobbySync.Demo.PartyIsland
                 currentDriveLap++;
             }
 
+            // 28.5 Hz 高频全 3D 状态与速度/角速度流，供远端死算预测平滑插值
+            vehicleStreamTimer -= deltaTime;
+            if (vehicleStreamTimer <= 0f)
+            {
+                vehicleStreamTimer = 0.035f;
+                if (client != null)
+                {
+                    PartyVehicleSyncPacket syncPkt = activeVehicle.BuildSyncPacket(client.PlayerId);
+                    client.SendVehicleState(syncPkt);
+                }
+            }
+
+            // 4 Hz 轻量 Driving 姿态心跳，保证中途加入的局域网客户端立即可知占领状态
             vehiclePoseRpcTimer -= deltaTime;
             if (vehiclePoseRpcTimer <= 0f)
             {
-                vehiclePoseRpcTimer = 0.08f;
+                vehiclePoseRpcTimer = 0.25f;
                 BroadcastDrivingPose(false);
             }
         }
@@ -782,54 +906,304 @@ namespace LobbySync.Demo.PartyIsland
                 activeVehicle.Index);
         }
 
+        void HandleRemoteVehicleState(PartyVehicleSyncPacket pkt)
+        {
+            if (disposed || client == null || pkt.PlayerId == client.PlayerId) return;
+            if (pkt.VehicleIndex < 0 || pkt.VehicleIndex >= driveVehicles.Count) return;
+            PartyVehicleController v = driveVehicles[pkt.VehicleIndex];
+            if (v == null || v == activeVehicle) return;
+
+            for (int i = 0; i < driveVehicles.Count; i++)
+            {
+                PartyVehicleController other = driveVehicles[i];
+                if (other != null && other != v && other != activeVehicle && other.OccupiedByPlayerId == pkt.PlayerId)
+                    other.ReleaseRemoteDriver();
+            }
+            v.ApplyRemoteSync(in pkt);
+        }
+
+        void HandleRemoteVehicleImpact(PartyVehicleImpactPacket pkt)
+        {
+            if (disposed || client == null || pkt.FromPlayerId == client.PlayerId) return;
+            Vector3 point = new Vector3(pkt.PointXmm * 0.001f, pkt.PointYmm * 0.001f, pkt.PointZmm * 0.001f);
+            Vector3 impulse = new Vector3(pkt.ImpulseXcm * 0.01f, pkt.ImpulseYcm * 0.01f, pkt.ImpulseZcm * 0.01f);
+            float mag = impulse.magnitude;
+            fx?.Hit(point);
+            PlayVehicleImpactSound(point, Mathf.Max(4f, mag));
+            if (activeVehicle != null && activeVehicle.Index == pkt.TargetVehicleIndex)
+            {
+                activeVehicle.ApplyExternalImpact(impulse, point);
+                float shake = Mathf.Clamp(mag * 0.025f, 0.12f, 0.38f);
+                Rig.AddShake(shake);
+                AddDrivingCameraShake(shake);
+            }
+        }
+
+        void HandleVehicleCollision(PartyVehicleController sourceVeh, Collision col)
+        {
+            if (disposed || sourceVeh == null || sourceVeh != activeVehicle || col == null || col.contactCount == 0) return;
+            GameObject hitGo = col.gameObject;
+            if (hitGo == null || hitGo.name == "PhysDeck") return;
+
+            ContactPoint cp = col.GetContact(0);
+            Vector3 contactPt = cp.point;
+            float relSpeed = col.relativeVelocity.magnitude;
+
+            int targetId = hitGo.GetInstanceID();
+            float now = Time.time;
+            if (vehicleCollisionCooldowns.TryGetValue(targetId, out float readyAt) && now < readyAt) return;
+
+            // 1. 撞到另一辆玩家赛车（远端联机车辆 或 空置停放车辆）
+            PartyVehicleCollisionRelay otherRelay = hitGo.GetComponentInParent<PartyVehicleCollisionRelay>();
+            if (otherRelay != null && otherRelay.Vehicle != null && otherRelay.Vehicle != activeVehicle)
+            {
+                PartyVehicleController otherVeh = otherRelay.Vehicle;
+                Vector3 pushDir = otherVeh.Transform.position - activeVehicle.Transform.position;
+                pushDir.y = 0f;
+                if (pushDir.sqrMagnitude < 0.001f) pushDir = activeVehicle.Transform.forward;
+                else pushDir.Normalize();
+
+                Vector3 myVel = activeVehicle.Rigidbody != null ? activeVehicle.Rigidbody.velocity : Vector3.zero;
+                float closingSpeed = Vector3.Dot(myVel - otherVeh.Velocity, pushDir);
+                float impactSpeed = Mathf.Max(relSpeed, closingSpeed);
+                if (impactSpeed < 2.2f) return;
+
+                vehicleCollisionCooldowns[targetId] = now + 0.18f;
+                fx?.Hit(contactPt);
+                PlayVehicleImpactSound(contactPt, impactSpeed);
+                float shake = Mathf.Clamp(impactSpeed * 0.022f, 0.10f, 0.38f);
+                Rig.AddShake(shake);
+                AddDrivingCameraShake(shake);
+
+                if (otherVeh.OccupiedByPlayerId > 0)
+                {
+                    // 撞击远端联机车辆：本地施加物理反弹避免贴壁滑行，并广播双向冲击包推飞对方
+                    if (activeVehicle.Rigidbody != null && !activeVehicle.Rigidbody.isKinematic)
+                    {
+                        Vector3 rebound = -pushDir * Mathf.Clamp(impactSpeed * 0.42f, 1.8f, 6.5f) + Vector3.up * 0.6f;
+                        activeVehicle.Rigidbody.AddForceAtPosition(rebound, contactPt, ForceMode.VelocityChange);
+                    }
+                    Vector3 sendImp = pushDir * Mathf.Clamp(impactSpeed * 0.85f, 3.0f, 14.0f) + myVel * 0.25f;
+                    sendImp = Vector3.ClampMagnitude(sendImp, 14.0f);
+                    sendImp.y = Mathf.Clamp(impactSpeed * 0.14f, 0.65f, 1.2f);
+                    if (client != null)
+                    {
+                        var pkt = new PartyVehicleImpactPacket
+                        {
+                            FromPlayerId = client.PlayerId,
+                            TargetVehicleIndex = otherVeh.Index,
+                            ImpulseXcm = (short)Mathf.Clamp(Mathf.RoundToInt(sendImp.x * 100f), short.MinValue, short.MaxValue),
+                            ImpulseYcm = (short)Mathf.Clamp(Mathf.RoundToInt(sendImp.y * 100f), short.MinValue, short.MaxValue),
+                            ImpulseZcm = (short)Mathf.Clamp(Mathf.RoundToInt(sendImp.z * 100f), short.MinValue, short.MaxValue),
+                            PointXmm = Mathf.RoundToInt(contactPt.x * 1000f),
+                            PointYmm = Mathf.RoundToInt(contactPt.y * 1000f),
+                            PointZmm = Mathf.RoundToInt(contactPt.z * 1000f)
+                        };
+                        client.SendVehicleImpact(pkt);
+                    }
+                }
+                else
+                {
+                    // 撞击空置停放车：施加额外穿透推力让真实非运动学滑移更干脆带感
+                    Vector3 nudge = pushDir * Mathf.Clamp(impactSpeed * 0.38f, 1.8f, 6.5f) + Vector3.up * 0.45f;
+                    otherVeh.ApplyExternalImpact(nudge, contactPt);
+                }
+                return;
+            }
+
+            // 2. 撞到 AI 领航车：火星 + 撞击音效 + AI 顿挫抖动 + 本地反弹
+            PartyAiPaceCarMarker paceMarker = hitGo.GetComponentInParent<PartyAiPaceCarMarker>();
+            if (paceMarker != null)
+            {
+                if (relSpeed < 2.2f) return;
+                vehicleCollisionCooldowns[targetId] = now + 0.18f;
+                fx?.Hit(contactPt);
+                PlayVehicleImpactSound(contactPt, relSpeed);
+                float shake = Mathf.Clamp(relSpeed * 0.022f, 0.10f, 0.36f);
+                Rig.AddShake(shake);
+                AddDrivingCameraShake(shake);
+
+                if (paceMarker.PaceIndex >= 0 && paceMarker.PaceIndex < paceCars.Count)
+                {
+                    AiPaceCar pc = paceCars[paceMarker.PaceIndex];
+                    pc.StumbleTimer = 1.15f;
+                    pc.CurSpeed = Mathf.Max(2.0f, pc.CurSpeed * 0.35f);
+                    Vector3 joltDir = pc.Root.position - activeVehicle.Transform.position;
+                    joltDir.y = 0f;
+                    if (joltDir.sqrMagnitude > 0.01f)
+                        pc.JoltOffset = joltDir.normalized * Mathf.Clamp(relSpeed * 0.045f, 0.18f, 0.55f);
+                }
+                if (activeVehicle.Rigidbody != null && !activeVehicle.Rigidbody.isKinematic)
+                {
+                    Vector3 backDir = activeVehicle.Transform.position - hitGo.transform.position;
+                    backDir.y = 0f;
+                    if (backDir.sqrMagnitude < 0.01f) backDir = -activeVehicle.Transform.forward;
+                    else backDir.Normalize();
+                    activeVehicle.Rigidbody.AddForceAtPosition(backDir * Mathf.Clamp(relSpeed * 0.38f, 1.6f, 5.8f) + Vector3.up * 0.5f, contactPt, ForceMode.VelocityChange);
+                }
+                return;
+            }
+
+            // 3. 撞到赛道护栏 / 围墙
+            if (Mathf.Abs(cp.normal.y) < 0.65f && relSpeed >= 4.5f)
+            {
+                vehicleCollisionCooldowns[targetId] = now + 0.18f;
+                fx?.Hit(contactPt);
+                PlayVehicleImpactSound(contactPt, relSpeed * 0.85f);
+                float shake = Mathf.Clamp(relSpeed * 0.018f, 0.08f, 0.28f);
+                Rig.AddShake(shake);
+                AddDrivingCameraShake(shake);
+            }
+        }
+
+        void PlayVehicleImpactSound(Vector3 pos, float impactSpeed)
+        {
+            float vol = Mathf.Clamp(impactSpeed / 14f, 0.35f, 0.95f);
+            AudioClip clip = assets.GetSound("evp_impact", 0) ?? assets.GetSound("hit", 0);
+            if (clip != null) Play("evp_impact", pos, vol, Mathf.RoundToInt(impactSpeed));
+            else Play("hit", pos, vol, Mathf.RoundToInt(impactSpeed));
+        }
+
+        void AddDrivingCameraShake(float amount)
+        {
+            if (PartySettings.Shake)
+                drivingCameraShake = Mathf.Min(1f, drivingCameraShake + amount);
+        }
+
+        void UpdatePedestrianVehiclePushout(float deltaTime, PartyHud hud)
+        {
+            if (pedestrianHitCooldown > 0f) pedestrianHitCooldown = Mathf.Max(0f, pedestrianHitCooldown - deltaTime);
+            if (VehicleDriveActive || client == null || sim == null || pedestrianHitCooldown > 0f) return;
+
+            FixBody myBody = sim.Physics.GetBody(client.PlayerId);
+            if (myBody == null) return;
+            Vector3 myPos = new Vector3(myBody.Position.X.ToFloat(), myBody.Position.Y.ToFloat(), myBody.Position.Z.ToFloat());
+            if (myPos.x < DriveIslandMinX - 1f || myPos.x > DriveIslandMaxX + 1f || myPos.z < DriveIslandMinZ - 1f || myPos.z > DriveIslandMaxZ + 1f || myPos.y < -1f || myPos.y > 4f)
+                return;
+
+            for (int i = 0; i < driveVehicles.Count; i++)
+            {
+                PartyVehicleController v = driveVehicles[i];
+                if (v == null || v.Transform == null) continue;
+                float spd = v.Velocity.magnitude;
+                if (spd < 2.5f) continue;
+                if (TryPushPedestrianFromCarObb(myBody, myPos, v.Transform, v.ChassisCenterLocal, v.ChassisHalfExtents, spd, hud))
+                    return;
+            }
+            for (int i = 0; i < paceCars.Count; i++)
+            {
+                AiPaceCar pc = paceCars[i];
+                if (pc.Root == null || pc.CurSpeed < 2.5f) continue;
+                if (TryPushPedestrianFromCarObb(myBody, myPos, pc.Root, pc.ChassisCenterLocal, pc.ChassisHalfExtents, pc.CurSpeed, hud))
+                    return;
+            }
+        }
+
+        bool TryPushPedestrianFromCarObb(FixBody myBody, Vector3 myPos, Transform carTr, Vector3 centerLocal, Vector3 halfExtents, float carSpeed, PartyHud hud)
+        {
+            Vector3 local = carTr.InverseTransformPoint(myPos) - centerLocal;
+            float hx = halfExtents.x + 0.55f;
+            float hz = halfExtents.z + 0.55f;
+            if (Mathf.Abs(local.x) > hx || Mathf.Abs(local.z) > hz || local.y < -1.2f || local.y > halfExtents.y + 1.2f)
+                return false;
+
+            float sideSign = local.x >= 0f ? 1f : -1f;
+            Vector3 pushOutWorld = carTr.TransformPoint(centerLocal + new Vector3(sideSign * (hx + 0.35f), 0f, local.z));
+            pushOutWorld.x = Mathf.Clamp(pushOutWorld.x, DriveIslandMinX + 1.5f, DriveIslandMaxX - 1.5f);
+            pushOutWorld.z = Mathf.Clamp(pushOutWorld.z, DriveIslandMinZ + 1.5f, DriveIslandMaxZ - 1.5f);
+
+            // 通过帧同步 DriveSync 输入同步被车辆推开后的安全落位，严禁直接改本地 FixBody 破坏锁帧哈希一致性
+            pendingExitSyncPos = pushOutWorld;
+            pendingExitDriveSync = true;
+
+            pedestrianHitCooldown = 0.65f;
+            fx?.Hit(myPos + Vector3.up * 0.7f);
+            Play("car_hit", myPos, 0.8f, client.PlayerId);
+            Rig.AddShake(0.18f);
+            hud?.Toast("小心赛道来车！");
+            return true;
+        }
+
         void SyncRemoteDrivers()
         {
+            if (client == null) return;
             for (int i = 0; i < driveVehicles.Count; i++)
             {
                 PartyVehicleController v = driveVehicles[i];
                 if (v == null || v == activeVehicle) continue;
-                int holder = 0;
+
+                int poseHolder = 0;
+                PartyPlayerPose matchedPose = default;
                 foreach (KeyValuePair<int, PartyPlayerPose> kv in client.Poses)
                 {
                     if (kv.Key == client.PlayerId) continue;
                     if (kv.Value.Kind == PartyPlayerPoseKind.Driving && kv.Value.SeatUid == v.Index)
                     {
-                        holder = kv.Key;
-                        float speed = ((kv.Value.FloorYmm / 1000) - 2000) * 0.05f;
-                        float steer = (kv.Value.FloorYmm % 1000) - 180f;
-                        v.ApplyRemoteTarget(
-                            new Vector3(kv.Value.Xmm * 0.001f, kv.Value.Ymm * 0.001f, kv.Value.Zmm * 0.001f),
-                            kv.Value.YawDeg10 * 0.1f,
-                            speed,
-                            steer);
+                        poseHolder = kv.Key;
+                        matchedPose = kv.Value;
                         break;
                     }
                 }
-                v.OccupiedByPlayerId = holder;
+
+                if (poseHolder > 0)
+                {
+                    v.OccupiedByPlayerId = poseHolder;
+                    // 若 28Hz 实时流未到（如刚加入房间），使用姿态快照兜底定位
+                    if (!v.HasRemotePacket || v.RemotePacketAge > 0.35f)
+                    {
+                        float speed = ((matchedPose.FloorYmm / 1000) - 2000) * 0.05f;
+                        float steer = (matchedPose.FloorYmm % 1000) - 180f;
+                        v.ApplyRemoteTarget(
+                            new Vector3(matchedPose.Xmm * 0.001f, matchedPose.Ymm * 0.001f, matchedPose.Zmm * 0.001f),
+                            matchedPose.YawDeg10 * 0.1f,
+                            speed,
+                            steer);
+                    }
+                }
+                else if (v.OccupiedByPlayerId > 0)
+                {
+                    bool playerGone = (client.Names.Count > 0 && !client.Names.ContainsKey(v.OccupiedByPlayerId))
+                        && (sim == null || sim.GetPlayer(v.OccupiedByPlayerId) == null);
+                    bool streamTimedOut = !v.HasRemotePacket || v.RemotePacketAge > 0.6f;
+                    if (playerGone || streamTimedOut)
+                        v.ReleaseRemoteDriver();
+                }
             }
         }
 
-        bool TryGetDriverVehicleTransform(int playerId, out PartyVehicleController ctrl)
+        public bool IsPlayerDriving(int playerId, out PartyVehicleController vehicle)
         {
-            if (playerId == client.PlayerId && VehicleDriveActive && activeVehicle != null)
+            if (client != null && playerId == client.PlayerId && VehicleDriveActive && activeVehicle != null)
             {
-                ctrl = activeVehicle;
+                vehicle = activeVehicle;
                 return true;
+            }
+            for (int i = 0; i < driveVehicles.Count; i++)
+            {
+                PartyVehicleController v = driveVehicles[i];
+                if (v != null && v.OccupiedByPlayerId == playerId)
+                {
+                    vehicle = v;
+                    return true;
+                }
             }
             if (client != null && client.Poses.TryGetValue(playerId, out PartyPlayerPose pose) &&
                 pose.Kind == PartyPlayerPoseKind.Driving &&
-                pose.SeatUid >= 0 && pose.SeatUid < driveVehicles.Count)
+                pose.SeatUid >= 0 && pose.SeatUid < driveVehicles.Count &&
+                driveVehicles[pose.SeatUid] != null)
             {
-                ctrl = driveVehicles[pose.SeatUid];
-                return ctrl != null;
+                vehicle = driveVehicles[pose.SeatUid];
+                return true;
             }
-            ctrl = null;
+            vehicle = null;
             return false;
         }
 
+        bool TryGetDriverVehicleTransform(int playerId, out PartyVehicleController ctrl) => IsPlayerDriving(playerId, out ctrl);
+
         public bool GetDrivingAvatarPose(int playerId, out Vector3 worldPos, out Quaternion worldRot)
         {
-            if (TryGetDriverVehicleTransform(playerId, out PartyVehicleController ctrl) && ctrl.Transform != null)
+            if (IsPlayerDriving(playerId, out PartyVehicleController ctrl) && ctrl.Transform != null)
             {
                 worldPos = ctrl.DriverSeatWorldPos;
                 worldRot = ctrl.Transform.rotation;
@@ -887,8 +1261,16 @@ namespace LobbySync.Demo.PartyIsland
             float kRot = 1f - Mathf.Exp(-11f * deltaTime);
             float targetFov = Mathf.Lerp(54f, 66f, speedRatio) + (activeVehicle.NitroActive ? 10f : 0f);
             Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, targetFov, 1f - Mathf.Exp(-7f * deltaTime));
-            Camera.transform.position = Vector3.Lerp(Camera.transform.position, desiredPos, kPos);
-            Camera.transform.rotation = Quaternion.Slerp(Camera.transform.rotation, desiredRot, kRot);
+            Vector3 nextCamPos = Vector3.Lerp(Camera.transform.position, desiredPos, kPos);
+            Quaternion nextCamRot = Quaternion.Slerp(Camera.transform.rotation, desiredRot, kRot);
+            if (drivingCameraShake > 0.001f)
+            {
+                float t = Time.unscaledTime * 52f;
+                nextCamPos += nextCamRot * new Vector3(Mathf.Sin(t) * drivingCameraShake, Mathf.Sin(t * 1.37f + 1f) * drivingCameraShake, 0f) * 0.24f;
+                drivingCameraShake = Mathf.MoveTowards(drivingCameraShake, 0f, deltaTime * 3.0f);
+            }
+            Camera.transform.position = nextCamPos;
+            Camera.transform.rotation = nextCamRot;
         }
 
         GameObject DriveMesh(string name, Mesh mesh, Vector3 pos, string matName, bool shadows = true)
@@ -1033,6 +1415,7 @@ namespace LobbySync.Demo.PartyIsland
         {
             if (asphaltPhysMat != null) Object.Destroy(asphaltPhysMat);
             if (bodySlidePhysMat != null) Object.Destroy(bodySlidePhysMat);
+            vehicleCollisionCooldowns.Clear();
             driveVehicles.Clear();
             paceCars.Clear();
             activeVehicle = null;

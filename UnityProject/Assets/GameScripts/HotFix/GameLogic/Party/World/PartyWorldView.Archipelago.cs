@@ -28,7 +28,6 @@ namespace LobbySync.Demo.PartyIsland
             BuildNorthSkyHarbor();
             BuildSouthMallIsland();
             BuildHomeIsland();
-            BuildSprintTrackIsland();
             BuildDrivingIsland();
             BuildRainbowPiano();
         }
@@ -201,7 +200,6 @@ namespace LobbySync.Demo.PartyIsland
                     case ArchipelagoBlockKind.MallGround:
                         Island(min, max, 0.35f, 0.35f, 0.35f, 0.35f);
                         break;
-                    case ArchipelagoBlockKind.SprintGround:
                     case ArchipelagoBlockKind.DriveGround:
                         Island(min, max, 0.35f, 0.35f, 0.35f, 0.35f);
                         break;

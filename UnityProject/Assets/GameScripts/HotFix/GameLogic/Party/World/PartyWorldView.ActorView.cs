@@ -225,14 +225,14 @@ namespace LobbySync.Demo.PartyIsland
                 trailObject.transform.SetParent(actor.Root, false);
                 trailObject.transform.localPosition = new Vector3(0f, 0.55f, -0.15f);
                 actor.DashTrail = trailObject.AddComponent<TrailRenderer>();
-                actor.DashTrail.time = 0.28f;
-                actor.DashTrail.minVertexDistance = 0.08f;
-                actor.DashTrail.startWidth = 0.24f;
-                actor.DashTrail.endWidth = 0.02f;
+                actor.DashTrail.time = 0.32f;
+                actor.DashTrail.minVertexDistance = 0.06f;
+                actor.DashTrail.startWidth = 0.34f;
+                actor.DashTrail.endWidth = 0.03f;
                 actor.DashTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 actor.DashTrail.sharedMaterial = assets.GetMaterial("fx_trail") ?? assets.GetMaterial("fx_spark");
-                Color trailColor = ColorFor(body.Id);
-                actor.DashTrail.startColor = new Color(trailColor.r, trailColor.g, trailColor.b, 0.75f);
+                Color trailColor = Color.Lerp(ColorFor(body.Id), Color.white, 0.30f);
+                actor.DashTrail.startColor = new Color(trailColor.r, trailColor.g, trailColor.b, 0.90f);
                 actor.DashTrail.endColor = new Color(1f, 1f, 1f, 0f);
                 actor.DashTrail.emitting = false;
                 actor.Shadow = CreateShadow(1.25f);
@@ -643,11 +643,26 @@ namespace LobbySync.Demo.PartyIsland
                 bool drivingHere = false;
                 Vector3 drvSeatPos = default;
                 Quaternion drvCarRot = default;
-                if (actor.IsPlayer && GetDrivingAvatarPose(actor.Id, out drvSeatPos, out drvCarRot))
+                if (actor.IsPlayer && IsPlayerDriving(actor.Id, out PartyVehicleController drvVeh) && drvVeh != null && drvVeh.Transform != null)
+                {
                     drivingHere = true;
+                    drvSeatPos = drvVeh.DriverSeatWorldPos;
+                    drvCarRot = drvVeh.Transform.rotation;
+                }
                 bool hideLocalModelForPov = drivingHere || (actor.Id == client.PlayerId && (RidePov.Active || VehicleFirstPersonActive));
                 if (actor.Model != null && actor.Model != actor.Root && actor.Model.gameObject.activeSelf == hideLocalModelForPov)
                     actor.Model.gameObject.SetActive(!hideLocalModelForPov);
+                if (actor.IsPlayer && actorToys.TryGetValue(actor.Id, out ActorToyState activeToy) && activeToy.Prop != null)
+                {
+                    bool showToy = !drivingHere && !hideLocalModelForPov;
+                    if (activeToy.Prop.gameObject.activeSelf != showToy)
+                        activeToy.Prop.gameObject.SetActive(showToy);
+                }
+                if (drivingHere && actor.DashTrail != null)
+                {
+                    if (actor.DashTrail.emitting) actor.DashTrail.emitting = false;
+                    actor.DashTrail.Clear();
+                }
                 PartyPlayer actorPlayer = actor.IsPlayer ? sim.GetPlayer(actor.Id) : null;
                 FixBody actorBody = sim.Physics.GetBody(actor.Id);
                 Quaternion? coasterFacing = null;
@@ -848,7 +863,7 @@ namespace LobbySync.Demo.PartyIsland
                         float runScale = Mathf.Clamp(effectiveSpeed / Mathf.Max(0.1f, runRef), 0.90f, 1.22f) * 1.14f;
                         animSpeed = Mathf.Lerp(walkScale, runScale, actor.MoveBlend);
                     }
-                    else if (state == "RunLoop") animSpeed = player.State == PartyPlayerState.Dash ? 1.85f : Mathf.Clamp(moveSpeed / 4.2f, 0.85f, 1.45f);
+                    else if (state == "RunLoop") animSpeed = player.State == PartyPlayerState.Dash ? 1.55f : Mathf.Clamp(moveSpeed / 4.2f, 0.85f, 1.45f);
                     else if (state == "WalkLoop") animSpeed = Mathf.Clamp(moveSpeed / 2.2f, 0.75f, 1.35f);
                     actor.AnimSpeed = animSpeed;
                     actor.Humanoid.speed = frozen ? 0f : animSpeed;
@@ -928,22 +943,25 @@ namespace LobbySync.Demo.PartyIsland
                 }
 
                 if (actor.DashTrail != null)
-                    actor.DashTrail.emitting = player.State == PartyPlayerState.Dash;
+                    actor.DashTrail.emitting = !drivingHere && player.State == PartyPlayerState.Dash;
                 if (actor.Humanoid != null)
                 {
                     actor.Squash = Mathf.MoveTowards(actor.Squash, 0f, deltaTime * 2.2f);
                     float s = Mathf.Clamp(actor.Squash, -0.14f, 0.16f);
-                    actor.Model.localScale = new Vector3(1f + s * 0.45f, 1f - s * 0.5f, 1f + s * 0.45f);
-                    actor.DashTilt = Mathf.Lerp(actor.DashTilt, player.State == PartyPlayerState.Dash ? 22f : 0f, 1f - Mathf.Exp(-18f * deltaTime));
-                    if (body.Grounded || isSwimming || player.State != PartyPlayerState.Normal) actor.FlipTimer = 0f;
+                    actor.DashTilt = Mathf.Lerp(actor.DashTilt, player.State == PartyPlayerState.Dash ? 26f : 0f, 1f - Mathf.Exp(-20f * deltaTime));
+                    if (body.Grounded || isSwimming || (player.State != PartyPlayerState.Normal && player.State != PartyPlayerState.Dash)) actor.FlipTimer = 0f;
                     float flipPitch = 0f;
+                    float flipTuck = 1f;
                     if (actor.FlipTimer > 0f && actor.FlipDuration > 0.01f)
                     {
                         actor.FlipTimer = Mathf.Max(0f, actor.FlipTimer - deltaTime);
                         float t = 1f - actor.FlipTimer / actor.FlipDuration;
-                        float eased = 1f - (1f - t) * (1f - t);
+                        float inv = 1f - t;
+                        float eased = 1f - inv * inv * inv;
                         flipPitch = 360f * eased;
+                        flipTuck = 1f - Mathf.Sin(t * Mathf.PI) * 0.08f;
                     }
+                    actor.Model.localScale = new Vector3((1f + s * 0.45f) * flipTuck, (1f - s * 0.5f) * flipTuck, (1f + s * 0.45f) * flipTuck);
                     // SwimLoop 动画片段本身已带约 +83° 俯卧倾角，需用负 X 旋转抬起头肩、下压双腿让腰腿自然没入水下
                     float targetSwimPitch = isSwimming ? (moveSpeed > 0.25f ? -20f : -42f) : 0f;
                     actor.SwimTilt = Mathf.Lerp(actor.SwimTilt, targetSwimPitch, 1f - Mathf.Exp(-9f * deltaTime));

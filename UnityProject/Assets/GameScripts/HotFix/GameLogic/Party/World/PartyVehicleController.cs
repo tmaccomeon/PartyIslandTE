@@ -22,12 +22,23 @@ namespace LobbySync.Demo.PartyIsland
     }
 
     /// <summary>
-    /// 8 号岛「极速赛车岛」EVP5 真实物理车辆包装器：
+    /// 7 号岛「极速赛车岛」EVP5 真实物理车辆包装器：
     /// 1. 将 gmsassets 车辆 prefab（Exotic1/Sports1/Pink Monster Truck/Buggy/Sedan1）的视觉轮毂与 WheelCollider
     ///    在纯正向局部轴下 1:1 居中对齐，并将 BasicColliders 归一化为平滑底盘 BoxCollider（规避非凸网格误差与挂壁卡死）；
     /// 2. 在唤醒前绑定 EVP.VehicleController、EVP.VehicleAudio、EVP.VehicleTireEffects（零 OnEnable 告警）；
-    /// 3. 集成夜晚车头灯/刹车灯、氮气加速条与尾焰粒子、翻车/越界自动复位与多人远端平滑同步驱动。
+    /// 3. 集成夜晚车头灯/刹车灯、氮气加速条与尾焰粒子、翻车/越界自动复位、28Hz 多人死算插值同步与真物理碰撞回弹。
     /// </summary>
+    public sealed class PartyVehicleCollisionRelay : MonoBehaviour
+    {
+        public PartyVehicleController Vehicle;
+        public System.Action<PartyVehicleController, Collision> OnVehicleCollision;
+
+        void OnCollisionEnter(Collision collision)
+        {
+            OnVehicleCollision?.Invoke(Vehicle, collision);
+        }
+    }
+
     public sealed class PartyVehicleController
     {
         public static readonly VehicleSpec[] FleetSpecs =
@@ -69,9 +80,11 @@ namespace LobbySync.Demo.PartyIsland
         public GameObject RootObject { get; private set; }
         public Transform Transform { get; private set; }
         public Rigidbody Rigidbody { get; private set; }
+        public Rigidbody Body => Rigidbody;
         public VehicleController Evp { get; private set; }
         public VehicleAudio EvpAudio { get; private set; }
         public VehicleTireEffects EvpTires { get; private set; }
+        public PartyVehicleCollisionRelay CollisionRelay { get; private set; }
 
         public Vector3 ParkPosition { get; private set; }
         public float ParkYaw { get; private set; }
@@ -79,12 +92,50 @@ namespace LobbySync.Demo.PartyIsland
         public Vector3 DriverSeatLocalPos { get; private set; }
         public Vector3 FirstPersonCamLocalPos { get; private set; }
         public Vector3 ExitDoorLocalPos { get; private set; }
+        public float RoofHeight { get; private set; } = 1.65f;
+        public Vector3 ChassisCenterLocal { get; private set; }
+        public Vector3 ChassisHalfExtents { get; private set; } = new Vector3(1.1f, 0.7f, 2.2f);
         public float Nitro { get; set; } = 1f;
         public bool NitroActive { get; private set; }
         public int OccupiedByPlayerId { get; set; }
-        public float SpeedKmh => Evp != null ? Mathf.Abs(Evp.speed) * 3.6f : (remoteSpeedAbs * 3.6f);
-        public float SignedSpeedMs => Evp != null ? Evp.speed : remoteSignedSpeed;
-        public float SteerDeg => Evp != null ? Evp.steerAngle : remoteSteerDeg;
+        public bool IsLocalDriven => isLocalDriven;
+        public bool HasRemotePacket => hasRemoteState;
+        public float RemotePacketAge => remotePacketAge;
+        public Vector3 Velocity => isLocalDriven
+            ? (Rigidbody != null ? Rigidbody.velocity : Vector3.zero)
+            : (OccupiedByPlayerId > 0 ? remoteVel : (Rigidbody != null ? Rigidbody.velocity : Vector3.zero));
+        public float SpeedKmh => isLocalDriven
+            ? (Evp != null ? Mathf.Abs(Evp.speed) * 3.6f : 0f)
+            : (OccupiedByPlayerId > 0 ? remoteVel.magnitude * 3.6f : (Rigidbody != null ? Rigidbody.velocity.magnitude * 3.6f : 0f));
+        public float SignedSpeedMs => isLocalDriven
+            ? (Evp != null ? Evp.speed : 0f)
+            : (OccupiedByPlayerId > 0 ? remoteSignedSpeed : (Rigidbody != null && Transform != null ? Vector3.Dot(Rigidbody.velocity, Transform.forward) : 0f));
+        public float SteerDeg => isLocalDriven ? (Evp != null ? Evp.steerAngle : 0f) : remoteSteerAngle;
+        public bool Braking => isLocalDriven ? (Evp != null && Evp.brakeInput > 0.1f) : ((remoteFlags & 2) != 0);
+        public bool Drifting
+        {
+            get
+            {
+                if (!isLocalDriven) return (remoteFlags & 4) != 0;
+                if (Evp == null || Rigidbody == null || Transform == null) return false;
+                if (Evp.handbrakeInput > 0.1f && Rigidbody.velocity.sqrMagnitude > 4f) return true;
+                float latSpeed = Mathf.Abs(Vector3.Dot(Rigidbody.velocity, Transform.right));
+                return latSpeed > 2.6f && Rigidbody.velocity.sqrMagnitude > 25f;
+            }
+        }
+        public bool Grounded
+        {
+            get
+            {
+                if (!isLocalDriven) return (remoteFlags & 8) != 0;
+                if (Evp == null || Evp.wheels == null) return true;
+                int count = 0;
+                for (int i = 0; i < Evp.wheels.Length; i++)
+                    if (Evp.wheels[i] != null && Evp.wheels[i].wheelCollider != null && Evp.wheels[i].wheelCollider.isGrounded)
+                        count++;
+                return count >= 2;
+            }
+        }
 
         static Mesh sharedHeadlightBeamMesh;
         static Mesh GetOrCreateHeadlightBeamMesh()
@@ -139,17 +190,26 @@ namespace LobbySync.Demo.PartyIsland
         readonly ParticleSystem[] exhaustFlames = new ParticleSystem[2];
         readonly List<Collider> bodyColliders = new List<Collider>(4);
 
+        enum VehicleControlMode : byte { Parked = 0, LocalDriven = 1, RemoteDriven = 2 }
+
         AudioSource engineSrc, skidSrc, turboSrc, bumpTemplateSrc;
+        VehicleControlMode controlMode = VehicleControlMode.Parked;
         float upsideDownTimer;
-        Vector3 remoteTargetPos;
-        Quaternion remoteTargetRot;
+        Vector3 remotePos;
+        Vector3 remoteVel;
+        Quaternion remoteRot = Quaternion.identity;
+        float remoteYawRateDeg;
+        float remoteSteerAngle;
+        byte remoteFlags;
+        float remotePacketAge;
         float remoteSignedSpeed;
         float remoteSpeedAbs;
-        float remoteSteerDeg;
         float remoteWheelSpin;
         bool hasRemoteState;
         bool isLocalDriven;
         float nitroFxTimer;
+        float remoteNitroFxTimer;
+        float parkedIdleTimer;
 
         public static PartyVehicleController Spawn(int index, Transform parent, GameObject prefab, PartyCatalog assets, PhysicMaterial bodyPhysMat, Vector3 parkPos, float parkYaw)
         {
@@ -180,20 +240,23 @@ namespace LobbySync.Demo.PartyIsland
 
             holder.transform.position = parkPos;
             holder.transform.rotation = Quaternion.Euler(0f, parkYaw, 0f);
-            ctrl.remoteTargetPos = parkPos;
-            ctrl.remoteTargetRot = holder.transform.rotation;
+            ctrl.remotePos = parkPos;
+            ctrl.remoteRot = holder.transform.rotation;
 
-            // 默认停放状态设为运动学静止，玩家上车后启用真物理驾驶
-            ctrl.SetDrivenMode(false, false);
+            // 默认停放状态保持非运动学驻车制动，被撞击时具备真实 EVP 轮胎摩擦与悬挂物理滑移
+            ctrl.SetControlMode(VehicleControlMode.Parked);
             holder.SetActive(true);
             return ctrl;
         }
 
         void SetupAtOrigin(GameObject model, PartyCatalog assets, PhysicMaterial bodyPhysMat)
         {
-            // 1. 清理第三方 prefab 自带的触发器、相机、旧音频和可能冲突的预设粒子
-            foreach (Camera cam in model.GetComponentsInChildren<Camera>(true)) DestroySafe(cam.gameObject);
-            foreach (AudioSource a in model.GetComponentsInChildren<AudioSource>(true)) DestroySafe(a);
+            // 1. 清理第三方 prefab 自带的触发器、相机、AudioListener、脚本、旧音频和可能冲突的预设粒子
+            // 必须先 SetActive(false) 并脱离父层级，防止 holder.SetActive(true) 同帧触发待销毁节点的 Awake/OnEnable 产生多余 AudioListener 或临时 SphereCollider
+            foreach (AudioListener al in model.GetComponentsInChildren<AudioListener>(true)) { al.enabled = false; DestroySafe(al); }
+            foreach (Camera cam in model.GetComponentsInChildren<Camera>(true)) DetachAndDestroyGameObject(cam.gameObject);
+            foreach (MonoBehaviour mb in model.GetComponentsInChildren<MonoBehaviour>(true)) { mb.enabled = false; DestroySafe(mb); }
+            foreach (AudioSource a in model.GetComponentsInChildren<AudioSource>(true)) { a.enabled = false; DestroySafe(a); }
             foreach (ParticleSystem ps in model.GetComponentsInChildren<ParticleSystem>(true))
             {
                 var em = ps.emission;
@@ -202,8 +265,8 @@ namespace LobbySync.Demo.PartyIsland
                 ps.gameObject.SetActive(false);
             }
             Transform getOn = FindDeep(model.transform, "GetOnTrigger");
-            if (getOn != null) DestroySafe(getOn.gameObject);
-            foreach (Light lt in model.GetComponentsInChildren<Light>(true)) DestroySafe(lt);
+            if (getOn != null) DetachAndDestroyGameObject(getOn.gameObject);
+            foreach (Light lt in model.GetComponentsInChildren<Light>(true)) { lt.enabled = false; DestroySafe(lt); }
 
             // 归一化整车缩放：先测模型外框，同时约束长度与最大高度，确保大脚车等不超车棚高度且尺寸协调
             Bounds rawBounds = MeasureBounds(model.transform);
@@ -317,7 +380,7 @@ namespace LobbySync.Demo.PartyIsland
 
             // 把整车抬高到四轮恰好坐实 Y=0 地面之上（消除轮胎下陷或浮空）
             Bounds fullBounds = MeasureBounds(model.transform);
-            float liftY = hasWheelBottom ? -lowestWheelBottom + 0.02f : (fullBounds.size.sqrMagnitude > 0.001f ? -fullBounds.min.y + 0.02f : 0f);
+            float liftY = hasWheelBottom ? -lowestWheelBottom + 0.035f : (fullBounds.size.sqrMagnitude > 0.001f ? -fullBounds.min.y + 0.035f : 0f);
             if (Mathf.Abs(liftY) > 0.001f)
             {
                 model.transform.position += Vector3.up * liftY;
@@ -341,6 +404,12 @@ namespace LobbySync.Demo.PartyIsland
             chassis.size = bodySize;
             chassis.sharedMaterial = bodyPhysMat;
             bodyColliders.Add(chassis);
+            ChassisCenterLocal = bodyCenter;
+            ChassisHalfExtents = bodySize * 0.5f;
+            RoofHeight = Mathf.Clamp(fullBounds.max.y, 1.35f, 2.55f);
+
+            CollisionRelay = RootObject.AddComponent<PartyVehicleCollisionRelay>();
+            CollisionRelay.Vehicle = this;
 
             // 4. 计算驾驶座、第一人称引擎盖机位、下车门边位
             DriverSeatLocalPos = new Vector3(
@@ -446,7 +515,8 @@ namespace LobbySync.Demo.PartyIsland
                 headLights[i] = hl;
 
                 GameObject bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                DestroySafe(bulb.GetComponent<Collider>());
+                Collider bulbCol = bulb.GetComponent<Collider>();
+                if (bulbCol != null) Object.DestroyImmediate(bulbCol);
                 bulb.name = "HeadlightBulb_" + i;
                 bulb.transform.SetParent(RootObject.transform, false);
                 bulb.transform.localPosition = lampPos + Vector3.forward * 0.04f;
@@ -519,39 +589,87 @@ namespace LobbySync.Demo.PartyIsland
 
         public void SetDrivenMode(bool activePhysics, bool isLocalDriver)
         {
-            isLocalDriven = isLocalDriver;
-            hasRemoteState = !activePhysics && !isLocalDriver;
+            if (isLocalDriver)
+                SetControlMode(VehicleControlMode.LocalDriven);
+            else if (activePhysics)
+                SetControlMode(VehicleControlMode.LocalDriven);
+            else
+                SetControlMode(VehicleControlMode.Parked);
+        }
+
+        public void SetRemoteDrivenMode(bool remoteDriven)
+        {
+            SetControlMode(remoteDriven ? VehicleControlMode.RemoteDriven : VehicleControlMode.Parked);
+        }
+
+        void SetControlMode(VehicleControlMode mode)
+        {
+            controlMode = mode;
+            isLocalDriven = mode == VehicleControlMode.LocalDriven;
+            if (mode != VehicleControlMode.RemoteDriven)
+            {
+                hasRemoteState = false;
+                remoteVel = Vector3.zero;
+                remoteYawRateDeg = 0f;
+                remoteSteerAngle = 0f;
+                remoteFlags = 0;
+                remotePacketAge = 0f;
+            }
+
+            bool isRemote = mode == VehicleControlMode.RemoteDriven;
+            bool isParked = mode == VehicleControlMode.Parked;
             if (Rigidbody != null)
             {
-                if (!activePhysics && !Rigidbody.isKinematic)
+                if (isRemote && !Rigidbody.isKinematic)
                 {
                     Rigidbody.velocity = Vector3.zero;
                     Rigidbody.angularVelocity = Vector3.zero;
                 }
-                Rigidbody.isKinematic = !activePhysics;
-                if (activePhysics)
+                Rigidbody.isKinematic = isRemote;
+                if (!isRemote)
+                {
                     Rigidbody.WakeUp();
+                }
             }
             if (Evp != null)
             {
                 Evp.throttleInput = 0f;
-                Evp.brakeInput = 0f;
                 Evp.steerInput = 0f;
-                Evp.handbrakeInput = 0f;
+                Evp.brakeInput = isParked ? 1f : 0f;
+                Evp.handbrakeInput = isParked ? 1f : 0f;
                 Evp.maxSpeedForward = Spec.MaxSpeedForward;
                 Evp.maxDriveForce = Spec.MaxDriveForce;
-                Evp.enabled = activePhysics;
+                Evp.enabled = !isRemote;
             }
-            if (!activePhysics) NitroActive = false;
-            if (EvpTires != null) EvpTires.enabled = activePhysics;
+            if (!isLocalDriven) NitroActive = false;
+            if (EvpTires != null) EvpTires.enabled = isLocalDriven;
             if (EvpAudio != null)
             {
-                bool audioOn = activePhysics && isLocalDriver;
-                EvpAudio.enabled = audioOn;
-                if (!audioOn)
+                EvpAudio.enabled = isLocalDriven;
+                if (isLocalDriven)
                 {
-                    if (engineSrc != null && engineSrc.isPlaying) engineSrc.Stop();
-                    if (skidSrc != null && skidSrc.isPlaying) skidSrc.Stop();
+                    if (engineSrc != null) engineSrc.spatialBlend = 0f;
+                    if (skidSrc != null) skidSrc.spatialBlend = 0f;
+                    if (turboSrc != null) turboSrc.spatialBlend = 0f;
+                }
+                else
+                {
+                    if (engineSrc != null)
+                    {
+                        engineSrc.spatialBlend = 1f;
+                        engineSrc.minDistance = 3f;
+                        engineSrc.maxDistance = 34f;
+                        engineSrc.rolloffMode = AudioRolloffMode.Linear;
+                        if (isParked && engineSrc.isPlaying) engineSrc.Stop();
+                    }
+                    if (skidSrc != null)
+                    {
+                        skidSrc.spatialBlend = 1f;
+                        skidSrc.minDistance = 3f;
+                        skidSrc.maxDistance = 32f;
+                        skidSrc.rolloffMode = AudioRolloffMode.Linear;
+                        if (isParked && skidSrc.isPlaying) skidSrc.Stop();
+                    }
                     if (turboSrc != null && turboSrc.isPlaying) turboSrc.Stop();
                 }
             }
@@ -688,48 +806,264 @@ namespace LobbySync.Demo.PartyIsland
             }
         }
 
+        public PartyVehicleSyncPacket BuildSyncPacket(int playerId)
+        {
+            Vector3 p = Transform != null ? Transform.position : ParkPosition;
+            Vector3 e = Transform != null ? Transform.eulerAngles : new Vector3(0f, ParkYaw, 0f);
+            Vector3 v = Rigidbody != null ? Rigidbody.velocity : Vector3.zero;
+            float yawRateDeg = Rigidbody != null ? Rigidbody.angularVelocity.y * Mathf.Rad2Deg : 0f;
+            float steerDeg = Evp != null ? Evp.steerAngle : 0f;
+            byte flags = 0;
+            if (NitroActive) flags |= 1;
+            if (Braking) flags |= 2;
+            if (Drifting) flags |= 4;
+            if (Grounded) flags |= 8;
+            return new PartyVehicleSyncPacket
+            {
+                PlayerId = playerId,
+                VehicleIndex = Index,
+                PosXmm = Mathf.RoundToInt(p.x * 1000f),
+                PosYmm = Mathf.RoundToInt(p.y * 1000f),
+                PosZmm = Mathf.RoundToInt(p.z * 1000f),
+                PitchDeg10 = ClampShort(Mathf.RoundToInt(NormalizeSignedAngle(e.x) * 10f)),
+                YawDeg10 = ClampShort(Mathf.RoundToInt(NormalizeSignedAngle(e.y) * 10f)),
+                RollDeg10 = ClampShort(Mathf.RoundToInt(NormalizeSignedAngle(e.z) * 10f)),
+                VelXcm = ClampShort(Mathf.RoundToInt(v.x * 100f)),
+                VelYcm = ClampShort(Mathf.RoundToInt(v.y * 100f)),
+                VelZcm = ClampShort(Mathf.RoundToInt(v.z * 100f)),
+                YawRateDeg10 = ClampShort(Mathf.RoundToInt(yawRateDeg * 10f)),
+                SteerDeg10 = ClampShort(Mathf.RoundToInt(steerDeg * 10f)),
+                Flags = flags
+            };
+        }
+
+        public void ApplyExternalImpact(Vector3 impulseVel, Vector3 impactPoint)
+        {
+            if (Rigidbody == null || Rigidbody.isKinematic) return;
+            Vector3 clamped = Vector3.ClampMagnitude(impulseVel, 16f);
+            Rigidbody.WakeUp();
+            Rigidbody.AddForceAtPosition(clamped, impactPoint, ForceMode.VelocityChange);
+        }
+
+        public void ApplyRemoteSync(in PartyVehicleSyncPacket pkt)
+        {
+            if (isLocalDriven || Transform == null) return;
+            OccupiedByPlayerId = pkt.PlayerId;
+            if (controlMode != VehicleControlMode.RemoteDriven)
+                SetControlMode(VehicleControlMode.RemoteDriven);
+
+            Vector3 newPos = new Vector3(pkt.PosXmm * 0.001f, pkt.PosYmm * 0.001f, pkt.PosZmm * 0.001f);
+            Vector3 newVel = new Vector3(pkt.VelXcm * 0.01f, pkt.VelYcm * 0.01f, pkt.VelZcm * 0.01f);
+            Quaternion newRot = Quaternion.Euler(pkt.PitchDeg10 * 0.1f, pkt.YawDeg10 * 0.1f, pkt.RollDeg10 * 0.1f);
+            bool needSnap = !hasRemoteState || (Transform.position - newPos).sqrMagnitude > 81f;
+
+            remotePos = newPos;
+            remoteVel = newVel;
+            remoteRot = newRot;
+            remoteYawRateDeg = pkt.YawRateDeg10 * 0.1f;
+            remoteSteerAngle = pkt.SteerDeg10 * 0.1f;
+            remoteFlags = pkt.Flags;
+            remotePacketAge = 0f;
+            remoteSpeedAbs = newVel.magnitude;
+            remoteSignedSpeed = Vector3.Dot(newVel, newRot * Vector3.forward);
+            NitroActive = (remoteFlags & 1) != 0;
+            hasRemoteState = true;
+
+            if (needSnap)
+            {
+                Transform.SetPositionAndRotation(remotePos, remoteRot);
+                if (Rigidbody != null)
+                {
+                    Rigidbody.position = remotePos;
+                    Rigidbody.rotation = remoteRot;
+                }
+            }
+        }
+
         public void ApplyRemoteTarget(Vector3 pos, float yawDeg, float signedSpeed, float steerDeg)
         {
             if (isLocalDriven || Transform == null) return;
-            remoteTargetPos = pos;
-            remoteTargetRot = Quaternion.Euler(0f, yawDeg, 0f);
+            if (controlMode != VehicleControlMode.RemoteDriven)
+                SetControlMode(VehicleControlMode.RemoteDriven);
+            // 若 28Hz 实时同步流活跃，不让 4Hz 姿态心跳回退覆盖
+            if (hasRemoteState && remotePacketAge <= 0.35f) return;
+
+            Quaternion rot = Quaternion.Euler(0f, yawDeg, 0f);
+            bool needSnap = !hasRemoteState || (Transform.position - pos).sqrMagnitude > 81f;
+            remotePos = pos;
+            remoteRot = rot;
+            remoteVel = rot * Vector3.forward * signedSpeed;
+            remoteYawRateDeg = 0f;
+            remoteSteerAngle = steerDeg;
             remoteSignedSpeed = signedSpeed;
             remoteSpeedAbs = Mathf.Abs(signedSpeed);
-            remoteSteerDeg = steerDeg;
+            remotePacketAge = 0f;
             hasRemoteState = true;
+            if (needSnap)
+            {
+                Transform.SetPositionAndRotation(remotePos, remoteRot);
+                if (Rigidbody != null)
+                {
+                    Rigidbody.position = remotePos;
+                    Rigidbody.rotation = remoteRot;
+                }
+            }
+        }
+
+        public void ReleaseRemoteDriver()
+        {
+            if (isLocalDriven) return;
+            OccupiedByPlayerId = 0;
+            SetControlMode(VehicleControlMode.Parked);
+            UpdateHeadlights(false, 0.1f);
         }
 
         public void TickRemoteOrParkedVisuals(float deltaTime, float nightGlow)
         {
             if (isLocalDriven || Transform == null) return;
-            if (OccupiedByPlayerId > 0 && hasRemoteState)
+            float dt = Mathf.Clamp(deltaTime, 0f, 0.1f);
+
+            if (OccupiedByPlayerId > 0)
             {
-                float k = 1f - Mathf.Exp(-12f * deltaTime);
-                Transform.position = Vector3.Lerp(Transform.position, remoteTargetPos, k);
-                Transform.rotation = Quaternion.Slerp(Transform.rotation, remoteTargetRot, k);
-                remoteWheelSpin += (remoteSignedSpeed / 0.42f) * deltaTime * Mathf.Rad2Deg;
-                for (int w = 0; w < 4; w++)
+                if (controlMode != VehicleControlMode.RemoteDriven)
+                    SetControlMode(VehicleControlMode.RemoteDriven);
+                if (hasRemoteState)
                 {
-                    if (wheelPivots[w] == null) continue;
-                    float sy = w < 2 ? remoteSteerDeg : 0f;
-                    wheelPivots[w].localRotation = Quaternion.Euler(remoteWheelSpin, sy, 0f);
+                    remotePacketAge += dt;
+                    float extrapFactor = Mathf.Clamp01(1f - remotePacketAge / 0.35f);
+                    remotePos += remoteVel * (dt * extrapFactor);
+                    remoteRot = Quaternion.Euler(0f, remoteYawRateDeg * dt * extrapFactor, 0f) * remoteRot;
+
+                    float k = 1f - Mathf.Exp(-18f * dt);
+                    Vector3 nextPos = Vector3.Lerp(Transform.position, remotePos, k);
+                    Quaternion nextRot = Quaternion.Slerp(Transform.rotation, remoteRot, k);
+                    if (Rigidbody != null && Rigidbody.isKinematic)
+                    {
+                        Rigidbody.MovePosition(nextPos);
+                        Rigidbody.MoveRotation(nextRot);
+                    }
+                    Transform.SetPositionAndRotation(nextPos, nextRot);
+
+                    float signedFwd = Vector3.Dot(remoteVel, Transform.forward);
+                    remoteSignedSpeed = signedFwd;
+                    remoteSpeedAbs = remoteVel.magnitude;
+                    remoteWheelSpin += (signedFwd / 0.42f) * dt * Mathf.Rad2Deg;
+                    for (int w = 0; w < 4; w++)
+                    {
+                        if (wheelPivots[w] == null) continue;
+                        float sy = w < 2 ? remoteSteerAngle : 0f;
+                        wheelPivots[w].localRotation = Quaternion.Euler(remoteWheelSpin, sy, 0f);
+                    }
+
+                    bool remoteNitro = (remoteFlags & 1) != 0;
+                    NitroActive = remoteNitro;
+                    if (remoteNitro)
+                    {
+                        remoteNitroFxTimer -= dt;
+                        if (remoteNitroFxTimer <= 0f)
+                        {
+                            remoteNitroFxTimer = 0.025f;
+                            for (int i = 0; i < exhaustFlames.Length; i++)
+                                if (exhaustFlames[i] != null) exhaustFlames[i].Emit(2);
+                        }
+                    }
+
+                    UpdateRemoteSpatialAudio();
+                }
+                UpdateHeadlights(nightGlow > 0.22f, dt);
+                return;
+            }
+
+            // 未被占用的停放车辆：保持驻车制动并具备真实物理滑移，落水/出界或被撞偏后闲置 8 秒自动回库
+            if (controlMode != VehicleControlMode.Parked)
+                SetControlMode(VehicleControlMode.Parked);
+            if (Evp != null)
+            {
+                Evp.throttleInput = 0f;
+                Evp.steerInput = 0f;
+                Evp.brakeInput = 1f;
+                Evp.handbrakeInput = 1f;
+            }
+            Vector3 p = Transform.position;
+            bool outOfBounds = p.y < -0.5f || p.x < -115.2f || p.x > -24.8f || p.z < 28.8f || p.z > 95.2f;
+            if (outOfBounds)
+            {
+                parkedIdleTimer = 0f;
+                ResetToParkBay();
+            }
+            else if (Rigidbody != null)
+            {
+                bool displaced = (p - ParkPosition).sqrMagnitude > 2.25f;
+                bool slow = Rigidbody.velocity.sqrMagnitude < 0.20f;
+                if (displaced && slow)
+                {
+                    parkedIdleTimer += dt;
+                    if (parkedIdleTimer >= 8f)
+                    {
+                        parkedIdleTimer = 0f;
+                        ResetToParkBay();
+                    }
+                }
+                else
+                {
+                    parkedIdleTimer = 0f;
                 }
             }
-            UpdateHeadlights(OccupiedByPlayerId > 0 && nightGlow > 0.22f, deltaTime);
+            UpdateHeadlights(false, dt);
+        }
+
+        void UpdateRemoteSpatialAudio()
+        {
+            float volScale = PartySettings.SfxVolume;
+            bool canHear = volScale > 0.01f;
+            if (engineSrc != null)
+            {
+                if (canHear && engineSrc.clip != null)
+                {
+                    engineSrc.mute = false;
+                    if (!engineSrc.isPlaying) engineSrc.Play();
+                    float spd01 = Mathf.Clamp01(remoteSpeedAbs / Mathf.Max(1f, Spec.MaxSpeedForward));
+                    engineSrc.volume = Mathf.Lerp(0.14f, 0.38f, spd01) * volScale;
+                    engineSrc.pitch = Mathf.Lerp(0.75f, 1.85f, spd01) + (NitroActive ? 0.24f : 0f);
+                }
+                else if (engineSrc.isPlaying)
+                {
+                    engineSrc.Stop();
+                }
+            }
+            if (skidSrc != null)
+            {
+                bool remoteDrift = (remoteFlags & 4) != 0 && remoteSpeedAbs > 2.5f;
+                if (canHear && remoteDrift && skidSrc.clip != null)
+                {
+                    skidSrc.mute = false;
+                    if (!skidSrc.isPlaying) skidSrc.Play();
+                    skidSrc.volume = Mathf.Clamp01(remoteSpeedAbs / 18f) * 0.36f * volScale;
+                }
+                else if (skidSrc.isPlaying)
+                {
+                    skidSrc.Stop();
+                }
+            }
         }
 
         public void ResetToParkBay()
         {
             OccupiedByPlayerId = 0;
             Nitro = 1f;
-            SetDrivenMode(false, false);
-            if (Transform != null)
+            parkedIdleTimer = 0f;
+            SetControlMode(VehicleControlMode.Parked);
+            ResetToTrack(ParkPosition, ParkYaw);
+            if (Evp != null)
             {
-                Transform.position = ParkPosition;
-                Transform.rotation = Quaternion.Euler(0f, ParkYaw, 0f);
+                Evp.brakeInput = 1f;
+                Evp.handbrakeInput = 1f;
             }
             UpdateHeadlights(false, 0.1f);
         }
+
+        static short ClampShort(int v) => (short)Mathf.Clamp(v, short.MinValue, short.MaxValue);
+        static float NormalizeSignedAngle(float deg) => Mathf.DeltaAngle(0f, deg);
 
         void UpdateHeadlights(bool on, float deltaTime)
         {
@@ -758,6 +1092,15 @@ namespace LobbySync.Demo.PartyIsland
                 wp.y = 0f;
                 return wp;
             }
+        }
+
+        static void DetachAndDestroyGameObject(GameObject go)
+        {
+            if (go == null) return;
+            go.SetActive(false);
+            go.transform.SetParent(null, false);
+            if (Application.isPlaying) Object.Destroy(go);
+            else Object.DestroyImmediate(go);
         }
 
         static void DestroySafe(Object obj)

@@ -14,7 +14,7 @@ namespace LobbySync.Demo.PartyIsland.Tests
             var cases = new List<KeyValuePair<string, Action>>
             {
                 new KeyValuePair<string, Action>("派对小岛·角色：走、跑、跳、表情、非法输入被限制", Movement),
-                new KeyValuePair<string, Action>("派对小岛·翻滚冲撞把人撞飞并眩晕；抓举后扔出去；被举太久自动挣脱", DashAndGrab),
+                new KeyValuePair<string, Action>("派对小岛·冲刺撞击把人撞飞并眩晕；抓举后扔出去；被举太久自动挣脱", DashAndGrab),
                 new KeyValuePair<string, Action>("派对小岛·机关：弹跳垫、传送带、渡船、电梯、推箱子、掉出去重生", Gadgets),
                 new KeyValuePair<string, Action>("派对小岛·抢金币：两人进场倒计时、开局、捡金币得分、结算排名、回到主城", CoinGame),
                 new KeyValuePair<string, Action>("派对小岛·6 个机器人跑 2 分钟：两个世界逐帧哈希相同，快照恢复后继续相同，期间打完一局", Determinism),
@@ -173,7 +173,7 @@ namespace LobbySync.Demo.PartyIsland.Tests
             rig.Run(2);
             rig.Set(1, 127, 0, PartyInput.Dash);
             rig.Run(1);
-            Check(rig.Sim.GetPlayer(1).State == PartyPlayerState.Dash, "按下翻滚应该进入翻滚状态");
+            Check(rig.Sim.GetPlayer(1).State == PartyPlayerState.Dash, "按下冲刺应该进入冲刺状态");
             rig.Set(1, 0, 0);
             Fix64 highest = Fix64.Zero;
             for (int i = 0; i < 20; i++)
@@ -181,7 +181,7 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 rig.Run(1);
                 if (b.Position.Y > highest) highest = b.Position.Y;
             }
-            Check(rig.Count(PartyEventKind.Hit) == 1, "翻滚撞到人应该产生一次撞击");
+            Check(rig.Count(PartyEventKind.Hit) == 1, "冲刺撞到人应该产生一次撞击");
             Check(rig.Sim.GetPlayer(2).State == PartyPlayerState.Stunned && highest > F(1, 3), "被撞的人应该被撞飞并眩晕，最高 " + highest);
             rig.Set(2, 127, 0);
             Fix64 during = b.Position.X;
@@ -197,7 +197,7 @@ namespace LobbySync.Demo.PartyIsland.Tests
             rig.Run(30);
             rig.Set(1, 127, 0, PartyInput.Dash);
             rig.Run(1);
-            Check(rig.Sim.GetPlayer(1).State != PartyPlayerState.Dash, "翻滚有冷却，不能连着用");
+            Check(rig.Sim.GetPlayer(1).State != PartyPlayerState.Dash, "冲刺有冷却，不能连着用");
             rig.Set(1, 0, 0);
             rig.Run(70);
 
@@ -788,7 +788,7 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 new KeyValuePair<string, Action>("细节打磨·萌宠打地鼠玩法积分连击与金币奖励", ArcadeWhackAMoleLogic),
                 new KeyValuePair<string, Action>("细节打磨·童话邮筒每日心愿单进度领奖与序列化", DailyQuestsStateAndSerialization),
                 new KeyValuePair<string, Action>("品质跃迁·全岛大地图 1~6 号岛屿确定性快速传送与编码校验", SixIslandWarpFastTravel),
-                new KeyValuePair<string, Action>("双新岛屿·7号赛跑田径岛加速带/桥路与8号极速赛车岛传送及驾驶同步编码校验", EightIslandWarpAndRaceSync),
+                new KeyValuePair<string, Action>("极速赛车岛·7岛确定性传送、驾驶防卡体与双人联机车辆同步/对撞RPC校验", SevenIslandWarpAndVehicleSync),
                 new KeyValuePair<string, Action>("竞技拓展·皇冠争夺战：捡冠每秒加分、冲撞抢冠、掉出重生场复位与快照哈希一致", CrownHoldCompetitiveGame),
                 new KeyValuePair<string, Action>("竞技拓展·彩虹抢地盘：5x5格子踏占与反抢、实时计数结算、快照恢复一致", ColorTurfCompetitiveGame),
                 new KeyValuePair<string, Action>("竞技拓展·沙地玩法按F/M循环切换与赛后自动轮换及局内防误触保护", ArenaModeRotationAndSwitch)
@@ -2164,11 +2164,11 @@ namespace LobbySync.Demo.PartyIsland.Tests
             ((PartySim)mirror.Simulation).GetPlayer(1).InGame = false;
         }
 
-        static void EightIslandWarpAndRaceSync()
+        static void SevenIslandWarpAndVehicleSync()
         {
-            // 1. Warp 7..8 编码与解码校验 + 非 Warp 禁止 Emote>4
+            // 1. Warp 1..7 编码解码校验；Warp=8 与非 Warp Emote>4 必须被拒绝归零
             var codec = new PartyInputCodec();
-            foreach (byte wIsland in new byte[] { 7, 8 })
+            for (byte wIsland = 1; wIsland <= 7; wIsland++)
             {
                 var raw = new PartyInput { Buttons = PartyInput.Warp, Emote = wIsland };
                 var bw = new ByteWriter(8);
@@ -2176,8 +2176,15 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 PartyInput decoded = codec.Read(new ByteReader(bw.ToArray()));
                 Check(decoded.Has(PartyInput.Warp) && decoded.Emote == wIsland, "Warp=" + wIsland + " 应完整编码解码");
             }
+            {
+                var raw8 = new PartyInput { Buttons = PartyInput.Warp, Emote = 8 };
+                var bw = new ByteWriter(8);
+                codec.Write(bw, in raw8);
+                PartyInput decoded8 = codec.Read(new ByteReader(bw.ToArray()));
+                Check(decoded8.Has(PartyInput.Warp) && decoded8.Emote == 0, "Warp=8 超出 1..7 应被解码器钳位归零，实际 " + decoded8.Emote);
+            }
 
-            // 2. DriveSyncPos 往返精度与 8 号岛镜像一致
+            // 2. Warp=7 落地 7 号极速赛车岛，Warp=8 被忽略，DriveSync 设置 NoCollide 并在停发后自动恢复
             var mirror = new LockstepWorld<PartyInput>(new PartySim(), new PartyInputCodec());
             var rig = new Rig { Mirror = mirror };
             FixBody a = rig.Join(1);
@@ -2194,18 +2201,7 @@ namespace LobbySync.Demo.PartyIsland.Tests
                 Check(rig.Count(PartyEventKind.HomeTeleport) == before + 1, "Warp=" + island + " 应发出传送事件");
             }
 
-            // 传送到 7 号赛跑田径岛并踩过北直道加速垫 (-60, -40.4)
-            WarpTo(7);
-            Check(PartyArchipelagoLevel.IsInSprintIsland(a.Position), "Warp=7 应落地 7 号赛跑田径岛，实际 " + a.Position);
-            Check(a.Grounded && a.Position.Y.Raw == 0, "7 号岛出生地面 Y=0，实际 " + a.Position);
-            rig.Teleport(1, C(-5750), C(0), C(-4040));
-            rig.Run(2);
-            int boostBefore = rig.Count(PartyEventKind.SpeedBoost);
-            Check(WalkTo(rig, 1, -6050, -4040, false, 300, () => pa.SpeedBoostTicks > 0), "走过 7 号岛加速带应触发 SpeedBoostTicks>0");
-            Check(rig.Count(PartyEventKind.SpeedBoost) > boostBefore, "踩上加速带应产生 SpeedBoost 事件");
-
-            // 检查 7 号岛与 8 号岛所有出生点不被 PropSolid 阻挡
-            foreach (FixVec3 sp in PartyArchipelagoLevel.SprintSpawns)
+            foreach (FixVec3 sp in PartyArchipelagoLevel.DriveSpawns)
             {
                 bool blocked = false;
                 foreach (ArchipelagoBlock blk in PartyArchipelagoLevel.Blocks)
@@ -2213,34 +2209,144 @@ namespace LobbySync.Demo.PartyIsland.Tests
                         blocked = true;
                 Check(!blocked, "7 号岛出生点不应与 PropSolid 重叠: " + sp);
             }
-            foreach (FixVec3 sp in PartyArchipelagoLevel.DriveSpawns)
-            {
-                bool blocked = false;
-                foreach (ArchipelagoBlock blk in PartyArchipelagoLevel.Blocks)
-                    if (blk.Kind == ArchipelagoBlockKind.PropSolid && sp.X >= blk.Box.Min.X && sp.X <= blk.Box.Max.X && sp.Z >= blk.Box.Min.Z && sp.Z <= blk.Box.Max.Z && sp.Y >= blk.Box.Min.Y && sp.Y <= blk.Box.Max.Y)
-                        blocked = true;
-                Check(!blocked, "8 号岛出生点不应与 PropSolid 重叠: " + sp);
-            }
 
-            // 传送到 8 号极速赛车岛并测试 DriveSync 坐标编码同步
-            WarpTo(8);
-            Check(PartyArchipelagoLevel.IsInDriveIsland(a.Position), "Warp=8 应落地 8 号极速赛车岛，实际 " + a.Position);
+            WarpTo(7);
+            Check(PartyArchipelagoLevel.IsInDriveIsland(a.Position) && a.Position.X < C(-2500) && a.Position.Z > C(2500),
+                "Warp=7 应落地 7 号极速赛车岛 (x<-25, z>25)，实际 " + a.Position);
+            Check(a.Grounded && a.Position.Y.Raw == 0, "7 号岛出生地面 Y=0，实际 " + a.Position);
+
+            // Warp=8 不应触发传送
+            int beforeWarp8 = rig.Count(PartyEventKind.HomeTeleport);
+            rig.Set(1, 0, 0, PartyInput.Warp, 8);
+            rig.Run(2);
+            rig.Set(1, 0, 0);
+            Check(rig.Count(PartyEventKind.HomeTeleport) == beforeWarp8, "Warp=8 应被拒绝不应触发传送");
+
+            // DriveSync 同步赛车坐标并开启 FixBody.NoCollide，停止 DriveSync 后约 18~20 帧自动恢复 NoCollide=false
             PartyArchipelagoLevel.EncodeDriveSyncXZ(-92f, 74f, out sbyte sx, out sbyte sz);
             rig.Set(1, sx, sz, PartyInput.DriveSync);
             rig.Run(2);
-            rig.Set(1, 0, 0);
-            rig.Run(2);
+            Check(a.NoCollide && pa.DrivingTicks == 18, "DriveSync 期间应置 FixBody.NoCollide=true 且 DrivingTicks=18");
             Check(Math.Abs(a.Position.X.ToDouble() - (-92.0)) < 0.6 && Math.Abs(a.Position.Z.ToDouble() - 74.0) < 0.6,
                 "DriveSync 应将逻辑角色精确同步至赛车坐标 (-92, 74)，实际 " + a.Position);
+            rig.Set(1, 0, 0);
+            rig.Run(20);
+            Check(!a.NoCollide && pa.DrivingTicks == 0, "停止 DriveSync 后 20 帧内应恢复 FixBody.NoCollide=false");
 
-            // 非 8 号岛禁止触发 DriveSync瞬移
+            // 非 7 号岛禁止触发 DriveSync 瞬移
             WarpTo(1);
             FixVec3 mainPos = a.Position;
             rig.Set(1, sx, sz, PartyInput.DriveSync);
             rig.Run(2);
-            Check(!PartyArchipelagoLevel.IsInDriveIsland(a.Position) && Fix64.Abs(a.Position.X - mainPos.X) < F(1),
-                "非 8 号岛状态不应允许 DriveSync 改变位置");
-            Check(rig.World.ComputeHash() == mirror.ComputeHash(), "7/8 号岛测试全程双世界状态哈希应完全一致");
+            Check(!PartyArchipelagoLevel.IsInDriveIsland(a.Position) && Fix64.Abs(a.Position.X - mainPos.X) < F(1) && !a.NoCollide,
+                "非 7 号岛状态不应允许 DriveSync 改变位置或开启 NoCollide");
+            Check(rig.World.ComputeHash() == mirror.ComputeHash(), "7 号岛传送与驾驶同步全程双世界状态哈希应完全一致");
+
+            // 3. 双端联机车辆同步（Driving 姿态 + 高频 VehicleState + 碰撞冲量 VehicleImpact + 迟到玩家登录补同步）
+            var network = new MemoryNetwork { DefaultLatencyMs = 5 };
+            var server = new PartyServer(network.CreateServer(), network.CreateServer(),
+                new PartyServerOptions { BusinessPort = 7896, ScenePort = 7897, AdvertisedScenePort = 7897, Config = PartyConfig.Default });
+            server.Start();
+            PartyClient clientA = null, clientB = null, clientLate = null;
+            try
+            {
+                void Pump(int ticks)
+                {
+                    for (int i = 0; i < ticks; i++)
+                    {
+                        network.Advance(10);
+                        server.Update(0.01);
+                        clientA?.Update(0.01);
+                        clientB?.Update(0.01);
+                        clientLate?.Update(0.01);
+                    }
+                }
+
+                clientA = new PartyClient(network.CreateClient(), network.CreateClient(), "车手甲");
+                clientB = new PartyClient(network.CreateClient(), network.CreateClient(), "车手乙");
+                clientA.Start("memory", 7896);
+                clientB.Start("memory", 7896);
+                for (int i = 0; i < 80 && (clientA.PlayerId <= 0 || clientB.PlayerId <= 0); i++) Pump(1);
+                Check(clientA.PlayerId > 0 && clientB.PlayerId > 0, "双车手客户端应登录成功");
+
+                // 3a. Driving 姿态不再被 BalloonRide 上限错误截断
+                clientA.SendPlayerPose(PartyPlayerPoseKind.Driving, -42000, 120, 56000, 900, 2000180, 2);
+                Pump(25);
+                Check(clientB.Poses.TryGetValue(clientA.PlayerId, out PartyPlayerPose drivePose) &&
+                      drivePose.Kind == PartyPlayerPoseKind.Driving && drivePose.SeatUid == 2 && drivePose.Xmm == -42000,
+                    "客户端 B 应收到客户端 A 的 Driving 姿态且车号=2");
+
+                // 3b. 高频 VehicleState 广播（不回传发送者，准确送达其他端，且更新服务端 poses 供迟到者同步）
+                int stateCountA = 0, stateCountB = 0;
+                PartyVehicleSyncPacket gotState = default;
+                clientA.OnVehicleState += _ => stateCountA++;
+                clientB.OnVehicleState += pkt => { stateCountB++; gotState = pkt; };
+
+                var sendState = new PartyVehicleSyncPacket
+                {
+                    PlayerId = 999, // 服务端应强制改写为真实发送者 PlayerId
+                    VehicleIndex = 2,
+                    PosXmm = -65432,
+                    PosYmm = 210,
+                    PosZmm = 71234,
+                    PitchDeg10 = -15,
+                    YawDeg10 = 1355,
+                    RollDeg10 = 28,
+                    VelXcm = 1420,
+                    VelYcm = -5,
+                    VelZcm = -380,
+                    YawRateDeg10 = 240,
+                    SteerDeg10 = -185,
+                    Flags = 1 | 4 | 8
+                };
+                clientA.SendVehicleState(in sendState);
+                Pump(25);
+                Check(stateCountA == 0, "VehicleState 不应回传给发送者自己");
+                Check(stateCountB == 1 && gotState.PlayerId == clientA.PlayerId && gotState.VehicleIndex == 2 &&
+                      gotState.PosXmm == -65432 && gotState.PosZmm == 71234 && gotState.YawDeg10 == 1355 &&
+                      gotState.VelXcm == 1420 && gotState.SteerDeg10 == -185 && gotState.Flags == (1 | 4 | 8),
+                    "客户端 B 应收到完整准确的 VehicleState 广播，实际 count=" + stateCountB + " pid=" + gotState.PlayerId);
+
+                // 迟到客户端登录应直接拿到最新赛车位置
+                clientLate = new PartyClient(network.CreateClient(), network.CreateClient(), "观众丙");
+                clientLate.Start("memory", 7896);
+                for (int i = 0; i < 80 && (clientLate.PlayerId <= 0 || !clientLate.Poses.ContainsKey(clientA.PlayerId)); i++) Pump(1);
+                Check(clientLate.Poses.TryGetValue(clientA.PlayerId, out PartyPlayerPose lateDrive) &&
+                      lateDrive.Kind == PartyPlayerPoseKind.Driving && lateDrive.SeatUid == 2 && lateDrive.Xmm == -65432 && lateDrive.Zmm == 71234,
+                    "迟到加入的玩家登录即应拿到车手甲最新赛车坐标");
+
+                // 3c. VehicleImpact 双向碰撞冲量广播与服务端冲量上限钳位（±2500）
+                int impactCountA = 0, impactCountB = 0;
+                PartyVehicleImpactPacket gotImpact = default;
+                clientA.OnVehicleImpact += _ => impactCountA++;
+                clientB.OnVehicleImpact += pkt => { impactCountB++; gotImpact = pkt; };
+
+                var sendImpact = new PartyVehicleImpactPacket
+                {
+                    FromPlayerId = 888,
+                    TargetVehicleIndex = 3,
+                    ImpulseXcm = 5000,   // 超限，服务端应钳位至 2500
+                    ImpulseYcm = 320,
+                    ImpulseZcm = -4200,  // 超限，服务端应钳位至 -2500
+                    PointXmm = -65000,
+                    PointYmm = 600,
+                    PointZmm = 71000
+                };
+                clientA.SendVehicleImpact(in sendImpact);
+                Pump(25);
+                Check(impactCountA == 0, "VehicleImpact 不应回传给发送者自己");
+                Check(impactCountB == 1 && gotImpact.FromPlayerId == clientA.PlayerId && gotImpact.TargetVehicleIndex == 3 &&
+                      gotImpact.ImpulseXcm == 2500 && gotImpact.ImpulseYcm == 320 && gotImpact.ImpulseZcm == -2500 &&
+                      gotImpact.PointXmm == -65000 && gotImpact.PointZmm == 71000,
+                    "客户端 B 应收到钳位后的 VehicleImpact 冲量，实际 count=" + impactCountB + " impX=" + gotImpact.ImpulseXcm);
+            }
+            finally
+            {
+                clientLate?.Stop();
+                clientB?.Stop();
+                clientA?.Stop();
+                server.Stop();
+            }
         }
 
         static void CrownHoldCompetitiveGame()

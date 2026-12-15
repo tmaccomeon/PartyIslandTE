@@ -262,12 +262,8 @@ namespace LobbySync.Demo.PartyIsland
 
         void RefreshView()
         {
-            Sprite activeBtn = PartyHud.Catalog?.GetSprite("button_green");
-            Sprite inactiveBtn = PartyHud.Catalog?.GetSprite("button_grey");
-            Sprite tabBtn = PartyHud.Catalog?.GetSprite("button");
-
             for (int i = 0; i < _tabs.Length; i++)
-                if (_tabs[i] != null) _tabs[i].sprite = i == _activeTab ? (tabBtn ?? activeBtn) : inactiveBtn;
+                if (_tabs[i] != null) PartyUIBuilder.SetButtonSprite(_tabs[i], i == _activeTab ? "button" : "button_grey");
 
             string[] options;
             int selected = 0;
@@ -290,7 +286,7 @@ namespace LobbySync.Demo.PartyIsland
                     if (_items[i].gameObject.activeSelf != visible) _items[i].gameObject.SetActive(visible);
                     if (visible)
                     {
-                        _items[i].sprite = i == selected ? activeBtn : inactiveBtn;
+                        PartyUIBuilder.SetButtonSprite(_items[i], i == selected ? "button_green" : "button_grey");
                         if (_itemLabels[i] != null) _itemLabels[i].text = options[i];
                     }
                 }
@@ -305,7 +301,7 @@ namespace LobbySync.Demo.PartyIsland
                 int chosenSub = hairTab ? _working.HairDye : _working.Color;
                 for (int i = 0; i < _subRings.Length; i++)
                 {
-                    if (_subRings[i] != null) _subRings[i].color = i == chosenSub ? PartyUIBuilder.Ink : new Color(0.84f, 0.89f, 0.96f);
+                    if (_subRings[i] != null) _subRings[i].color = i == chosenSub ? PartyUIBuilder.SwatchSelected : PartyUIBuilder.SwatchIdle;
                     if (_subFills[i] != null) _subFills[i].color = hairTab ? HairSwatches[i % HairSwatches.Length] : PartyWorldView.PlayerColors[i % PartyWorldView.PlayerColors.Length];
                 }
             }
@@ -316,7 +312,7 @@ namespace LobbySync.Demo.PartyIsland
                 int saved = PartySettings.FavoriteLooks[i];
                 bool hasFav = saved >= 0;
                 if (_favLoadImgs[i] != null)
-                    _favLoadImgs[i].sprite = hasFav ? (saved == currentPacked ? activeBtn : tabBtn ?? activeBtn) : inactiveBtn;
+                    PartyUIBuilder.SetButtonSprite(_favLoadImgs[i], hasFav ? (saved == currentPacked ? "button_green" : "button") : "button_grey");
                 if (_favLoadLabels[i] != null)
                     _favLoadLabels[i].text = hasFav ? ("最爱 " + (i + 1) + "\n" + PartyLook.Names[PartyLook.GetOutfit(saved)]) : ("最爱 " + (i + 1) + "\n点下面存");
             }

@@ -24,6 +24,10 @@ namespace LobbySync.Demo.PartyIsland
         public const ushort HomeLayoutBroadcast = 15;
         public const ushort WorldAction = 16;
         public const ushort WorldActionBroadcast = 17;
+        public const ushort VehicleState = 18;
+        public const ushort VehicleStateBroadcast = 19;
+        public const ushort VehicleImpact = 20;
+        public const ushort VehicleImpactBroadcast = 21;
     }
 
     public static class PartyPlayerPoseKind
@@ -55,6 +59,92 @@ namespace LobbySync.Demo.PartyIsland
         public const int SprintRaceStart = 10;
         public const int SprintRaceFinish = 11;
         public const int CarHorn = 12;
+    }
+
+    public struct PartyVehicleSyncPacket
+    {
+        public int PlayerId;
+        public int VehicleIndex;
+        public int PosXmm, PosYmm, PosZmm;
+        public short PitchDeg10, YawDeg10, RollDeg10;
+        public short VelXcm, VelYcm, VelZcm;
+        public short YawRateDeg10;
+        public short SteerDeg10;
+        public byte Flags; // bit 0: Nitro (1), bit 1: Braking (2), bit 2: Drifting (4), bit 3: Grounded (8)
+
+        public void Write(ByteWriter w)
+        {
+            w.WriteInt(PlayerId);
+            w.WriteInt(VehicleIndex);
+            w.WriteInt(PosXmm);
+            w.WriteInt(PosYmm);
+            w.WriteInt(PosZmm);
+            w.WriteUShort((ushort)PitchDeg10);
+            w.WriteUShort((ushort)YawDeg10);
+            w.WriteUShort((ushort)RollDeg10);
+            w.WriteUShort((ushort)VelXcm);
+            w.WriteUShort((ushort)VelYcm);
+            w.WriteUShort((ushort)VelZcm);
+            w.WriteUShort((ushort)YawRateDeg10);
+            w.WriteUShort((ushort)SteerDeg10);
+            w.WriteByte(Flags);
+        }
+
+        public static PartyVehicleSyncPacket Read(ByteReader r)
+        {
+            return new PartyVehicleSyncPacket
+            {
+                PlayerId = r.ReadInt(),
+                VehicleIndex = r.ReadInt(),
+                PosXmm = r.ReadInt(),
+                PosYmm = r.ReadInt(),
+                PosZmm = r.ReadInt(),
+                PitchDeg10 = (short)r.ReadUShort(),
+                YawDeg10 = (short)r.ReadUShort(),
+                RollDeg10 = (short)r.ReadUShort(),
+                VelXcm = (short)r.ReadUShort(),
+                VelYcm = (short)r.ReadUShort(),
+                VelZcm = (short)r.ReadUShort(),
+                YawRateDeg10 = (short)r.ReadUShort(),
+                SteerDeg10 = (short)r.ReadUShort(),
+                Flags = r.ReadByte()
+            };
+        }
+    }
+
+    public struct PartyVehicleImpactPacket
+    {
+        public int FromPlayerId;
+        public int TargetVehicleIndex;
+        public short ImpulseXcm, ImpulseYcm, ImpulseZcm;
+        public int PointXmm, PointYmm, PointZmm;
+
+        public void Write(ByteWriter w)
+        {
+            w.WriteInt(FromPlayerId);
+            w.WriteInt(TargetVehicleIndex);
+            w.WriteUShort((ushort)ImpulseXcm);
+            w.WriteUShort((ushort)ImpulseYcm);
+            w.WriteUShort((ushort)ImpulseZcm);
+            w.WriteInt(PointXmm);
+            w.WriteInt(PointYmm);
+            w.WriteInt(PointZmm);
+        }
+
+        public static PartyVehicleImpactPacket Read(ByteReader r)
+        {
+            return new PartyVehicleImpactPacket
+            {
+                FromPlayerId = r.ReadInt(),
+                TargetVehicleIndex = r.ReadInt(),
+                ImpulseXcm = (short)r.ReadUShort(),
+                ImpulseYcm = (short)r.ReadUShort(),
+                ImpulseZcm = (short)r.ReadUShort(),
+                PointXmm = r.ReadInt(),
+                PointYmm = r.ReadInt(),
+                PointZmm = r.ReadInt()
+            };
+        }
     }
 
     [Serializable]
@@ -286,6 +376,53 @@ namespace LobbySync.Demo.PartyIsland
                     });
                 }
             });
+
+            Rpc.On(PartyRpc.VehicleState, (session, args) =>
+            {
+                var account = session.UserData as Account;
+                if (account == null) return;
+                PartyVehicleSyncPacket pkt = PartyVehicleSyncPacket.Read(args);
+                pkt.PlayerId = account.PlayerId;
+                pkt.VehicleIndex = ClampInt(pkt.VehicleIndex, 0, 15);
+                pkt.PosXmm = ClampInt(pkt.PosXmm, -500000, 500000);
+                pkt.PosYmm = ClampInt(pkt.PosYmm, -500000, 500000);
+                pkt.PosZmm = ClampInt(pkt.PosZmm, -500000, 500000);
+                int floorYmm = poses.TryGetValue(account.PlayerId, out PartyPlayerPose prevPose) && prevPose.Kind == PartyPlayerPoseKind.Driving
+                    ? prevPose.FloorYmm
+                    : 2000180;
+                poses[account.PlayerId] = new PartyPlayerPose
+                {
+                    Kind = PartyPlayerPoseKind.Driving,
+                    Xmm = pkt.PosXmm,
+                    Ymm = pkt.PosYmm,
+                    Zmm = pkt.PosZmm,
+                    YawDeg10 = pkt.YawDeg10,
+                    FloorYmm = floorYmm,
+                    SeatUid = pkt.VehicleIndex
+                };
+                foreach (RpcSession other in Rpc.Sessions)
+                {
+                    if (other == session || other.UserData == null) continue;
+                    other.Call(PartyRpc.VehicleStateBroadcast, w => pkt.Write(w), needAck: false);
+                }
+            });
+
+            Rpc.On(PartyRpc.VehicleImpact, (session, args) =>
+            {
+                var account = session.UserData as Account;
+                if (account == null) return;
+                PartyVehicleImpactPacket pkt = PartyVehicleImpactPacket.Read(args);
+                pkt.FromPlayerId = account.PlayerId;
+                pkt.TargetVehicleIndex = ClampInt(pkt.TargetVehicleIndex, 0, 15);
+                pkt.ImpulseXcm = (short)ClampInt(pkt.ImpulseXcm, -2500, 2500);
+                pkt.ImpulseYcm = (short)ClampInt(pkt.ImpulseYcm, -2500, 2500);
+                pkt.ImpulseZcm = (short)ClampInt(pkt.ImpulseZcm, -2500, 2500);
+                foreach (RpcSession other in Rpc.Sessions)
+                {
+                    if (other == session || other.UserData == null) continue;
+                    other.Call(PartyRpc.VehicleImpactBroadcast, w => pkt.Write(w));
+                }
+            });
         }
 
         public RpcServer Rpc { get; }
@@ -363,6 +500,8 @@ namespace LobbySync.Demo.PartyIsland
             foreach (RpcSession other in Rpc.Sessions)
                 if (other.UserData != null) SendEnvironmentTo(other, senderId);
         }
+
+        static int ClampInt(int value, int min, int max) => value < min ? min : (value > max ? max : value);
 
         static string Clean(string text, int max)
         {
@@ -547,7 +686,7 @@ namespace LobbySync.Demo.PartyIsland
                     int yawDeg10 = args.ReadInt();
                     int floorYmm = args.ReadInt();
                     int seatUid = args.ReadInt();
-                    if (kind > PartyPlayerPoseKind.None && kind <= PartyPlayerPoseKind.BalloonRide)
+                    if (kind > PartyPlayerPoseKind.None && kind <= PartyPlayerPoseKind.Driving)
                         Poses[id] = new PartyPlayerPose { Kind = kind, Xmm = xmm, Ymm = ymm, Zmm = zmm, YawDeg10 = yawDeg10, FloorYmm = floorYmm, SeatUid = seatUid };
                 }
                 OnPosesUpdated?.Invoke();
@@ -571,6 +710,16 @@ namespace LobbySync.Demo.PartyIsland
                 int ymm = args.ReadInt();
                 int zmm = args.ReadInt();
                 OnWorldAction?.Invoke(fromId, actionKind, param, xmm, ymm, zmm);
+            });
+            Rpc.On(PartyRpc.VehicleStateBroadcast, (session, args) =>
+            {
+                PartyVehicleSyncPacket pkt = PartyVehicleSyncPacket.Read(args);
+                OnVehicleState?.Invoke(pkt);
+            });
+            Rpc.On(PartyRpc.VehicleImpactBroadcast, (session, args) =>
+            {
+                PartyVehicleImpactPacket pkt = PartyVehicleImpactPacket.Read(args);
+                OnVehicleImpact?.Invoke(pkt);
             });
         }
 
@@ -607,6 +756,8 @@ namespace LobbySync.Demo.PartyIsland
         public Action OnPosesUpdated;
         public Action<int, string> OnHomeLayoutChanged;
         public Action<int, int, int, int, int, int> OnWorldAction;
+        public event Action<PartyVehicleSyncPacket> OnVehicleState;
+        public event Action<PartyVehicleImpactPacket> OnVehicleImpact;
         public int ServerWeatherOverride { get; private set; } = -2;
         public int ServerTimeOverride { get; private set; } = -1;
         public bool HasServerEnvironment { get; private set; }
@@ -692,10 +843,10 @@ namespace LobbySync.Demo.PartyIsland
             }
         }
 
-        /// <summary>同步玩家表现层姿态（沙发/长椅坐姿、床上卧姿、热气球观景），广播给全房所有客户端。</summary>
+        /// <summary>同步玩家表现层姿态（沙发/长椅坐姿、床上卧姿、热气球观景、赛车驾驶），广播给全房所有客户端。</summary>
         public void SendPlayerPose(int kind, int xmm, int ymm, int zmm, int yawDeg10, int floorYmm, int seatUid)
         {
-            int clamped = kind > PartyPlayerPoseKind.None && kind <= PartyPlayerPoseKind.BalloonRide ? kind : PartyPlayerPoseKind.None;
+            int clamped = kind > PartyPlayerPoseKind.None && kind <= PartyPlayerPoseKind.Driving ? kind : PartyPlayerPoseKind.None;
             if (PlayerId >= 0)
             {
                 if (clamped == PartyPlayerPoseKind.None) Poses.Remove(PlayerId);
@@ -738,6 +889,26 @@ namespace LobbySync.Demo.PartyIsland
                     w.WriteInt(ymm);
                     w.WriteInt(zmm);
                 });
+            }
+        }
+
+        /// <summary>高频同步 7 号极速赛车岛的车辆位置、姿态、速度与控制状态。</summary>
+        public void SendVehicleState(in PartyVehicleSyncPacket pkt)
+        {
+            if (PlayerId >= 0 && Rpc.Session != null)
+            {
+                PartyVehicleSyncPacket copy = pkt;
+                Rpc.Session.Call(PartyRpc.VehicleState, w => copy.Write(w), needAck: false);
+            }
+        }
+
+        /// <summary>同步赛车碰撞产生的冲量与接触点，实现联机双车对撞物理反馈。</summary>
+        public void SendVehicleImpact(in PartyVehicleImpactPacket pkt)
+        {
+            if (PlayerId >= 0 && Rpc.Session != null)
+            {
+                PartyVehicleImpactPacket copy = pkt;
+                Rpc.Session.Call(PartyRpc.VehicleImpact, w => copy.Write(w));
             }
         }
 

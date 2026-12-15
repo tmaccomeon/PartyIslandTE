@@ -136,16 +136,12 @@ namespace LobbySync.Demo.PartyIsland
             int frame = view != null ? view.PhotoFrameIndex : 1;
             bool petJoin = view == null || view.PhotoPetJoin;
 
-            Sprite activeYellow = PartyHud.Catalog?.GetSprite("button_yellow");
-            Sprite activeGreen = PartyHud.Catalog?.GetSprite("button_green");
-            Sprite idleGrey = PartyHud.Catalog?.GetSprite("button_grey");
-
             for (int i = 0; i < _poseImgs.Length; i++)
-                if (_poseImgs[i] != null) _poseImgs[i].sprite = (i == pose) ? activeYellow : idleGrey;
+                if (_poseImgs[i] != null) PartyUIBuilder.SetButtonSprite(_poseImgs[i], (i == pose) ? "button" : "button_grey");
             for (int i = 0; i < _frameImgs.Length; i++)
-                if (_frameImgs[i] != null) _frameImgs[i].sprite = (i == frame) ? activeGreen : idleGrey;
+                if (_frameImgs[i] != null) PartyUIBuilder.SetButtonSprite(_frameImgs[i], (i == frame) ? "button_green" : "button_grey");
 
-            if (_petToggleImg != null) _petToggleImg.sprite = petJoin ? activeYellow : idleGrey;
+            if (_petToggleImg != null) PartyUIBuilder.SetButtonSprite(_petToggleImg, petJoin ? "button_yellow" : "button_grey");
             if (_petToggleText != null) _petToggleText.text = petJoin ? "萌宠同框:开" : "萌宠同框:关";
 
             if (_frameOverlay != null)
@@ -190,6 +186,7 @@ namespace LobbySync.Demo.PartyIsland
                     {
                         _captionText.text = capText;
                         _captionText.color = capColor;
+                        PartyUIBuilder.ApplyUnifiedTextShadow(_captionText);
                     }
                     bool showTopStickers = !PlatformProfiles.Current.UseTouchControls;
                     if (_stickerTL != null) _stickerTL.gameObject.SetActive(showTopStickers);

@@ -63,10 +63,9 @@ namespace LobbySync.Demo.PartyIsland
                 new Vector4(0f, 4.2f, -45.5f, 22f),     // 南岛百货大楼商业街
                 new Vector4(35.5f, 4.0f, -35.0f, 20f),  // 6号梦幻家园庭院
                 new Vector4(47.0f, 3.8f, -37.0f, 18f),  // 6号梦幻家园小屋室内
-                new Vector4(-54.0f, 7.2f, -50.0f, 38f), // 7号赛跑田径岛体育场照明
-                new Vector4(-68.0f, 7.5f, 45.0f, 44f),  // 8号极速赛车岛发车区照明
-                new Vector4(-102.0f, 7.2f, 62.0f, 38f), // 8号极速赛车岛西弯道照明
-                new Vector4(-72.0f, 7.5f, 80.0f, 44f)   // 8号极速赛车岛北弯道照明
+                new Vector4(-68.0f, 7.5f, 45.0f, 44f),  // 7号极速赛车岛发车区照明
+                new Vector4(-102.0f, 7.2f, 62.0f, 38f), // 7号极速赛车岛西弯道照明
+                new Vector4(-72.0f, 7.5f, 80.0f, 44f)   // 7号极速赛车岛北弯道照明
             };
             for (int i = 0; i < pointLights.Length; i++)
             {
@@ -89,9 +88,7 @@ namespace LobbySync.Demo.PartyIsland
                 new Vector3(-10.5f, 3.72f, 34.0f),
                 new Vector3(-5.5f, 2.38f, -25.8f), new Vector3(4.2f, 2.38f, -25.8f),
                 new Vector3(-6.8f, 2.38f, -39.5f), new Vector3(6.8f, 2.38f, -39.5f),
-                // 7号赛跑田径岛四角泛光灯 & 8号极速赛车岛赛道泛光灯（外偏出灯壳面向场内并放大光晕）
-                new Vector3(-77.2f, 7.35f, -68.2f), new Vector3(-31.2f, 7.35f, -68.2f),
-                new Vector3(-77.2f, 7.35f, -31.8f), new Vector3(-31.2f, 7.35f, -31.8f),
+                // 7号极速赛车岛赛道泛光灯（外偏出灯壳面向场内并放大光晕）
                 new Vector3(-110.0f, 7.55f, 35.0f), new Vector3(-110.0f, 7.55f, 89.0f),
                 new Vector3(-68.0f, 7.55f, 90.8f), new Vector3(-30.0f, 7.55f, 89.0f),
                 new Vector3(-30.0f, 7.55f, 49.0f), new Vector3(-70.0f, 7.55f, 59.0f)

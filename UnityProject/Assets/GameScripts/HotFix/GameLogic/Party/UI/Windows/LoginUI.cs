@@ -140,9 +140,17 @@ namespace LobbySync.Demo.PartyIsland
 
         void RefreshLoginChoices()
         {
-            for (int i = 0; i < _colorRings.Length; i++) _colorRings[i].color = i == _chosenColor ? PartyUIBuilder.Ink : new Color(0.84f, 0.89f, 0.96f);
+            int activeColor = _chosenColor >= 0 ? _chosenColor : 0;
+            int activeLook = _chosenLook >= 0 ? _chosenLook : 0;
+            for (int i = 0; i < _colorRings.Length; i++)
+            {
+                bool active = i == activeColor;
+                _colorRings[i].color = active ? PartyUIBuilder.SwatchSelected : PartyUIBuilder.SwatchIdle;
+                Transform fill = _colorRings[i].transform.Find("m_img_Fill");
+                if (fill != null) fill.localScale = active ? Vector3.one * 0.86f : Vector3.one;
+            }
             for (int i = 0; i < _lookButtons.Length; i++)
-                _lookButtons[i].sprite = PartyHud.Catalog.GetSprite(i == _chosenLook ? "button_green" : "button_grey");
+                PartyUIBuilder.SetButtonSprite(_lookButtons[i], i == activeLook ? "button" : "button_grey");
         }
 
         public bool IsTyping => (_nameField != null && _nameField.isFocused) || (_lanHostField != null && _lanHostField.isFocused);
@@ -173,6 +181,7 @@ namespace LobbySync.Demo.PartyIsland
             {
                 _lanHintText.color = PartyUIBuilder.InkSoft;
                 _lanHintText.text = "支持 手机↔手机、手机↔电脑 连同一个 Wi-Fi 一起玩";
+                PartyUIBuilder.ApplyUnifiedTextShadow(_lanHintText);
             }
             if (open)
             {
@@ -189,8 +198,9 @@ namespace LobbySync.Demo.PartyIsland
             {
                 if (_lanHintText != null)
                 {
-                    _lanHintText.color = new Color(0.84f, 0.18f, 0.24f);
+                    _lanHintText.color = new Color(0.76f, 0.18f, 0.22f);
                     _lanHintText.text = "请输入有效的房主 IP，例如 192.168.1.105";
+                    PartyUIBuilder.ApplyUnifiedTextShadow(_lanHintText);
                 }
                 return;
             }

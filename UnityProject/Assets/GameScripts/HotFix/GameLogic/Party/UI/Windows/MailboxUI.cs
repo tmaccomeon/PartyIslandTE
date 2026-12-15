@@ -69,10 +69,6 @@ namespace LobbySync.Demo.PartyIsland
 
         public void RefreshView()
         {
-            Sprite greenBtn = PartyHud.Catalog?.GetSprite("button_green");
-            Sprite yellowBtn = PartyHud.Catalog?.GetSprite("button_yellow");
-            Sprite greyBtn = PartyHud.Catalog?.GetSprite("button_grey");
-
             PartyQuestState st = PartySettings.Quests;
             if (_coinsText != null) _coinsText.text = "金币：" + PartySettings.Wallet.Coins;
             if (_summaryText != null)
@@ -101,7 +97,7 @@ namespace LobbySync.Demo.PartyIsland
                     q.DoneDot.color = claimed ? PartyUIBuilder.Good : (canClaim ? PartyUIBuilder.Gold : new Color(0.76f, 0.82f, 0.90f));
 
                 if (q.ClaimImg != null)
-                    q.ClaimImg.sprite = canClaim ? yellowBtn : (claimed ? greenBtn : greyBtn);
+                    PartyUIBuilder.SetButtonSprite(q.ClaimImg, canClaim ? "button_yellow" : (claimed ? "button_green" : "button_grey"));
                 if (q.ClaimBtn != null)
                     q.ClaimBtn.interactable = canClaim;
                 if (q.ClaimLabel != null)

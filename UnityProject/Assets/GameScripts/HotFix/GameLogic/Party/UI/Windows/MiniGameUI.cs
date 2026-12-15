@@ -105,7 +105,7 @@ namespace LobbySync.Demo.PartyIsland
             bool inArena = sim.Physics.IsInside(PartyLevel.ArenaTrigger, client.PlayerId);
             bool showBanner = false, showTimer = false;
             int countdownNumber = -1;
-            _bannerText.color = Color.white;
+            _bannerText.color = PartyUIBuilder.Ivory;
             _bannerRect.localScale = Vector3.one * Mathf.Max(1f, _bannerRect.localScale.x - dt * 1.5f);
             string score = "";
 
@@ -139,10 +139,10 @@ namespace LobbySync.Demo.PartyIsland
                     int seconds = sim.PhaseTimer / rate + 1;
                     bool hurry = seconds <= 10;
                     _bannerText.text = modeName + "　剩 " + seconds + " 秒";
-                    _bannerText.color = hurry ? new Color(1f, 0.93f, 0.6f) : Color.white;
+                    _bannerText.color = hurry ? new Color(1f, 0.91f, 0.58f) : PartyUIBuilder.Ivory;
                     if (hurry && sim.PhaseTimer % rate == rate - 1) _bannerRect.localScale = Vector3.one * 1.12f;
                     _timerFill.color = hurry ? PartyUIBuilder.Bad : Color.white;
-                    ((RectTransform)_timerFill.transform).sizeDelta = new Vector2(420f * Mathf.Clamp01(sim.PhaseTimer / (float)sim.Rules.PlayTicks), 14f);
+                    ((RectTransform)_timerFill.transform).sizeDelta = new Vector2(340f * Mathf.Clamp01(sim.PhaseTimer / (float)sim.Rules.PlayTicks), 10f);
                     _builder.Length = 0;
                     for (int i = 0; i < sim.Players.Count; i++)
                     {
@@ -150,7 +150,7 @@ namespace LobbySync.Demo.PartyIsland
                         if (!p.InGame) continue;
                         if (_builder.Length > 0) _builder.Append("　");
                         _builder.Append("<color=#").Append(PartyUIBuilder.Hex(p.Id == client.PlayerId ? PartyUIBuilder.Gold : view.ColorFor(p.Id))).Append('>');
-                        _builder.Append(p.Id == client.PlayerId ? "<b>" : "").Append(client.NameOf(p.Id)).Append(' ').Append(p.Score).Append(p.Id == client.PlayerId ? "</b>" : "").Append("</color>");
+                        _builder.Append(client.NameOf(p.Id)).Append(' ').Append(p.Score).Append("</color>");
                     }
                     if (sim.CurrentMode == PartyMiniGameMode.CrownHold && sim.CrownHolderId != 0)
                         _builder.Append("　★持冠: ").Append(client.NameOf(sim.CrownHolderId));
@@ -181,7 +181,7 @@ namespace LobbySync.Demo.PartyIsland
             if (_scoreText.text != score) _scoreText.text = score;
             if (showScore && _scoreRect != null)
             {
-                float w = Mathf.Clamp(_scoreText.preferredWidth + 48f, 600f, 1080f);
+                float w = Mathf.Clamp(_scoreText.preferredWidth + 40f, 460f, 920f);
                 _scoreRect.sizeDelta = new Vector2(w - 20f, _scoreRect.sizeDelta.y);
                 if (_scoreBg != null)
                 {
@@ -209,15 +209,16 @@ namespace LobbySync.Demo.PartyIsland
                 Font numberFont = PartyHud.Catalog != null ? PartyHud.Catalog.numberFont : null;
                 _countdownText.font = !go && numberFont != null ? numberFont : PartyHud.UIFont;
                 _countdownText.fontSize = go ? 150 : 200;
-                _countdownText.color = go ? PartyUIBuilder.Gold : (countdownNumber <= 3 ? new Color(1f, 0.6f, 0.4f) : Color.white);
+                _countdownText.color = go ? PartyUIBuilder.Gold : (countdownNumber <= 3 ? new Color(1f, 0.6f, 0.4f) : PartyUIBuilder.Ivory);
+                PartyUIBuilder.ApplyUnifiedTextShadow(_countdownText);
                 _countdownObject.transform.localScale = Vector3.one * (1f + _countdownPulse * 0.6f);
             }
             bool suppressPlazaBanner = false;
             if (view != null)
             {
-                if (view.VehicleDriveActive || view.SprintBannerVisible) suppressPlazaBanner = true;
+                if (view.VehicleDriveActive) suppressPlazaBanner = true;
                 else if (!inArena && (me == null || !me.InGame) && view.TryGetActorPosition(client.PlayerId, out Vector3 myWPos))
-                    suppressPlazaBanner = myWPos.x < -25f && (myWPos.z < -25f || myWPos.z > 25f);
+                    suppressPlazaBanner = myWPos.x < -25f && myWPos.z > 25f;
             }
             if (_photoHidden || suppressPlazaBanner || (PartyHud.Current != null && (PartyHud.Current.MenuOpen || PartyHud.Current.BigMapOpen)))
             {

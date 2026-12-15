@@ -51,7 +51,7 @@ namespace LobbySync.Demo.PartyIsland
             public float Yaw, HopPhase, ActionTimer, SpinAngle, RippleTimer, TreatTimer, SwimRingScale, NookTimer;
             public Vector3 NookPos;
             public int ActionKind;
-            public bool Initialized, WasFloating, HasIdle, HasRun, HasHappy;
+            public bool Initialized, WasFloating, HasIdle, HasRun, HasHappy, WasHiddenForDrive;
         }
 
         sealed class YardPet
@@ -506,10 +506,12 @@ namespace LobbySync.Demo.PartyIsland
             Vector3 ownerPos = owner.Root.position;
             Vector3 ownerFwd = owner.Root.forward;
             Vector3 ownerRight = owner.Root.right;
-            bool photoHidePet = GetDrivingAvatarPose(owner.Id, out _, out _) || (owner.Id == client.PlayerId && ((PhotoCameraActive && !PhotoPetJoin) || RidePov.Active));
+            bool ownerDriving = IsPlayerDriving(owner.Id, out _);
+            bool photoHidePet = ownerDriving || (owner.Id == client.PlayerId && ((PhotoCameraActive && !PhotoPetJoin) || RidePov.Active));
             if (pet.Root.gameObject.activeSelf == photoHidePet) pet.Root.gameObject.SetActive(!photoHidePet);
             if (photoHidePet)
             {
+                if (ownerDriving) pet.WasHiddenForDrive = true;
                 if (pet.Shadow != null && pet.Shadow.gameObject.activeSelf) pet.Shadow.gameObject.SetActive(false);
                 return;
             }
@@ -523,6 +525,14 @@ namespace LobbySync.Demo.PartyIsland
                 : (sitPose
                     ? new Vector3(ownerPos.x, homeSitFloorY, ownerPos.z) + ownerRight * 1.05f + ownerFwd * 0.48f
                     : ownerPos - ownerFwd * 1.18f + ownerRight * 0.68f);
+            if (pet.WasHiddenForDrive)
+            {
+                pet.WasHiddenForDrive = false;
+                pet.Position = targetPos;
+                pet.Yaw = owner.Root.eulerAngles.y;
+                pet.Root.localPosition = pet.Position;
+                pet.Root.localRotation = Quaternion.Euler(0f, pet.Yaw, 0f);
+            }
             if (!studioPose && pet.NookTimer > 0f)
             {
                 pet.NookTimer = Mathf.Max(0f, pet.NookTimer - deltaTime);

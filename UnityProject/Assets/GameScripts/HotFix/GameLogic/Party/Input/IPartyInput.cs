@@ -23,7 +23,7 @@ namespace LobbySync.Demo.PartyIsland
         /// <summary>跳（按着为 true）。</summary>
         bool Jump { get; }
 
-        /// <summary>翻滚冲撞（按着为 true）。</summary>
+        /// <summary>冲刺撞击（按着为 true）。</summary>
         bool Dash { get; }
 
         /// <summary>抓举 / 投掷 / 互动（按着为 true）。</summary>

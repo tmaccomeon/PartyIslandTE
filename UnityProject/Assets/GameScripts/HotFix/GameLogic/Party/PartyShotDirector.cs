@@ -105,8 +105,10 @@ namespace LobbySync.Demo.PartyIsland
         public void EnableFeat3(string outputFolder) { folder = outputFolder; specialMode = 17; enabledRun = true; Run().Forget(); }
         /// <summary>--shots-pov 目录：过山车、摩天轮（日/夜）、水滑梯与秋千第一视角及一键切换第三视角验证。</summary>
         public void EnablePov(string outputFolder) { folder = outputFolder; specialMode = 18; enabledRun = true; Run().Forget(); }
-        /// <summary>--shots-race 目录：7 号赛跑田径岛、8 号极速赛车岛 EVP5 驾驶与第一/第三视角及八岛大地图专项验收。</summary>
+        /// <summary>--shots-race 目录：7 号极速赛车岛 EVP5 驾驶、碰撞、第一/第三视角及七岛大地图专项验收。</summary>
         public void EnableRace(string outputFolder) { folder = outputFolder; specialMode = 19; enabledRun = true; Run().Forget(); }
+        /// <summary>--shots-revamp 目录：10 项全量改版验收（登录/桌面精简HUD/二段跳冲刺/七岛大地图/西南开阔海/无穿模驾驶/车撞火花/衣橱/商店/设置）。</summary>
+        public void EnableRevamp(string outputFolder) { folder = outputFolder; specialMode = 20; enabledRun = true; Run().Forget(); }
 
         public void EnablePerf() => logPerformance = true;
 
@@ -233,15 +235,16 @@ namespace LobbySync.Demo.PartyIsland
             if (layoutOnly) prefix = Screen.width + "x" + Screen.height + "_";
             deadline = Time.realtimeSinceStartup + (layoutOnly ? 150f : (specialMode == 4 ? 460f : (specialMode == 14 ? 420f : (specialMode == 10 ? 360f : 330f))));
 
-            if (!layoutOnly && specialMode != 16)
+            if (!layoutOnly && specialMode != 16 && specialMode != 20)
             {
                 await WaitRealtime(0.35f);
                 await Shot("00_splash");
             }
-            await WaitRealtime(layoutOnly ? 4f : 3.5f);
+            await WaitRealtime(layoutOnly ? 4f : (specialMode == 20 ? 2.8f : 3.5f));
             game.Hud.TypedName = "小明";
             if (specialMode == 16) { await LanShots(); return; }
-            await Shot("01_login");
+            if (specialMode == 20) await Shot("01_login_clean");
+            else await Shot("01_login");
 
             brain = new PartyBot(97);
             game.InputOverride = Drive;
@@ -355,6 +358,7 @@ namespace LobbySync.Demo.PartyIsland
             else if (specialMode == 17) await Feat3Shots();
             else if (specialMode == 18) await PovShots();
             else if (specialMode == 19) await RaceShots();
+            else if (specialMode == 20) await RevampShots();
             Debug.Log("[截图] 完成：第 " + client.Sync.World.Frame + " 帧，打完 " + sim.RoundsCompleted + " 局");
             Application.Quit();
         }
@@ -2289,59 +2293,55 @@ namespace LobbySync.Demo.PartyIsland
             await WaitRealtime(0.45f);
             game.Hud.ClearGoSplashForShot();
 
-            // 1. 八岛全景航拍：验证西南赛跑田径岛与西北极速赛车岛完整入镜与海岸泡沫正常
+            // 1. 七岛全景航拍：验证西南原田径岛及幽灵浪花已彻底移除，西北 7 号极速赛车岛完整入镜
             game.View.SetAerialMode(true);
             game.View.Aerial.SuppressRestoreHint = false;
-            game.View.Aerial.SetPreset(new Vector3(-16f, 0f, 10f), 115f, -10f, 48f, false, false);
-            await Shot("01_archipelago_8islands_aerial", 0.75f);
+            game.View.Aerial.SetPreset(new Vector3(-18f, 0f, 8f), 112f, -14f, 48f, false, false);
+            await Shot("01_archipelago_7islands_aerial", 0.75f);
+
+            // 2. 西南海域特写：确认原田径岛与两座连桥海岸白浪完全消失
+            game.View.Aerial.SetPreset(new Vector3(-52f, 0f, -46f), 46f, -20f, 44f, false, false);
+            await Shot("02_southwest_ocean_clean", 0.65f);
             game.View.SetAerialMode(false);
             await WaitRealtime(0.35f);
 
-            // 2. 7 号赛跑田径岛全景：6 道红土塑胶跑道、终点拱门彩带、低栏、领奖台与看台
+            // 3. 7 号极速赛车岛全景：GP 沥青闭合赛道、红白路肩、高净空龙门、维修区车棚与 AI 领航车
             await WarpToIslandForShot(7);
-            await WaitRealtime(0.35f);
-            await Look("02_sprint_island_overview", new Vector3(-31f, 15.5f, -68f), new Vector3(-54f, 0.8f, -50f), 0.75f);
-
-            // 3. 7 号岛实时 2 圈赛跑冲刺：站在起跑线后 -> 发令开跑 -> 3 名 AI 陪跑员 + 顶部 RaceBanner 遥测条
-            await WalkTo(-51.5f, -40.4f, 6f, 0.45f, true);
-            await WaitRealtime(0.25f);
-            game.View.StartSprintRace(false, game.Hud);
-            await WaitRealtime(2.85f);
-            walkTarget = new Vector2(-64.5f, -40.4f);
-            sprint = true;
-            rig.Yaw = -92f;
-            rig.Pitch = 16f;
-            rig.Distance = 9.8f;
-            await WaitRealtime(1.35f);
-            await Shot("03_sprint_race_action", 0.05f);
-            walkTarget = null;
-            sprint = false;
-
-            // 4. 8 号极速赛车岛全景：GP 沥青闭合赛道、红白路肩、高净空龙门、维修区车棚与 AI 领航车
-            await WarpToIslandForShot(8);
             await WaitRealtime(0.40f);
-            await Look("04_driving_circuit_aerial", new Vector3(-28f, 34f, 22f), new Vector3(-72f, 0.5f, 64f), 0.85f);
+            await Look("03_driving_circuit_aerial", new Vector3(-28f, 34f, 22f), new Vector3(-72f, 0.5f, 64f), 0.85f);
 
-            // 5. 维修区车库旁交互特写：[F] 驾驶 红焰超跑 + 5 辆 EVP5 真物理赛车同框接地检查
+            // 4. 维修区车库旁交互特写：[F] 驾驶 红焰超跑 + 5 辆 EVP5 真物理赛车同框接地检查
             await WalkTo(-57.0f, 36.5f, 8f, 0.45f, true);
             rig.Yaw = 152f;
             rig.Pitch = 14f;
             rig.Distance = 12.2f;
             await WaitRealtime(0.55f);
-            await Shot("05_driving_pit_garage_interact", 0.1f);
+            await Shot("04_driving_pit_garage_interact", 0.1f);
 
-            // 6. 上车实机 EVP5 第三视角疾驰：从发车直道全速冲刺接近龙门 + 氮气加速 + 顶部车速遥测条
+            // 5. 上车实机 EVP5 第三视角疾驰 + 氮气漂移：确认零裸角色/宠物穿模 + 顶部车速遥测条
             game.View.EnterVehicle(0, game.Hud);
-            game.View.StageActiveVehicleOnCircuitForShot(new Vector3(-47f, 0.24f, 43f), -90f);
+            game.View.StageActiveVehicleOnCircuitForShot(new Vector3(-47f, 0.12f, 43f), -90f);
             game.View.VehicleScriptedOverride = true;
+            game.View.VehicleScriptedThrottle = 1f;
+            game.View.VehicleScriptedBrake = 0f;
+            game.View.VehicleScriptedSteer = 0.25f;
+            game.View.VehicleScriptedHandbrake = 0.65f;
+            game.View.VehicleScriptedNitro = true;
+            await WaitRealtime(0.55f);
+            game.Hud.ClearToastForShot();
+            await Shot("05_driving_evp_chase_action", 0.05f);
+
+            // 6. 车辆真物理撞击测试：在直道前方摆放停放车，全速氮气撞击触发物理弹飞与火花
+            game.View.StageVehicleOnCircuitForShot(1, new Vector3(-61.5f, 0.08f, 43f), -35f);
+            game.View.StageActiveVehicleOnCircuitForShot(new Vector3(-49.5f, 0.08f, 43f), -90f);
             game.View.VehicleScriptedThrottle = 1f;
             game.View.VehicleScriptedBrake = 0f;
             game.View.VehicleScriptedSteer = 0f;
             game.View.VehicleScriptedHandbrake = 0f;
             game.View.VehicleScriptedNitro = true;
-            await WaitRealtime(0.55f);
+            await WaitRealtime(0.72f);
             game.Hud.ClearToastForShot();
-            await Shot("06_driving_evp_chase_action", 0.05f);
+            await Shot("06_driving_collision_sparks", 0.04f);
 
             // 7. 切第一视角引擎盖机位：沿 GP 沥青西弯入弯，确认零角色穿模与“V 切第三视角”按钮
             game.View.ToggleVehicleFirstPerson();
@@ -2364,15 +2364,128 @@ namespace LobbySync.Demo.PartyIsland
             game.Hud.ClearToastForShot();
             await Shot("08_driving_night_headlights", 0.05f);
 
-            // 9. 下车恢复白天，打开八岛全览大地图（含 8 岛图面标签与 2×4 Warp 1..8 按钮栏）
+            // 9. 下车恢复白天，打开七岛全览大地图（含 7 岛图面标签与 Warp 1..7 按钮栏）
             game.View.VehicleScriptedOverride = false;
             game.View.ExitVehicle(game.Hud);
             PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
             await WaitRealtime(0.45f);
             game.Hud.SetBigMap(true);
             await WaitRealtime(0.35f);
-            await Shot("09_bigmap_8islands_warp", 0.1f);
+            await Shot("09_bigmap_7islands_warp", 0.1f);
             game.Hud.SetBigMap(false);
+            await WaitRealtime(0.20f);
+
+            PartyWeatherSource.ShotLockOverride = -2;
+            PartyWeatherSource.LocalWeatherOverride = -2;
+            PartyWeatherSource.TimeOverride = -1;
+            game.View.RidePov.DisableAutoForShot = false;
+        }
+
+        async UniTask RevampShots()
+        {
+            game.View.RidePov.DisableAutoForShot = true;
+            PartyWeatherSource.TimeOverride = (int)TimeOfDayPreset.Day;
+            PartyWeatherSource.LocalWeatherOverride = (int)WeatherKind.Sunny;
+            PartyWeatherSource.ShotLockOverride = (int)WeatherKind.Sunny;
+            PartyCameraRig rig = game.View.Rig;
+            rig.StopCinematic();
+
+            // 01_login_clean 已在登录页捕获
+            // 02. 精简 4 区桌面主 HUD（主城广场晴朗白天）
+            await WaitRealtime(0.55f);
+            game.Hud.ClearGoSplashForShot();
+            game.Hud.ClearToastForShot();
+            rig.Yaw = 14f;
+            rig.Pitch = 20f;
+            rig.Distance = 9.2f;
+            await Shot("02_hud_desktop_streamlined", 0.35f);
+
+            // 03. 空中二段跳 + 空中冲刺 VFX 与右下角“J 冲刺”徽章
+            await WalkTo(0.8f, -1.5f, 4.5f, 0.45f, true);
+            rig.Yaw = 28f;
+            rig.Pitch = 16f;
+            rig.Distance = 5.6f;
+            await WaitRealtime(0.25f);
+            walkTarget = new Vector2(-4.5f, 3.5f);
+            sprint = true;
+            Tap(PartyInput.Jump);
+            await WaitRealtime(0.24f);
+            Tap(PartyInput.Jump);
+            await WaitRealtime(0.11f);
+            Tap(PartyInput.Dash);
+            await WaitRealtime(0.10f);
+            await Shot("03_skill_double_jump_air_dash", 0f);
+            walkTarget = null;
+            sprint = false;
+            await WaitRealtime(0.55f);
+
+            // 04. 七岛全览大地图（含 Warp 1..7 与纯净西南海域）
+            game.Hud.SetBigMap(true);
+            await WaitRealtime(0.35f);
+            await Shot("04_bigmap_7islands", 0.05f);
+            game.Hud.SetBigMap(false);
+            await WaitRealtime(0.20f);
+
+            // 05. 高空航拍验证七岛全景且西南原田径岛与海岸白浪彻底消失
+            game.View.SetAerialMode(true);
+            game.View.Aerial.SuppressRestoreHint = false;
+            game.View.Aerial.SetPreset(new Vector3(-28f, 0f, -8f), 114f, -22f, 47f, false, false);
+            await Shot("05_aerial_7islands_ocean", 0.65f);
+            game.View.SetAerialMode(false);
+            await WaitRealtime(0.25f);
+
+            // 06. 7 号极速赛车岛第三视角驾驶：车辆 + 车顶名牌 + 遥测横幅，零角色/宠物外露穿模
+            await WarpToIslandForShot(7);
+            await WaitRealtime(0.35f);
+            game.View.EnterVehicle(0, game.Hud);
+            game.View.StageActiveVehicleOnCircuitForShot(new Vector3(-47f, 0.10f, 43f), -90f);
+            game.View.VehicleScriptedOverride = true;
+            game.View.VehicleScriptedThrottle = 1f;
+            game.View.VehicleScriptedBrake = 0f;
+            game.View.VehicleScriptedSteer = 0f;
+            game.View.VehicleScriptedHandbrake = 0f;
+            game.View.VehicleScriptedNitro = true;
+            await WaitRealtime(0.55f);
+            game.Hud.ClearToastForShot();
+            await Shot("06_driving_3p_no_char_clip", 0.05f);
+
+            // 07. 7 号岛真实车辆碰撞与火花：全速撞击停放车辆产生真实物理滑移与撞击火花
+            game.View.StageVehicleOnCircuitForShot(1, new Vector3(-61.5f, 0.08f, 43f), -42f);
+            game.View.StageActiveVehicleOnCircuitForShot(new Vector3(-49.5f, 0.08f, 43f), -90f);
+            game.View.VehicleScriptedThrottle = 1f;
+            game.View.VehicleScriptedBrake = 0f;
+            game.View.VehicleScriptedSteer = 0f;
+            game.View.VehicleScriptedHandbrake = 0f;
+            game.View.VehicleScriptedNitro = true;
+            await WaitRealtime(0.72f);
+            game.Hud.ClearToastForShot();
+            await Shot("07_driving_collision_sparks", 0.04f);
+
+            game.View.VehicleScriptedOverride = false;
+            game.View.ExitVehicle(game.Hud);
+            await WaitRealtime(0.30f);
+
+            // 08. 梦幻衣橱弹窗（升级版柔和 UI 皮肤 + 全常规字体）
+            await WarpToIslandForShot(1);
+            await WaitRealtime(0.30f);
+            game.Hud.ShowWardrobe(true);
+            await WaitRealtime(0.45f);
+            await Shot("08_wardrobe_modal_clean", 0.05f);
+            game.Hud.ShowWardrobe(false);
+            await WaitRealtime(0.20f);
+
+            // 09. 阳光商店弹窗（升级版 UI 皮肤 + 零粗体字）
+            game.Hud.OpenShop();
+            await WaitRealtime(0.40f);
+            await Shot("09_shop_modal_clean", 0.05f);
+            game.Hud.ShowShop(false);
+            await WaitRealtime(0.20f);
+
+            // 10. 设置与键位说明弹窗（核验“J 冲刺撞击”文案与清爽常规字体）
+            game.Hud.ShowSettings(true);
+            await WaitRealtime(0.40f);
+            await Shot("10_settings_menu_clean", 0.05f);
+            game.Hud.ShowSettings(false);
             await WaitRealtime(0.20f);
 
             PartyWeatherSource.ShotLockOverride = -2;

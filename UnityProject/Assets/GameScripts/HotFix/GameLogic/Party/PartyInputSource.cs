@@ -4,7 +4,7 @@ namespace LobbySync.Demo.PartyIsland
 {
     /// <summary>
     /// 本地玩家的按键读取。默认用键盘（旧版输入系统）：
-    /// WASD 或方向键移动，空格跳，Shift 跑，J 翻滚冲撞，K 抓举/投掷，1~4 表情。
+    /// WASD 或方向键移动，空格跳，Shift 跑，J 冲刺撞击，K 抓举/投掷，1~4 表情。
     /// 换手柄、触屏或新版 Input System 时，继承它并重写 ReadDevice，再赋给 PartyGame 的输入源字段。
     /// </summary>
     public class PartyInputSource
@@ -25,10 +25,10 @@ namespace LobbySync.Demo.PartyIsland
 
         public bool HasQueuedWarp => queuedWarpIsland != 0 && Time.unscaledTime < warpUntil;
 
-        /// <summary>请求确定性传送到 1~8 号岛屿，附带目标岛编号在 Emote 字节中广播。</summary>
+        /// <summary>请求确定性传送到 1~7 号岛屿，附带目标岛编号在 Emote 字节中广播。</summary>
         public void QueueWarp(byte island)
         {
-            if (island < 1 || island > 8) return;
+            if (island < 1 || island > 7) return;
             queuedWarpIsland = island;
             warpUntil = Time.unscaledTime + 0.25f;
         }

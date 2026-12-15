@@ -350,7 +350,13 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             new[] { "icon_chat", "icon_chat", "0" }, new[] { "icon_smile", "icon_smile", "0" }, new[] { "icon_coin", "icon_coin", "0" },
             new[] { "icon_ping", "icon_ping", "0" }, new[] { "icon_people", "icon_people", "0" }, new[] { "icon_trophy", "icon_trophy", "0" },
             new[] { "icon_close", "icon_close", "0" }, new[] { "icon_clock", "icon_clock", "0" }, new[] { "icon_dash", "icon_dash", "0" },
-            new[] { "icon_grab", "icon_grab", "0" }, new[] { "app_icon", "app_icon", "0" }
+            new[] { "icon_grab", "icon_grab", "0" }, new[] { "app_icon", "app_icon", "0" },
+            new[] { "hud_medallion", "hud_medallion", "0" }, new[] { "hud_medallion_pressed", "hud_medallion_pressed", "0" },
+            new[] { "hud_pill", "hud_pill", "22" }, new[] { "hud_pill_pressed", "hud_pill_pressed", "22" },
+            new[] { "input_dark", "input_dark", "22" }, new[] { "modal_header", "modal_header", "32" },
+            new[] { "joy_ring", "joy_ring", "0" }, new[] { "joy_knob", "joy_knob", "0" },
+            new[] { "icon_wardrobe", "icon_wardrobe", "0" }, new[] { "icon_pet", "icon_pet", "0" }, new[] { "icon_shop", "icon_shop", "0" },
+            new[] { "icon_home", "icon_home", "0" }, new[] { "icon_camera", "icon_camera", "0" }, new[] { "icon_aerial", "icon_aerial", "0" }
         };
 
         static Shader WorldStylizedShader() => Shader.Find("PartyIsland/WorldStylized") ?? Shader.Find("Standard");
@@ -1178,10 +1184,10 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
             water.SetVector("_IslandG", new Vector4(-1.25f, -16f, 3.0f, 4.8f));
             water.SetVector("_IslandH", new Vector4(43.0f, -37.0f, 14.5f, 13.5f));
             water.SetVector("_IslandI", new Vector4(25.5f, -34.0f, 4.0f, 2.8f));
-            // 7号“赛跑田径岛” + 两座连桥，以及 8号“极速赛车岛” + 连海浜大桥
-            water.SetVector("_IslandJ", new Vector4(-54.0f, -50.0f, 26.0f, 22.0f));
-            water.SetVector("_IslandK", new Vector4(-25.0f, -40.0f, 3.5f, 2.5f));
-            water.SetVector("_IslandL", new Vector4(-42.0f, -24.0f, 2.5f, 4.5f));
+            // 7号“极速赛车岛” + 连海滨大桥（原西南田径岛已移除，_IslandJ/K/L 移至远海避免原点幽灵泡沫）
+            water.SetVector("_IslandJ", new Vector4(-9999f, -9999f, 0.1f, 0.1f));
+            water.SetVector("_IslandK", new Vector4(-9999f, -9999f, 0.1f, 0.1f));
+            water.SetVector("_IslandL", new Vector4(-9999f, -9999f, 0.1f, 0.1f));
             water.SetVector("_IslandM", new Vector4(-70.0f, 62.0f, 46.0f, 34.0f));
             water.SetVector("_IslandN", new Vector4(-33.0f, 24.0f, 3.5f, 4.5f));
 
@@ -1585,6 +1591,7 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 }
             }
 
+            EditorUserBuildSettings.exportAsGoogleAndroidProject = false;
             EditorUserBuildSettings.buildAppBundle = false;
             EditorUserBuildSettings.androidBuildSystem = AndroidBuildSystem.Gradle;
 
@@ -1596,9 +1603,14 @@ namespace LobbySync.Demo.PartyIsland.EditorTools
                 return;
             }
 
+            EditorUserBuildSettings.exportAsGoogleAndroidProject = false;
+            EditorUserBuildSettings.buildAppBundle = false;
             const string outputApk = "../Builds/Android/PartyIslandTE.apk";
-            string outDir = Path.GetDirectoryName(Path.GetFullPath(Path.Combine(Application.dataPath, "..", outputApk)));
+            string fullApkPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", outputApk));
+            string outDir = Path.GetDirectoryName(fullApkPath);
             if (!string.IsNullOrEmpty(outDir)) Directory.CreateDirectory(outDir);
+            if (Directory.Exists(fullApkPath)) Directory.Delete(fullApkPath, true);
+            else if (File.Exists(fullApkPath)) File.Delete(fullApkPath);
 
             UnityEditor.Build.Reporting.BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {

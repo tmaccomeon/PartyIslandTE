@@ -154,21 +154,16 @@ namespace LobbySync.Demo.PartyIsland
 
         public void RefreshView()
         {
-            Sprite greenBtn = PartyHud.Catalog?.GetSprite("button_green");
-            Sprite blueBtn = PartyHud.Catalog?.GetSprite("button");
-            Sprite yellowBtn = PartyHud.Catalog?.GetSprite("button_yellow");
-            Sprite greyBtn = PartyHud.Catalog?.GetSprite("button_grey");
-
             if (_coinsText != null) _coinsText.text = "金币：" + PartySettings.Wallet.Coins;
 
             for (int i = 0; i < 3; i++)
-                if (_modeImgs[i] != null) _modeImgs[i].sprite = i == _mode ? (i == 1 ? greenBtn : blueBtn) : greyBtn;
+                if (_modeImgs[i] != null) PartyUIBuilder.SetButtonSprite(_modeImgs[i], i == _mode ? (i == 1 ? "button_green" : "button") : "button_grey");
 
             if (_catRow != null) _catRow.SetActive(_mode == 0);
             if (_sellTreasuresObj != null) _sellTreasuresObj.SetActive(_mode == 1);
 
             for (int i = 0; i < 5; i++)
-                if (_catImgs[i] != null) _catImgs[i].sprite = i == _catFilter ? yellowBtn : greyBtn;
+                if (_catImgs[i] != null) PartyUIBuilder.SetButtonSprite(_catImgs[i], i == _catFilter ? "button_yellow" : "button_grey");
 
             if (_modeTipText != null)
             {
@@ -235,17 +230,17 @@ namespace LobbySync.Demo.PartyIsland
                 {
                     bool canAfford = PartySettings.Wallet.Coins >= def.BuyPrice;
                     if (s.ActionLabel != null) s.ActionLabel.text = "买 · " + def.BuyPrice + "币";
-                    if (s.ActionBtnImg != null) s.ActionBtnImg.sprite = canAfford ? yellowBtn : greyBtn;
+                    if (s.ActionBtnImg != null) PartyUIBuilder.SetButtonSprite(s.ActionBtnImg, canAfford ? "button_yellow" : "button_grey");
                 }
                 else if (_mode == 1)
                 {
                     if (s.ActionLabel != null) s.ActionLabel.text = "卖1个 +" + def.SellPrice;
-                    if (s.ActionBtnImg != null) s.ActionBtnImg.sprite = greenBtn;
+                    if (s.ActionBtnImg != null) PartyUIBuilder.SetButtonSprite(s.ActionBtnImg, "button_green");
                 }
                 else
                 {
                     if (s.ActionLabel != null) s.ActionLabel.text = def.Category == ShopCategory.PetTreats ? "喂宠物" : "使用/玩";
-                    if (s.ActionBtnImg != null) s.ActionBtnImg.sprite = blueBtn;
+                    if (s.ActionBtnImg != null) PartyUIBuilder.SetButtonSprite(s.ActionBtnImg, "button");
                 }
             }
 

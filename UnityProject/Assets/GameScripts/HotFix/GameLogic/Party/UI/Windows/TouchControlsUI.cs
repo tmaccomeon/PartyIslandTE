@@ -4,7 +4,7 @@ using UnityEngine;
 namespace LobbySync.Demo.PartyIsland
 {
     /// <summary>
-    /// 触屏控件窗口：左下虚拟摇杆，右下跳、翻滚、抓举、表情，右上聊天和地图。
+    /// 触屏控件窗口：左下虚拟摇杆，右下跳/二段跳、冲刺、抓举、表情，右上聊天和地图。
     /// 手指归属与按钮按下判定全部由 TouchControlsModel 负责（支持真机触摸、鼠标模拟与 ScriptedTouchSource）。
     /// </summary>
     [Window(UILayer.UI, "TouchControlsUI")]
@@ -24,7 +24,7 @@ namespace LobbySync.Demo.PartyIsland
         public const float StickGrabScale = 1.25f;
         /// <summary>摇杆底座的最小直径是最小按钮边长的多少倍。</summary>
         public const float StickMinButtons = 2.2f;
-        const float GearMargin = 20f, GearWidth = 84f;
+        const float GearMargin = 18f, GearWidth = 112f;
         const float HeldScale = 0.92f;
 
         static readonly string[] ButtonPaths =
@@ -43,7 +43,7 @@ namespace LobbySync.Demo.PartyIsland
 
         RectTransform _safeArea, _stick, _stickKnob;
         GameObject _emoteTray, _grabBtnGo, _emoteBtnGo;
-        UnityEngine.UI.Image _stickBaseImg, _stickKnobImg, _dashImg, _grabImg;
+        UnityEngine.UI.Image _stickBaseImg, _stickKnobImg, _jumpImg, _dashImg, _grabImg;
         UnityEngine.UI.Text _jumpLabel, _dashLabel, _grabLabel, _emoteLabel;
         readonly RectTransform[] _buttons = new RectTransform[TouchControlsModel.ButtonCount];
         readonly Vector3[] _corners = new Vector3[4];
@@ -71,6 +71,7 @@ namespace LobbySync.Demo.PartyIsland
             _emoteTray = FindChild("m_rect_SafeArea/m_go_Actions/m_go_EmoteTray").gameObject;
             for (int i = 0; i < ButtonPaths.Length; i++)
                 _buttons[i] = (RectTransform)FindChild(ButtonPaths[i]);
+            _jumpImg = _buttons[(int)TouchButtonId.Jump]?.GetComponent<UnityEngine.UI.Image>();
             _jumpLabel = FindChildComponent<UnityEngine.UI.Text>("m_rect_SafeArea/m_go_Actions/m_btn_Jump/m_text_Label");
             _dashImg = _buttons[(int)TouchButtonId.Dash]?.GetComponent<UnityEngine.UI.Image>();
             _dashLabel = FindChildComponent<UnityEngine.UI.Text>("m_rect_SafeArea/m_go_Actions/m_btn_Dash/m_text_Label");
@@ -126,8 +127,14 @@ namespace LobbySync.Demo.PartyIsland
             if (aerial)
             {
                 if (_jumpLabel != null && _jumpLabel.text != "上升") _jumpLabel.text = "上升";
+                if (_jumpImg != null)
+                {
+                    Sprite med = PartyHud.Catalog?.GetSprite("hud_medallion");
+                    if (med != null) _jumpImg.sprite = med;
+                    _jumpImg.color = new Color(0.86f, 1f, 0.94f, 1f);
+                }
                 if (_dashLabel != null && _dashLabel.text != "下降") _dashLabel.text = "下降";
-                if (_dashImg != null) _dashImg.color = new Color(0.45f, 0.85f, 1f, 0.72f);
+                if (_dashImg != null) _dashImg.color = new Color(0.82f, 0.94f, 1f, 1f);
                 return;
             }
             if (view != null && view.VehicleDriveActive)
@@ -140,6 +147,12 @@ namespace LobbySync.Demo.PartyIsland
                     _input.Model.SetButtonEnabled(TouchButtonId.Emote, true);
                 }
                 if (_jumpLabel != null && _jumpLabel.text != "油门") _jumpLabel.text = "油门";
+                if (_jumpImg != null)
+                {
+                    Sprite med = PartyHud.Catalog?.GetSprite("hud_medallion");
+                    if (med != null) _jumpImg.sprite = med;
+                    _jumpImg.color = new Color(0.88f, 1f, 0.92f, 1f);
+                }
                 if (_dashLabel != null)
                 {
                     if (_dashLabel.text != "刹车\n倒车") _dashLabel.text = "刹车\n倒车";
@@ -147,24 +160,37 @@ namespace LobbySync.Demo.PartyIsland
                 }
                 if (_grabLabel != null && _grabLabel.text != "氮气") _grabLabel.text = "氮气";
                 if (_emoteLabel != null && _emoteLabel.text != "漂移") _emoteLabel.text = "漂移";
-                if (_dashImg != null) _dashImg.color = new Color(0.92f, 0.34f, 0.30f, 0.84f);
+                if (_dashImg != null) _dashImg.color = new Color(1f, 0.72f, 0.72f, 1f);
                 if (_grabImg != null) _grabImg.color = view.VehicleNitroNormalized > 0.08f
-                    ? new Color(0.22f, 0.80f, 0.98f, 0.88f)
-                    : new Color(0.45f, 0.50f, 0.58f, 0.50f);
+                    ? new Color(0.80f, 0.96f, 1f, 1f)
+                    : new Color(0.60f, 0.63f, 0.70f, 0.65f);
                 return;
             }
             if (_emoteLabel != null && _emoteLabel.text != "表情") _emoteLabel.text = "表情";
-            if (_jumpLabel != null && _jumpLabel.text != "跳") _jumpLabel.text = "跳";
             PartyPlayer me = client?.Sim?.GetPlayer(client.PlayerId);
             LobbySync.Physics.FixBody body = client?.Sim?.Physics?.GetBody(client.PlayerId);
+            bool canDoubleJump = me != null && body != null
+                && !body.Grounded
+                && me.AirJumpsUsed == 0
+                && me.State != PartyPlayerState.Swimming
+                && me.State != PartyPlayerState.Riding
+                && !me.Ride.Riding;
+            string wantJump = canDoubleJump ? "二段跳" : "跳";
+            if (_jumpLabel != null && _jumpLabel.text != wantJump) _jumpLabel.text = wantJump;
+            if (_jumpImg != null)
+            {
+                Sprite jumpSpr = PartyHud.Catalog?.GetSprite(canDoubleJump ? "hud_medallion_pressed" : "hud_medallion");
+                if (jumpSpr != null) _jumpImg.sprite = jumpSpr;
+                _jumpImg.color = canDoubleJump ? new Color(0.82f, 1f, 0.94f, 1f) : new Color(0.92f, 1f, 0.96f, 1f);
+            }
             bool dashCooling = me != null && me.DashCooldown > 0;
             if (_dashLabel != null)
             {
-                string wantDash = dashCooling ? "冷却" : "翻滚";
+                string wantDash = dashCooling ? "冷却" : "冲刺";
                 if (_dashLabel.text != wantDash) _dashLabel.text = wantDash;
             }
             if (_dashImg != null)
-                _dashImg.color = dashCooling ? new Color(0.45f, 0.50f, 0.58f, 0.50f) : new Color(0.14f, 0.22f, 0.36f, 0.64f);
+                _dashImg.color = dashCooling ? new Color(0.62f, 0.65f, 0.72f, 0.70f) : Color.white;
 
             bool carrying = body != null && body.Carrying != 0;
             if (_grabLabel != null)
@@ -173,7 +199,7 @@ namespace LobbySync.Demo.PartyIsland
                 if (_grabLabel.text != wantGrab) _grabLabel.text = wantGrab;
             }
             if (_grabImg != null)
-                _grabImg.color = carrying ? new Color(0.95f, 0.68f, 0.16f, 0.88f) : new Color(0.14f, 0.22f, 0.36f, 0.64f);
+                _grabImg.color = carrying ? new Color(1f, 0.88f, 0.55f, 1f) : Color.white;
         }
 
         void MarkLayoutDirty() => _layoutDirty = true;
@@ -285,9 +311,9 @@ namespace LobbySync.Demo.PartyIsland
             _stickKnob.anchoredPosition = model.StickKnobOffset / _pixelsPerUnit;
             bool sprinting = model.StickActive && model.Move.magnitude >= TouchInput.SprintThreshold;
             if (_stickBaseImg != null)
-                _stickBaseImg.color = sprinting ? new Color(0.96f, 0.78f, 0.22f, 0.56f) : new Color(0.14f, 0.22f, 0.36f, 0.46f);
+                _stickBaseImg.color = sprinting ? new Color(1f, 0.90f, 0.56f, 1f) : Color.white;
             if (_stickKnobImg != null)
-                _stickKnobImg.color = sprinting ? new Color(1f, 0.94f, 0.58f, 0.96f) : new Color(1f, 1f, 1f, 0.90f);
+                _stickKnobImg.color = sprinting ? new Color(1f, 0.94f, 0.64f, 1f) : Color.white;
             if (_emoteTray.activeSelf != _input.EmoteTrayOpen) _emoteTray.SetActive(_input.EmoteTrayOpen);
             for (int i = 0; i < _buttons.Length; i++)
                 _buttons[i].localScale = model.IsHeld((TouchButtonId)i) ? new Vector3(HeldScale, HeldScale, 1f) : Vector3.one;

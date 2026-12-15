@@ -23,18 +23,18 @@ namespace LobbySync.Demo.PartyIsland
         public int RunSpeedMmps = 4200;
         public int CarrySpeedMmps = 2000;
         public int GravityMmps2 = 18000;
-        public int JumpSpeedMmps = 6900;
+        public int JumpSpeedMmps = 7250;
         public int SpringSpeedMmps = 12000;
-        public int DashSpeedMmps = 7500;
-        public int DashFrames = 9;
-        public int DashCooldownFrames = 60;
-        public int KnockForwardMmps = 5000;
-        public int KnockUpMmps = 4500;
+        public int DashSpeedMmps = 9500;
+        public int DashFrames = 11;
+        public int DashCooldownFrames = 42;
+        public int KnockForwardMmps = 6200;
+        public int KnockUpMmps = 5000;
         public int StunFrames = 36;
         public int ThrownStunFrames = 32;
         public int GetupFrames = 12;
-        public int CoyoteFrames = 4;
-        public int JumpBufferFrames = 5;
+        public int CoyoteFrames = 6;
+        public int JumpBufferFrames = 6;
         public int BotPauseScalePermil = 1500;
         public int ConveyorSpeedMmps = 1500;
 

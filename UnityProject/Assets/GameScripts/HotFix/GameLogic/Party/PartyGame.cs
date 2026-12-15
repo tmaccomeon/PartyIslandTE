@@ -105,7 +105,7 @@ namespace LobbySync.Demo.PartyIsland
                 inputSource?.QueueButton(PartyInput.GoHome, 0.15f);
                 hud?.Toast("已回到梦幻家园，快进小屋看看吧！");
             };
-            string[] islandNames = { "", "主城广场", "东游乐园", "西海滨岛", "北天空岛", "南商场岛", "梦幻家园", "赛跑田径岛", "极速赛车岛" };
+            string[] islandNames = { "", "主城广场", "东游乐园", "西海滨岛", "北天空岛", "南商场岛", "梦幻家园", "极速赛车岛" };
             hud.OnWarpRequested = island =>
             {
                 if (view != null && view.Alive && view.VehicleDriveActive) view.ExitVehicle(hud);
@@ -186,6 +186,7 @@ namespace LobbySync.Demo.PartyIsland
                 else if (args[i] == "--shots-feat3" && hasValue) shotDirector.EnableFeat3(args[i + 1]);
                 else if (args[i] == "--shots-pov" && hasValue) shotDirector.EnablePov(args[i + 1]);
                 else if (args[i] == "--shots-race" && hasValue) shotDirector.EnableRace(args[i + 1]);
+                else if (args[i] == "--shots-revamp" && hasValue) shotDirector.EnableRevamp(args[i + 1]);
                 else if (args[i] == "--time" && hasValue && int.TryParse(args[i + 1], out int timePreset))
                     PartyWeatherSource.TimeOverride = timePreset;
                 else if (args[i] == "--replay-hash" && hasValue)
@@ -262,9 +263,9 @@ namespace LobbySync.Demo.PartyIsland
             if (session.JoinedExisting) hud.AddSystemLine("已加入本机正在运行的小岛（先开的那个窗口是主机，关掉它这边会断线）。");
             else if (session.JoinedLanRoom) hud.AddSystemLine("正在连接局域网房主 " + session.ServerHost + " …");
             else if (session.IsHostingLan && !string.IsNullOrEmpty(session.LocalLanIp))
-                hud.AddSystemLine("局域网房间已开启！同 Wi-Fi 好友点登录页「局域网联机」即可自动加入，或输入本机 IP：" + session.LocalLanIp);
+                hud.AddSystemLine("同 Wi-Fi 房间已开启 · 本机 IP：" + session.LocalLanIp);
             if (session.IsHostingLan) session.StartLanBroadcast(playerName);
-            hud.AddSystemLine("欢迎来到派对小岛！东南角沙地支持“抢金币 / 皇冠争夺 / 彩虹抢地盘”，2 人进场开赛，按 M 或查看告示牌切换玩法！");
+            hud.AddSystemLine("欢迎登岛！沙地 2 人开赛，按 M 打开七岛地图传送");
             view.PlayUi("start");
         }
 

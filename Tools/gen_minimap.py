@@ -1,19 +1,19 @@
-"""Generate minimap_base.png (1024x512), minimap_arrow.png (64x64), and minimap_constants.json matching ParkMinimapMath."""
+"""Generate 7-island minimap_base.png (1248x972) and Tools/minimap_constants.json matching ParkMinimapMath."""
 import json
+import math
 import os
 from PIL import Image, ImageDraw
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-UI_OUT = os.path.join(ROOT, "PartyIslandTE", "UnityProject", "Assets", "AssetRaw", "UI")
-CONST_OUT = os.path.join(ROOT, "PartyIslandTE", "Staging", "ParkView", "minimap_constants.json")
-DECOR_JSON = os.path.join(ROOT, "PartyIslandTE", "Staging", "ParkView", "decor_plan.json")
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UI_OUT = os.path.join(REPO_ROOT, "UnityProject", "Assets", "AssetRaw", "UI")
+CONST_OUT = os.path.join(REPO_ROOT, "Tools", "minimap_constants.json")
 
 WORLD_MIN_X = -124.0
 WORLD_MAX_X = 84.0
-WORLD_MIN_Z = -80.0
+WORLD_MIN_Z = -58.0
 WORLD_MAX_Z = 104.0
 IMAGE_WIDTH = 1248
-IMAGE_HEIGHT = 1104
+IMAGE_HEIGHT = 972
 PIXELS_PER_METER = 6.0
 
 
@@ -27,41 +27,62 @@ def rect(draw, x0, z0, x1, z1, fill, outline=None, width=1):
     draw.rectangle([px0, py0, px1, py1], fill=fill, outline=outline, width=width)
 
 
+def island_base(draw, x0, z0, x1, z1, fill, outline, border_width=3, radius=10):
+    px0, py1 = w2p(x0, z0)
+    px1, py0 = w2p(x1, z1)
+    # Soft coastal shallow halo & drop shadow
+    draw.rounded_rectangle([px0 - 9, py0 - 9, px1 + 9, py1 + 9], radius=radius + 8, fill=(74, 174, 224, 96))
+    draw.rounded_rectangle([px0 - 4, py0 - 4, px1 + 4, py1 + 4], radius=radius + 4, fill=(116, 212, 236, 130))
+    draw.rounded_rectangle([px0 + 4, py0 + 6, px1 + 6, py1 + 8], radius=radius, fill=(24, 72, 136, 115))
+    draw.rounded_rectangle([px0, py0, px1, py1], radius=radius, fill=fill, outline=outline, width=border_width)
+
+
+def draw_ocean_gradient(img):
+    d = ImageDraw.Draw(img)
+    cx, cy = IMAGE_WIDTH * 0.52, IMAGE_HEIGHT * 0.56
+    max_r = math.hypot(IMAGE_WIDTH * 0.65, IMAGE_HEIGHT * 0.65)
+    for y in range(IMAGE_HEIGHT):
+        # Smooth tropical depth gradient from deep outer sea to sunlit mid-archipelago turquoise
+        ty = y / float(max(1, IMAGE_HEIGHT - 1))
+        r0 = int(34 + 14 * (1.0 - abs(ty - 0.52) * 1.4))
+        g0 = int(112 + 24 * (1.0 - abs(ty - 0.52) * 1.4))
+        b0 = int(192 + 20 * (1.0 - abs(ty - 0.52) * 1.4))
+        d.line([(0, y), (IMAGE_WIDTH, y)], fill=(max(28, r0), max(98, g0), max(178, b0), 255))
+    # Subtle soft radial sunlit glow over the central archipelago
+    glow = Image.new("RGBA", (IMAGE_WIDTH, IMAGE_HEIGHT), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    for step in range(8, 0, -1):
+        frac = step / 8.0
+        rx = max_r * frac * 0.72
+        ry = max_r * frac * 0.58
+        alpha = int((1.0 - frac) * 14) + 3
+        gd.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=(92, 194, 238, alpha))
+    img.alpha_composite(glow)
+
+
 def main():
     os.makedirs(UI_OUT, exist_ok=True)
-    img = Image.new("RGBA", (IMAGE_WIDTH, IMAGE_HEIGHT), (48, 128, 206, 255))
-    d = ImageDraw.Draw(img)
+    img = Image.new("RGBA", (IMAGE_WIDTH, IMAGE_HEIGHT), (44, 126, 204, 255))
+    draw_ocean_gradient(img)
+    overlay = Image.new("RGBA", (IMAGE_WIDTH, IMAGE_HEIGHT), (0, 0, 0, 0))
+    d = ImageDraw.Draw(overlay)
 
     # Subtle sea grid ripples
     for gx in range(-120, 84, 10):
         x, _ = w2p(gx, 0)
-        d.line([(x, 0), (x, IMAGE_HEIGHT)], fill=(58, 138, 214, 255), width=1)
-    for gz in range(-70, 104, 10):
+        d.line([(x, 0), (x, IMAGE_HEIGHT)], fill=(120, 198, 240, 34), width=1)
+    for gz in range(-50, 104, 10):
         _, y = w2p(0, gz)
-        d.line([(0, y), (IMAGE_WIDTH, y)], fill=(58, 138, 214, 255), width=1)
+        d.line([(0, y), (IMAGE_WIDTH, y)], fill=(120, 198, 240, 34), width=1)
 
-    # Island #7: Southwest Sprint Track Island (x -80..-28, z -72..-28) + bridges
-    rect(d, -28.0, -42.0, -22.0, -38.0, (194, 146, 98, 255), (138, 98, 60, 255), 2)   # East bridge to South Mall
-    rect(d, -44.0, -28.0, -40.0, -20.0, (194, 146, 98, 255), (138, 98, 60, 255), 2)   # North bridge to West Beach
-    rect(d, -80.0, -72.0, -28.0, -28.0, (110, 198, 104, 255), (76, 150, 70, 255), 3)  # Sprint island turf
-    # 6-lane stadium oval (outer radius 13.2, inner radius 6.0 around straights x=-64..-44, z=-50)
-    ox0, oy1 = w2p(-77.2, -63.2)
-    ox1, oy0 = w2p(-30.8, -36.8)
-    d.rounded_rectangle([ox0, oy0, ox1, oy1], radius=int(13.2 * PIXELS_PER_METER), fill=(214, 82, 68, 255), outline=(246, 248, 252, 255), width=2)
-    ix0, iy1 = w2p(-70.0, -56.0)
-    ix1, iy0 = w2p(-38.0, -44.0)
-    d.rounded_rectangle([ix0, iy0, ix1, iy1], radius=int(6.0 * PIXELS_PER_METER), fill=(116, 206, 110, 255), outline=(246, 248, 252, 255), width=2)
-    rect(d, -54.6, -44.0, -53.4, -36.8, (248, 248, 252, 255))                         # Finish line
-    rect(d, -64.0, -70.6, -44.0, -65.8, (176, 186, 200, 255), (120, 130, 145, 255), 2) # South bleachers
-
-    # Island #8: Northwest EVP5 Driving Circuit Island (x -116..-24, z 28..96) + SE bridge
+    # Island #7: Northwest EVP5 Driving Circuit Island (x -116..-24, z 28..96) + SE bridge
     rect(d, -36.0, 20.0, -30.0, 28.0, (194, 146, 98, 255), (138, 98, 60, 255), 2)      # SE bridge to West Beach
-    rect(d, -116.0, 28.0, -24.0, 96.0, (110, 198, 104, 255), (76, 150, 70, 255), 3)   # Driving island turf
+    island_base(d, -116.0, 28.0, -24.0, 96.0, (112, 200, 106, 255), (72, 146, 68, 255), 3, 14)  # Driving island turf
     rect(d, -62.0, 30.0, -34.0, 38.0, (226, 218, 194, 255), (176, 168, 148, 255), 2)  # Pit lane apron
     rect(d, -60.0, 30.2, -36.0, 34.8, (238, 106, 118, 255), (245, 245, 248, 255), 2)  # Pit roof
     gp_ctrl = [
-        (-68, 43), (-96, 43), (-106, 58), (-103, 80), (-82, 86),
-        (-60, 75), (-39, 82), (-34, 61), (-43, 43)
+        (-68, 43), (-96, 43), (-107, 58), (-103, 81), (-80, 87),
+        (-62, 80), (-42, 83), (-34, 62), (-43, 43)
     ]
     gp_px = [w2p(x, z) for x, z in gp_ctrl] + [w2p(gp_ctrl[0][0], gp_ctrl[0][1])]
     d.line(gp_px, fill=(228, 72, 76, 255), width=int(11.6 * PIXELS_PER_METER), joint="curve")
@@ -72,7 +93,7 @@ def main():
 
     # South Shopping Mall Island & Bridge (x -22..22, z -52..-20)
     rect(d, -3.0, -20.0, 0.5, -12.0, (194, 146, 98, 255), (138, 98, 60, 255), 2)   # South bridge
-    rect(d, -22, -52, 22, -20, (112, 200, 106, 255), (78, 154, 72, 255), 3)        # South island ground
+    island_base(d, -22, -52, 22, -20, (112, 200, 106, 255), (74, 150, 70, 255), 3, 12)  # South island ground
     rect(d, -15.5, -45.5, 15.5, -24.5, (238, 228, 202, 255), (192, 178, 148, 255), 2) # Mall courtyard
     rect(d, -2.5, -36.5, 2.5, -31.5, (92, 214, 240, 255), (218, 226, 236, 255), 2) # Wishing fountain
     rect(d, -15.5, -28.0, -9.5, -24.0, (255, 134, 168, 255), (212, 84, 120, 255), 2) # Sweets shop
@@ -83,7 +104,7 @@ def main():
 
     # Southeast Home Island & Garden Bridge (x 29..57, z -50..-24)
     rect(d, 22.0, -36.5, 29.0, -31.5, (194, 146, 98, 255), (138, 98, 60, 255), 2)   # Garden bridge
-    rect(d, 29.0, -50.0, 57.0, -24.0, (124, 212, 114, 255), (84, 162, 78, 255), 3)  # Home island lawn
+    island_base(d, 29.0, -50.0, 57.0, -24.0, (124, 212, 114, 255), (80, 158, 74, 255), 3, 12)  # Home island lawn
     rect(d, 29.1, -36.5, 34.5, -31.5, (238, 228, 202, 255), (192, 178, 148, 255), 1) # Courtyard landing pad
     rect(d, 34.5, -38.6, 41.0, -35.4, (238, 228, 202, 255))                        # Cottage walkway
     rect(d, 41.0, -43.0, 53.0, -31.0, (255, 134, 168, 255), (212, 84, 120, 255), 2) # Cozy fairy cottage roof
@@ -91,7 +112,8 @@ def main():
     # West Beach Carnival Island & Bridge
     rect(d, -24, -2, -16, 2, (194, 146, 98, 255), (138, 98, 60, 255), 2)     # West bridge
     rect(d, -24, 2.2, -16, 4.2, (74, 130, 145, 255))                          # Fast conveyor
-    rect(d, -44, -20, -24, -4, (240, 214, 152, 255), (206, 174, 108, 255), 3) # South beach court sand
+    island_base(d, -66, -20, -24, 20, (240, 214, 152, 255), (196, 166, 104, 255), 3, 12)  # West island base halo
+    rect(d, -44, -20, -24, -4, (240, 214, 152, 255), (206, 174, 108, 255), 2) # South beach court sand
     rect(d, -39.5, -15.8, -28.5, -7.2, (228, 198, 134, 255), (255, 250, 240, 255), 2) # Volleyball court lines
     px_mid, py_top = w2p(-34, -7.2)
     _, py_bot = w2p(-34, -15.8)
@@ -109,14 +131,14 @@ def main():
     rect(d, -2, 12, 2, 20.5, (194, 146, 98, 255), (138, 98, 60, 255), 2)      # North bridge lower
     rect(d, -3, 20.5, 3, 25.5, (112, 200, 106, 255), (78, 154, 72, 255), 2)   # Mid-way spring stepping island
     rect(d, -2, 25.5, 2, 28, (194, 146, 98, 255), (138, 98, 60, 255), 2)      # North bridge upper
-    rect(d, -14, 28, 18, 46, (124, 208, 112, 255), (82, 158, 76, 255), 3)     # Lower sky terrace
-    rect(d, -8, 46, 12, 60, (142, 218, 126, 255), (90, 168, 84, 255), 3)      # Upper sky overlook
+    island_base(d, -14, 28, 18, 46, (124, 208, 112, 255), (82, 158, 76, 255), 3, 12)     # Lower sky terrace
+    island_base(d, -8, 46, 12, 60, (142, 218, 126, 255), (90, 168, 84, 255), 3, 10)      # Upper sky overlook
     rect(d, 1.2, 46.5, 3.8, 49, (86, 208, 238, 255))                          # Sky cascade pool
     rect(d, 0, 54, 4, 58, (246, 126, 118, 255), (200, 88, 82, 255), 2)        # Watchtower / lighthouse
 
     # Main island & east islet
-    rect(d, -16.5, -12.5, 16.5, 12.5, (108, 196, 102, 255), (78, 154, 72, 255), 3)
-    rect(d, 23.8, -4.2, 30.2, 4.2, (108, 196, 102, 255), (78, 154, 72, 255), 3)
+    island_base(d, -16.5, -12.5, 16.5, 12.5, (108, 196, 102, 255), (74, 150, 70, 255), 3, 12)
+    island_base(d, 23.8, -4.2, 30.2, 4.2, (108, 196, 102, 255), (74, 150, 70, 255), 3, 8)
     # Main island landmarks
     rect(d, 4, -12, 14, -2, (242, 214, 140, 255), (210, 175, 100, 255), 2)  # Arena
     rect(d, -15, -11, -10, -5, (162, 172, 184, 255), (120, 130, 142, 255), 2)  # Tower
@@ -125,7 +147,7 @@ def main():
     rect(d, 16, -1.2, 24, 1.2, (186, 136, 90, 255))  # Ferry lane
 
     # Park island ground
-    rect(d, 34, -20, 74, 20, (116, 204, 108, 255), (82, 158, 76, 255), 3)
+    island_base(d, 34, -20, 74, 20, (116, 204, 108, 255), (78, 154, 72, 255), 3, 14)
     # Bridge
     rect(d, 16, 6, 34, 10, (194, 146, 98, 255), (138, 98, 60, 255), 2)
     # Gate pillars
@@ -190,18 +212,11 @@ def main():
     d.ellipse([fx - r_px, fz - r_px * 0.42, fx + r_px, fz + r_px * 0.42], fill=(255, 244, 214, 210), outline=(235, 108, 120, 255), width=3)
     d.line([(fx - r_px, fz), (fx + r_px, fz)], fill=(214, 152, 64, 255), width=2)
 
+    img.alpha_composite(overlay)
     base_path = os.path.join(UI_OUT, "minimap_base.png")
     img.save(base_path)
 
-    # Player arrow 64x64 pointing UP (+Z)
-    arrow = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-    ad = ImageDraw.Draw(arrow)
-    ad.ellipse([6, 6, 58, 58], fill=(255, 255, 255, 235), outline=(34, 52, 74, 255), width=3)
-    ad.polygon([(32, 10), (48, 48), (32, 39), (16, 48)], fill=(255, 198, 52, 255), outline=(34, 52, 74, 255))
-    arrow_path = os.path.join(UI_OUT, "minimap_arrow.png")
-    arrow.save(arrow_path)
-
-    # Constants JSON for ParkView Checks
+    # Constants JSON matching ParkMinimapMath
     constants = {
         "worldMinX": WORLD_MIN_X,
         "worldMaxX": WORLD_MAX_X,
@@ -214,9 +229,7 @@ def main():
     os.makedirs(os.path.dirname(CONST_OUT), exist_ok=True)
     with open(CONST_OUT, "w", encoding="utf-8") as f:
         json.dump(constants, f, indent=2)
-    # Also copy minimap_base.png into Staging/ParkView if Checks reads it there
-    img.save(os.path.join(os.path.dirname(CONST_OUT), "minimap_base.png"))
-    print(f"Generated {base_path} and {arrow_path}")
+    print(f"Generated {base_path} ({IMAGE_WIDTH}x{IMAGE_HEIGHT}) and {CONST_OUT}")
 
 
 if __name__ == "__main__":

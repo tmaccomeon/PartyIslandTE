@@ -61,6 +61,7 @@ namespace LobbySync.Demo.PartyIsland
                     case PartyEventKind.Dash:
                         fx.DashBurst(at);
                         Play("whoosh", at, 0.8f, e.A);
+                        if (e.A == client.PlayerId) Rig.AddShake(0.09f);
                         break;
                     case PartyEventKind.Hit:
                         fx.Hit(at);
@@ -90,8 +91,10 @@ namespace LobbySync.Demo.PartyIsland
                         Play("grab", at, 0.7f, e.A);
                         break;
                     case PartyEventKind.Throw:
-                        fx.Emit("dash", at + Vector3.up * 1.4f, 6);
+                        fx.DashBurst(at + Vector3.up * 0.5f);
+                        fx.Emit("spark", at + Vector3.up * 1.1f, 10);
                         Play("whoosh", at, 0.9f, e.A);
+                        if (e.A == client.PlayerId) Rig.AddShake(0.08f);
                         break;
                     case PartyEventKind.Coin:
                         fx.Coin(at);

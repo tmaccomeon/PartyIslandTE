@@ -179,6 +179,8 @@ namespace LobbySync.Demo.PartyIsland
             client.Sync.OnFrameApplied += _ => Capture();
             client.Sync.OnSnapshotLoaded += () => snapNext = true;
             client.OnPetAction += HandleNetworkPetAction;
+            client.OnVehicleState += HandleRemoteVehicleState;
+            client.OnVehicleImpact += HandleRemoteVehicleImpact;
         }
 
         /// <summary>玩家主色（8 种）。角色配饰、名字牌、玩家列表、计分板都用同一个颜色。</summary>
@@ -328,9 +330,9 @@ namespace LobbySync.Demo.PartyIsland
 
         public bool TryGetHeadPosition(int id, out Vector3 position)
         {
-            if (TryGetDriverVehicleTransform(id, out PartyVehicleController drvCtrl) && drvCtrl.Transform != null)
+            if (IsPlayerDriving(id, out PartyVehicleController drvCtrl) && drvCtrl != null && drvCtrl.Transform != null)
             {
-                position = drvCtrl.Transform.position + Vector3.up * (drvCtrl.Spec.HeavyEngine ? 2.65f : 1.72f);
+                position = drvCtrl.Transform.position + Vector3.up * (drvCtrl.RoofHeight + 0.55f);
                 return true;
             }
             if (actors.TryGetValue(id, out Actor actor))
@@ -346,6 +348,11 @@ namespace LobbySync.Demo.PartyIsland
 
         public bool TryGetActorPosition(int id, out Vector3 position)
         {
+            if (IsPlayerDriving(id, out PartyVehicleController dv) && dv != null && dv.Transform != null)
+            {
+                position = dv.Transform.position;
+                return true;
+            }
             bool found = actors.TryGetValue(id, out Actor actor);
             position = found ? actor.Root.position : default;
             return found;
@@ -370,7 +377,6 @@ namespace LobbySync.Demo.PartyIsland
             UpdateToyTrails(deltaTime);
             UpdateLivingWorld(deltaTime);
             UpdateRainbowPiano(deltaTime);
-            UpdateSprintTrack(deltaTime, PartyHud.Current);
             UpdateDrivingIsland(deltaTime, PartyHud.Current);
             UpdateCamera(deltaTime);
             UpdateHomeMode(deltaTime);
@@ -627,9 +633,6 @@ namespace LobbySync.Demo.PartyIsland
                 case PartyWorldActionKind.PropFx:
                     HandleRemotePropFx(fromId, (InteractKind)param, pos);
                     break;
-                case PartyWorldActionKind.SprintRaceStart:
-                    if (param != 0 && !SprintRaceActive) StartSprintRace(false, PartyHud.Current);
-                    break;
                 case PartyWorldActionKind.CarHorn:
                     Play("car_hit", pos, 0.65f, param);
                     break;
@@ -834,7 +837,7 @@ namespace LobbySync.Demo.PartyIsland
                     {
                         toy.BubbleTimer = Mathf.Max(0f, toy.BubbleTimer - deltaTime);
                         toy.BubbleEmitTick -= deltaTime;
-                        if (toy.BubbleEmitTick <= 0f && TryGetActorPosition(aid, out Vector3 ap))
+                        if (toy.BubbleEmitTick <= 0f && !IsPlayerDriving(aid, out _) && TryGetActorPosition(aid, out Vector3 ap))
                         {
                             toy.BubbleEmitTick = 0.22f;
                             fx?.Bubbles(ap + Vector3.up * 1.05f, 6);
@@ -979,7 +982,12 @@ namespace LobbySync.Demo.PartyIsland
         public void Dispose()
         {
             disposed = true;
-            if (client != null) client.OnPetAction -= HandleNetworkPetAction;
+            if (client != null)
+            {
+                client.OnPetAction -= HandleNetworkPetAction;
+                client.OnVehicleState -= HandleRemoteVehicleState;
+                client.OnVehicleImpact -= HandleRemoteVehicleImpact;
+            }
             DisposeHome();
             DisposePets();
             DisposeLivingWorld();

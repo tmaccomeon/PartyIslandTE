@@ -45,7 +45,7 @@ namespace LobbySync.Demo.PartyIsland
             sbyte x = reader.ReadSByte(), z = reader.ReadSByte();
             byte buttons = reader.ReadByte(), emote = reader.ReadByte();
             byte cleanButtons = (byte)(buttons & PartyInput.AllButtons);
-            byte maxEmote = (cleanButtons & PartyInput.Warp) != 0 ? (byte)8 : PartyInput.MaxEmote;
+            byte maxEmote = (cleanButtons & PartyInput.Warp) != 0 ? (byte)7 : PartyInput.MaxEmote;
             return new PartyInput
             {
                 X = x == sbyte.MinValue ? (sbyte)-127 : x,
@@ -59,7 +59,7 @@ namespace LobbySync.Demo.PartyIsland
     public enum PartyPlayerState : byte
     {
         Normal = 0,
-        /// <summary>翻滚冲撞中。</summary>
+        /// <summary>冲刺撞击中。</summary>
         Dash = 1,
         /// <summary>被撞飞或被扔出去，暂时不能操作。</summary>
         Stunned = 2,
@@ -103,8 +103,8 @@ namespace LobbySync.Demo.PartyIsland
         public Water Water;
         /// <summary>这一帧物理推进前的垂直速度（蹦床算反弹用）。临时量，不进快照。</summary>
         public Fix64 ImpactVelY;
-        /// <summary>7 号赛跑岛加速垫剩余加速帧数。</summary>
-        public int SpeedBoostTicks;
+        /// <summary>7 号极速赛车岛驾驶同步期间保持免碰撞的剩余帧数。</summary>
+        public int DrivingTicks;
     }
 
     public enum PartyGamePhase : byte
@@ -214,7 +214,7 @@ namespace LobbySync.Demo.PartyIsland
     }
 
     /// <summary>
-    /// 派对小岛的世界规则：角色的走、跑、跳、翻滚冲撞、抓举投掷、表情；
+    /// 派对小岛的世界规则：角色的走、跑、跳、冲刺撞击、抓举投掷、表情；
     /// 弹跳垫、传送带、移动平台、可推的箱子和球、掉出去重生；以及“抢金币”小游戏的整个流程。
     /// 客户端和服务端跑同一份代码，只用定点数和整数。
     /// </summary>
@@ -224,9 +224,9 @@ namespace LobbySync.Demo.PartyIsland
         static Fix64 Mmps(int mmps) => Fix64.FromRatio(mmps, 1000);
 
         static readonly Fix64 Axis = F(127);
-        static readonly Fix64 GrabRange = F(17, 10);
-        static readonly Fix64 ThrowForward = F(9);
-        static readonly Fix64 ThrowUp = F(6);
+        static readonly Fix64 GrabRange = F(195, 100);
+        static readonly Fix64 ThrowForward = F(21, 2);
+        static readonly Fix64 ThrowUp = F(33, 5);
         static readonly Fix64 CoinReach = F(9, 10);
         static readonly Fix64 KnockFriction = F(1, 5);
         const int EmoteTicks = 75, MaxHeldTicks = 75;
@@ -237,7 +237,7 @@ namespace LobbySync.Demo.PartyIsland
         readonly Fix64 WalkSpeed, SprintSpeed, CarrySpeed, DashSpeed, JumpSpeed, SpringSpeed;
         readonly Fix64 KnockForward, KnockUp;
         readonly int dashTicks, stunTicks, thrownStunTicks, getUpTicks, coyoteTicks, jumpBufferTicks;
-        /// <summary>翻滚冷却（帧）。界面用它画冷却指示。</summary>
+        /// <summary>冲刺冷却（帧）。界面用它画冷却指示。</summary>
         public int DashCooldownTicks => config.DashCooldownFrames;
         /// <summary>眩晕结束后的起身时间（帧），这段时间还不能动。</summary>
         public int GetUpTicks => getUpTicks;
@@ -425,7 +425,11 @@ namespace LobbySync.Demo.PartyIsland
             byte pressed = (byte)(input.Buttons & ~player.PrevButtons);
             player.PrevButtons = input.Buttons;
             if (player.DashCooldown > 0) player.DashCooldown--;
-            if (player.SpeedBoostTicks > 0) player.SpeedBoostTicks--;
+            if (player.DrivingTicks > 0)
+            {
+                if (--player.DrivingTicks == 0 && !player.Ride.Riding)
+                    body.NoCollide = false;
+            }
             if ((pressed & PartyInput.Jump) != 0) player.JumpBuffer = jumpBufferTicks;
             else if (player.JumpBuffer > 0) player.JumpBuffer--;
 
@@ -458,13 +462,18 @@ namespace LobbySync.Demo.PartyIsland
                 player.State = PartyPlayerState.Normal;
                 player.Emote = 0;
                 player.Water = default(Water);
+                if (player.DrivingTicks > 0)
+                {
+                    player.DrivingTicks = 0;
+                    if (!player.Ride.Riding) body.NoCollide = false;
+                }
                 player.FacingX = Fix64.One;
                 player.FacingZ = Fix64.Zero;
                 Emit(PartyEventKind.HomeTeleport, player.Id, 6, body.Position);
                 return;
             }
 
-            // 8 号岛真实赛车驾驶态下的确定性位置同步（仅在 8 号岛范围且未入小游戏/未乘坐游乐设施时生效）
+            // 7 号岛真实赛车驾驶态下的确定性位置同步（仅在 7 号岛范围且未入小游戏/未乘坐游乐设施时生效）
             if (input.Has(PartyInput.DriveSync) && !player.InGame && !player.Ride.Riding && body.HeldBy == 0 &&
                 PartyArchipelagoLevel.IsInDriveIsland(body.Position))
             {
@@ -473,14 +482,16 @@ namespace LobbySync.Demo.PartyIsland
                 body.Velocity = FixVec3.Zero;
                 body.MoveVelocity = FixVec3.Zero;
                 body.Grounded = true;
+                body.NoCollide = true;
+                player.DrivingTicks = 18;
                 player.State = PartyPlayerState.Normal;
                 player.Emote = 0;
                 player.Water = default(Water);
                 return;
             }
 
-            // 全岛大地图 1~8 号岛确定性彩虹传送（同样受小游戏 / 骑乘 / 被抓举公平保护）
-            if ((pressed & PartyInput.Warp) != 0 && input.Emote >= 1 && input.Emote <= 8 && !player.InGame && !player.Ride.Riding && body.HeldBy == 0 &&
+            // 全岛大地图 1~7 号岛确定性彩虹传送（同样受小游戏 / 骑乘 / 被抓举公平保护）
+            if ((pressed & PartyInput.Warp) != 0 && input.Emote >= 1 && input.Emote <= 7 && !player.InGame && !player.Ride.Riding && body.HeldBy == 0 &&
                 (player.State == PartyPlayerState.Normal || player.State == PartyPlayerState.Swimming || player.State == PartyPlayerState.Emote))
             {
                 int slot = player.Id & 0x7FFFFFFF;
@@ -493,8 +504,7 @@ namespace LobbySync.Demo.PartyIsland
                     case 4: dest = PartyArchipelagoLevel.NorthSpawns[slot % PartyArchipelagoLevel.NorthSpawns.Length]; break;
                     case 5: dest = PartyArchipelagoLevel.SouthSpawns[slot % PartyArchipelagoLevel.SouthSpawns.Length]; break;
                     case 6: dest = PartyArchipelagoLevel.HomeSpawnPoint(player.Id); break;
-                    case 7: dest = PartyArchipelagoLevel.SprintSpawns[slot % PartyArchipelagoLevel.SprintSpawns.Length]; break;
-                    default: dest = PartyArchipelagoLevel.DriveSpawns[slot % PartyArchipelagoLevel.DriveSpawns.Length]; break;
+                    default: dest = PartyArchipelagoLevel.DriveSpawns[(player.Id > 0 ? player.Id - 1 : 0) % PartyArchipelagoLevel.DriveSpawns.Length]; break;
                 }
                 body.Position = dest;
                 body.Velocity = FixVec3.Zero;
@@ -502,7 +512,11 @@ namespace LobbySync.Demo.PartyIsland
                 player.State = PartyPlayerState.Normal;
                 player.Emote = 0;
                 player.Water = default(Water);
-                player.SpeedBoostTicks = 0;
+                if (player.DrivingTicks > 0)
+                {
+                    player.DrivingTicks = 0;
+                    if (!player.Ride.Riding) body.NoCollide = false;
+                }
                 player.FacingX = Fix64.One;
                 player.FacingZ = Fix64.Zero;
                 Emit(PartyEventKind.HomeTeleport, player.Id, input.Emote, body.Position);
@@ -530,6 +544,7 @@ namespace LobbySync.Demo.PartyIsland
                     return;
                 case PartyPlayerState.Dash:
                     body.MoveVelocity = new FixVec3(player.FacingX * DashSpeed, Fix64.Zero, player.FacingZ * DashSpeed);
+                    if (!body.Grounded && body.Velocity.Y.Raw < 0) body.Velocity.Y = Fix64.Zero;
                     if (--player.Timer <= 0) player.State = PartyPlayerState.Normal;
                     return;
                 case PartyPlayerState.Emote:
@@ -563,24 +578,8 @@ namespace LobbySync.Demo.PartyIsland
                     player.FacingZ = facing.Z;
                 }
             }
-            if (body.Grounded && PartyArchipelagoLevel.IsInSprintIsland(body.Position))
-            {
-                for (int bi = 0; bi < PartyArchipelagoLevel.SprintBoostZones.Length; bi++)
-                {
-                    FixBox zb = PartyArchipelagoLevel.SprintBoostZones[bi];
-                    if (body.Position.X >= zb.Min.X && body.Position.X <= zb.Max.X &&
-                        body.Position.Z >= zb.Min.Z && body.Position.Z <= zb.Max.Z &&
-                        body.Position.Y >= zb.Min.Y && body.Position.Y <= zb.Max.Y)
-                    {
-                        if (player.SpeedBoostTicks <= 5) Emit(PartyEventKind.SpeedBoost, player.Id, bi, body.Position);
-                        player.SpeedBoostTicks = 45;
-                        break;
-                    }
-                }
-            }
             bool carrying = body.Carrying != 0;
             Fix64 speed = carrying ? CarrySpeed : (input.Has(PartyInput.Sprint) ? SprintSpeed : WalkSpeed);
-            if (!carrying && player.SpeedBoostTicks > 0) speed = speed * F(145, 100);
             speed = Water.MoveSpeed(park.Water, water, speed);
             body.MoveVelocity = direction * speed;
 
@@ -595,7 +594,18 @@ namespace LobbySync.Demo.PartyIsland
                 if (canDoubleJump)
                 {
                     player.AirJumpsUsed++;
-                    body.Velocity.Y = JumpSpeed * F(92, 100);
+                    body.Velocity.Y = JumpSpeed * F(108, 100);
+                    if (moving)
+                    {
+                        FixVec3 dirNorm = direction.Normalized;
+                        if (dirNorm.X.Raw != 0 || dirNorm.Z.Raw != 0)
+                        {
+                            Fix64 boostSpd = carrying ? CarrySpeed : (input.Has(PartyInput.Sprint) ? SprintSpeed : WalkSpeed);
+                            body.MoveVelocity = new FixVec3(dirNorm.X * boostSpd, Fix64.Zero, dirNorm.Z * boostSpd);
+                            player.FacingX = dirNorm.X;
+                            player.FacingZ = dirNorm.Z;
+                        }
+                    }
                     Emit(PartyEventKind.Jump, player.Id, 1, body.Position);
                 }
                 else
@@ -655,6 +665,8 @@ namespace LobbySync.Demo.PartyIsland
                 player.State = PartyPlayerState.Dash;
                 player.Timer = dashTicks;
                 player.DashCooldown = DashCooldownTicks;
+                body.MoveVelocity = new FixVec3(player.FacingX * DashSpeed, Fix64.Zero, player.FacingZ * DashSpeed);
+                if (!body.Grounded && body.Velocity.Y.Raw < 0) body.Velocity.Y = Fix64.Zero;
                 Emit(PartyEventKind.Dash, player.Id, 0, body.Position);
                 return;
             }
@@ -1042,7 +1054,7 @@ namespace LobbySync.Demo.PartyIsland
                 p.Ride.WriteTo(writer);
                 p.Slide.WriteTo(writer);
                 p.Water.WriteTo(writer);
-                writer.WriteInt(p.SpeedBoostTicks);
+                writer.WriteInt(p.DrivingTicks);
             }
             SavePark(writer);
             writer.WriteByte((byte)Phase);
@@ -1099,7 +1111,7 @@ namespace LobbySync.Demo.PartyIsland
                 p.Ride.ReadFrom(reader);
                 p.Slide.ReadFrom(reader);
                 p.Water.ReadFrom(reader);
-                p.SpeedBoostTicks = reader.ReadInt();
+                p.DrivingTicks = reader.ReadInt();
                 players.Add(p);
             }
             LoadPark(reader);
